@@ -41,7 +41,7 @@ cd android && ./gradlew bundleRelease     # AAB for Google Play
 cd android && ./gradlew assembleRelease   # APK for local testing
 ```
 
-R8 (code shrinking) is on for release; keep rules for the native modules are in `android/app/proguard-rules.pro`. Smoke-test a release build (sign in, play a lesson video, download a report, pick an avatar) before uploading.
+R8 (code shrinking) is on for release; keep rules for the native modules are in `android/app/proguard-rules.pro`. Smoke-test a release build on a real device (sign in, play a VdoCipher lesson video and a plain-URL one, download a report, pick an avatar, check that a screenshot comes out blank) before uploading.
 
 ### 4. Play App Signing
 
@@ -50,3 +50,23 @@ Enrol the app in **Play App Signing** (Play Console, Setup, App signing). Google
 ## Release builds talk to production only
 
 In a release build (`!__DEV__`), `src/config/env.ts` throws at startup unless every host is `https://bodhiraai.com`. `NSAllowsLocalNetworking` (iOS) is added to the built Info.plist for Debug only, by the "Debug-only local networking (ATS)" build phase.
+
+## Protected media (security: not in legacy)
+
+Shared contract: lesson videos play through VdoCipher (DRM + moving watermark), private files come as short-lived signed links, and the screen is protected app-wide.
+
+### VdoCipher player (`vdocipher-rn-bridge@2.0.1`)
+
+- A lesson with `playback: "vdocipher"` fetches `GET /api/v1/lessons/{id}/playback` (OTP, ~5 min) right before playing and renders `VdoPlayerView` with the SDK's own controls. `playback: "url"` (and a `provider: "url"` answer) keeps the `react-native-video` player. There is no offline download anywhere in the app.
+- **Android:** the SDK (`com.vdocipher.aegis:vdocipher-android`) comes from VdoCipher's Maven repo on GitHub, declared in `android/build.gradle` and restricted to the `com.vdocipher` groups. Keep rules (including `androidx.media3.common.MediaLibraryInfo`) are in `android/app/proguard-rules.pro`.
+- **iOS:** the `VdoFramework` pod (2.9.4) is a binary that CocoaPods downloads from VdoCipher's S3 bucket during `bundle exec pod install`. Run it after `npm install` (it also links `modules/screen-shield`) and commit the updated `Podfile.lock`. The Podfile is unchanged; `pod install` and an iOS build haven't been run yet for this change, so check both on a Mac with network access.
+- DRM playback needs a real device; emulators and simulators may refuse to play.
+
+### Screen protection
+
+- **Android:** `MainActivity` sets `FLAG_SECURE`, so screenshots, screen recordings, casting and the recents thumbnail are blank for the whole app (RN modals inherit the flag). This applies to debug builds too: store-listing screenshots can't be captured from the app.
+- **iOS** can't block capture. The local TurboModule in `modules/screen-shield` (linked through `react-native.config.js`, iOS only) reports `UIScreen.isCaptured` changes and screenshots; `<ScreenShield>` in `App.tsx` covers the whole UI while the screen is recorded, mirrored or on AirPlay, and shows a short notice after a screenshot.
+
+### Signed file links
+
+Avatars, logos, thumbnails, lesson PDFs, attachments and submissions come back as absolute `https://bodhiraai.com/files/...?exp=...&sig=...` links that expire after about 30 minutes. The app uses the URL from the latest response, never stores it, and doesn't attach the bearer token to it. For a local API, set its `FILES_BASE_URL` to a host the emulator can reach (for example `http://10.0.2.2:4000`).

@@ -92,5 +92,8 @@
   "{n} days overdue": "{n} రోజులు ఆలస్యం",
   "Leave Bodhira?": "బోధిరా నుండి బయటకు వెళ్లాలా?",
   "This link opens {host} in your browser.": "ఈ లింక్ మీ బ్రౌజర్‌లో {host} ను తెరుస్తుంది.",
-  "Open": "తెరవండి"
+  "Open": "తెరవండి",
+  "Screen recording is on": "స్క్రీన్ రికార్డింగ్ ఆన్‌లో ఉంది",
+  "Bodhira is hidden while your screen is being recorded or shared. Stop the recording to continue.": "మీ స్క్రీన్ రికార్డ్ లేదా షేర్ అవుతున్నప్పుడు Bodhira దాచబడుతుంది. కొనసాగడానికి రికార్డింగ్ ఆపండి.",
+  "Screenshot taken. Lesson content is for your own study; please don’t share it.": "స్క్రీన్‌షాట్ తీశారు. పాఠం కంటెంట్ మీ స్వంత చదువు కోసం మాత్రమే; దయచేసి దీన్ని షేర్ చేయకండి."
 }

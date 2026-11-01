@@ -10,17 +10,21 @@ import { AuthProvider } from './src/context/AuthContext';
 import { LanguageProvider } from './src/context/LanguageContext';
 import { ThemeProvider } from './src/theme';
 import { AppNavigator } from './src/navigation/AppNavigator';
+import { ScreenShield } from './src/components/common/ScreenShield';
 
 function App(): React.JSX.Element {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
       <LanguageProvider>
-        <AuthProvider>
-          <ThemeProvider>
-            <AppNavigator />
-          </ThemeProvider>
-        </AuthProvider>
+        {/* security: not in legacy. Covers the app while the iOS screen is captured. */}
+        <ScreenShield>
+          <AuthProvider>
+            <ThemeProvider>
+              <AppNavigator />
+            </ThemeProvider>
+          </AuthProvider>
+        </ScreenShield>
       </LanguageProvider>
     </SafeAreaProvider>
   );

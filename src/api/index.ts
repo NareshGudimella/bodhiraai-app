@@ -2,7 +2,7 @@
 export { api, ApiError, getAuthToken, setAuthToken, setUnauthorizedHandler, setSubscriptionInactiveHandler } from './client';
 export type { ApiResult, ApiErrorKind } from './client';
 export { Storage } from './storage';
-export { resolveMediaUrl, authedVideoSource } from './media';
+export { resolveMediaUrl, authedVideoSource, isSignedFileUrl } from './media';
 
 export { AuthApi } from './endpoints/auth';
 export type {
@@ -20,6 +20,7 @@ export type { PickedFile } from './endpoints/student';
 export { downloadStudentReport, downloadInvoice, clearDownloadedFiles } from './download';
 export { openExternalUrl, telUrl, mailtoUrl, isSameSecureOrigin, isTrustedForAuth } from './urls';
 export { openWebPage } from './webLink';
+export { LessonsApi } from './endpoints/lessons';
 export { TeacherApi } from './endpoints/teacher';
 export { ParentApi } from './endpoints/parent';
 export type {

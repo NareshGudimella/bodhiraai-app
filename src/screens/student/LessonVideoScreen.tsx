@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -11,16 +11,18 @@ import {
   ScrollView,
   BackHandler,
   Modal,
+  Platform,
   useWindowDimensions,
 } from 'react-native';
 import Video, { type VideoRef, type OnLoadData, type OnProgressData } from 'react-native-video';
+import { VdoPlayerView } from 'vdocipher-rn-bridge';
 import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Orientation from 'react-native-orientation-locker';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StudentStackParamList } from '../../types';
 import { Colors, Radius, Shadow } from '../../theme';
-import { StudentApi, authedVideoSource } from '../../api';
+import { ApiError, LessonsApi, StudentApi, authedVideoSource } from '../../api';
 import { Icon } from '../../components/common/Icon';
 import { Entrance, PressableScale } from '../../components/common/anim';
 import { useApi } from '../../hooks/useApi';
@@ -55,11 +57,46 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
   const upNext = here >= 0 ? sibs[here + 1] ?? null : null;
   const [notesOpen, setNotesOpen] = useState(false);
 
-  // Stream the real lesson video served by the backend (`content_url`). It is
-  // auth-protected and supports HTTP 206 Range requests, so we attach the bearer
-  // token for scrubbing. A lesson with no video file shows a "no video yet" state.
-  const source = lesson.loading ? null : authedVideoSource(lesson.data?.content_url, token);
+  // security: not in legacy. A VdoCipher lesson (`playback: 'vdocipher'`) plays
+  // through the DRM player with a short-lived OTP from `GET /lessons/{id}/playback`;
+  // the player draws its own controls and watermark. No offline download.
+  // When the API answers `provider: 'url'` (VdoCipher not configured outside
+  // production) the URL plays in the regular player below.
+  const wantsDrm = lesson.data?.playback === 'vdocipher';
+  const playback = useApi(
+    signal => (wantsDrm ? LessonsApi.playback(lessonId, signal) : Promise.resolve(null)),
+    [lessonId, wantsDrm],
+  );
+  const drm = playback.data?.provider === 'vdocipher' ? playback.data : null;
+  const playbackPending = wantsDrm && !playback.data && !playback.error;
+  const vdoRef = useRef<VdoPlayerView>(null);
+
+  // Stream the real lesson video served by the backend (`content_url`, or the
+  // playback URL). Our own `/media` files are auth-protected and support HTTP
+  // 206 Range requests, so the bearer token rides along for scrubbing (signed
+  // `/files` links carry their own signature instead). A lesson with no video
+  // file shows a "no video yet" state.
+  const directUrl = playback.data?.provider === 'url' ? playback.data.url : wantsDrm ? null : lesson.data?.content_url;
+  const source = lesson.loading || playbackPending || drm ? null : authedVideoSource(directUrl, token);
   const resumeAt = useRef<number | null>(null);
+
+  // 402 / 403 / 404 from the lesson or playback request get their own message
+  // instead of the generic "no video" state.
+  const failure = playback.errorObject ?? lesson.errorObject;
+  const blocked = failure instanceof ApiError ? failure : null;
+  const blockedMessage = !failure
+    ? null
+    : blocked?.status === 402
+    ? t('Your subscription has ended. Renew it to keep watching.')
+    : blocked?.status === 403
+    ? t("You don't have access to this lesson's video.")
+    : blocked?.status === 404
+    ? t("This lesson's video isn't available.")
+    : t('Could not load this video. Please try again.');
+  const retryLoad = () => {
+    if (lesson.error) lesson.refetch();
+    else playback.refetch();
+  };
 
   const ref = useRef<VideoRef>(null);
   const [paused, setPaused] = useState(false);
@@ -141,13 +178,14 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (fullscreen) {
-        exitFullscreen();
+        if (drm) vdoRef.current?.exitFullscreenV2();
+        else exitFullscreen();
         return true;
       }
       return false;
     });
     return () => sub.remove();
-  }, [fullscreen, exitFullscreen]);
+  }, [fullscreen, exitFullscreen, drm]);
 
   const trackW = useRef(1);
   const [seeking, setSeeking] = useState(false);
@@ -197,31 +235,79 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
     postProgress(durationRef.current || currentRef.current, true);
   };
 
-  const onProgress = (data: OnProgressData) => {
-    if (seeking) return;
-    setCurrent(data.currentTime);
-    currentRef.current = data.currentTime;
-    if (buffering) setBuffering(false);
+  /** Progress reporting shared by both players (`seconds` = playback position). */
+  const trackTime = (seconds: number) => {
+    setCurrent(seconds);
+    currentRef.current = seconds;
 
-    if (data.currentTime - lastPostedAt.current >= PROGRESS_POST_INTERVAL) {
-      lastPostedAt.current = data.currentTime;
-      postProgress(data.currentTime, false);
+    if (seconds - lastPostedAt.current >= PROGRESS_POST_INTERVAL) {
+      lastPostedAt.current = seconds;
+      postProgress(seconds, false);
     }
-    if (!completedPosted.current && durationRef.current > 0 && data.currentTime / durationRef.current >= COMPLETE_THRESHOLD) {
+    if (!completedPosted.current && durationRef.current > 0 && seconds / durationRef.current >= COMPLETE_THRESHOLD) {
       completedPosted.current = true;
       setDone(true);
-      postProgress(data.currentTime, true);
+      postProgress(seconds, true);
     }
   };
 
-  const onEnd = () => {
-    setPaused(true);
+  const finish = () => {
     if (!completedPosted.current) {
       completedPosted.current = true;
       setDone(true);
       postProgress(durationRef.current || currentRef.current, true);
     }
+  };
+
+  const onProgress = (data: OnProgressData) => {
+    if (seeking) return;
+    if (buffering) setBuffering(false);
+    trackTime(data.currentTime);
+  };
+
+  const onEnd = () => {
+    setPaused(true);
+    finish();
     showControls(false);
+  };
+
+  // ── VdoCipher player events (times in milliseconds) ────────────────────────
+  const lessonProgress = lesson.data?.progress;
+  const drmEmbedInfo = useMemo(() => {
+    if (!drm) return null;
+    const p = lessonProgress;
+    const resumeMs = p && p.status !== 'completed' && p.watched_seconds > 0 ? Math.floor(p.watched_seconds * 1000) : undefined;
+    return { otp: drm.otp, playbackInfo: drm.playback_info, resumeTimeMs: resumeMs };
+  }, [drm, lessonProgress]);
+
+  const onDrmLoaded = (e: { mediaInfo?: { duration?: number } }) => {
+    const seconds = (e.mediaInfo?.duration ?? 0) / 1000;
+    if (seconds > 0) {
+      durationRef.current = seconds;
+      setDuration(seconds);
+    }
+    setReady(true);
+    setError(null);
+  };
+  const onDrmProgress = (e: { currentTime: number }) => trackTime(e.currentTime / 1000);
+  const onDrmState = (e: { playerState: string }) => {
+    if (e.playerState === 'ended') finish();
+  };
+  const onDrmError = () => setError(t('Could not play this video. Please try again.'));
+  const retryDrm = () => {
+    setError(null);
+    setReady(false);
+    // The OTP is single-use and short-lived: fetch a new one. The player is
+    // keyed by OTP, so the new one mounts a fresh native player.
+    playback.refetch();
+  };
+  const onDrmFullscreen = (on: boolean) => {
+    setFullscreen(on);
+    // Android's SDK view stays in our layout; turn the screen like our own player does.
+    if (Platform.OS === 'android') {
+      if (on) Orientation.lockToLandscape();
+      else Orientation.lockToPortrait();
+    }
   };
 
   const pct = seeking ? seekPct : duration > 0 ? Math.min(current / duration, 1) : 0;
@@ -243,8 +329,38 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
     <View style={styles.root}>
       <StatusBar barStyle="light-content" backgroundColor="#000" hidden={fullscreen} />
 
-      <View style={[styles.playerBox, fullscreen ? styles.playerFull : { width: winW, height: playerH, marginTop: insets.top }]}>
-        {source ? (
+      {/* The DRM player draws its own controls over the video, so the back button
+          and title sit in a bar above it instead of on top. */}
+      {drm && !fullscreen ? (
+        <View style={[styles.drmHead, { paddingTop: insets.top + 6 }]}>
+          <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={hit} style={styles.iconBtn}>
+            <Text style={styles.iconTxt}>‹</Text>
+          </TouchableOpacity>
+          <View style={styles.flex1}>
+            {subjectName ? <Text style={styles.topSub}>{subjectName}</Text> : null}
+            <Text style={styles.topTitle} numberOfLines={1}>{title ?? t('Lesson')}</Text>
+          </View>
+        </View>
+      ) : null}
+
+      <View style={[styles.playerBox, fullscreen ? styles.playerFull : { width: winW, height: playerH, marginTop: drm ? 0 : insets.top }]}>
+        {drm && drmEmbedInfo ? (
+          <VdoPlayerView
+            key={drm.otp}
+            ref={vdoRef}
+            style={StyleSheet.absoluteFill}
+            embedInfo={drmEmbedInfo}
+            onLoaded={onDrmLoaded}
+            onProgress={onDrmProgress}
+            onPlayerStateChanged={onDrmState}
+            onMediaEnded={finish}
+            onError={onDrmError}
+            onLoadError={onDrmError}
+            onInitializationFailure={onDrmError}
+            onEnterFullscreen={() => onDrmFullscreen(true)}
+            onExitFullscreen={() => onDrmFullscreen(false)}
+          />
+        ) : source ? (
           <Video
             ref={ref}
             source={source}
@@ -260,10 +376,28 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
             onError={() => setError(t('Could not play this video. Please try again.'))}
             progressUpdateInterval={500}
           />
-        ) : lesson.loading ? (
+        ) : lesson.loading || playbackPending ? (
           <View style={styles.center}>
             <ActivityIndicator size="large" color={Colors.primary} />
             <Text style={styles.loadTxt}>{t('Loading…')}</Text>
+          </View>
+        ) : blockedMessage ? (
+          <View style={styles.center}>
+            <Icon name={blocked?.status === 402 || blocked?.status === 403 ? 'lock' : 'warning'} size={28} color={Colors.white} />
+            <Text style={styles.errTxt}>{blockedMessage}</Text>
+            {blocked?.status === 402 ? (
+              <TouchableOpacity style={styles.retryBtn} onPress={() => navigation.navigate('Subscription')}>
+                <Text style={styles.retryTxt}>{t('View plans')}</Text>
+              </TouchableOpacity>
+            ) : blocked?.status === 403 || blocked?.status === 404 ? (
+              <TouchableOpacity style={styles.retryBtn} onPress={() => navigation.goBack()}>
+                <Text style={styles.retryTxt}>{t('Go back')}</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity style={styles.retryBtn} onPress={retryLoad}>
+                <Text style={styles.retryTxt}>{t('Retry')}</Text>
+              </TouchableOpacity>
+            )}
           </View>
         ) : (
           <View style={styles.center}>
@@ -275,8 +409,8 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         )}
 
-        {source && !ready && !error && (
-          <View style={styles.center}>
+        {(source || drm) && !ready && !error && (
+          <View style={styles.center} pointerEvents="none">
             <ActivityIndicator size="large" color={Colors.primary} />
             <Text style={styles.loadTxt}>{t('Loading…')}</Text>
           </View>
@@ -286,7 +420,7 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
           <View style={styles.center}>
             <Icon name="warning" size={28} color={Colors.white} />
             <Text style={styles.errTxt}>{error}</Text>
-            <TouchableOpacity style={styles.retryBtn} onPress={() => { setError(null); setReady(false); ref.current?.seek(currentRef.current); }}>
+            <TouchableOpacity style={styles.retryBtn} onPress={drm ? retryDrm : () => { setError(null); setReady(false); ref.current?.seek(currentRef.current); }}>
               <Text style={styles.retryTxt}>{t('Retry')}</Text>
             </TouchableOpacity>
           </View>
@@ -296,9 +430,11 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
           <View style={styles.bufferOverlay} pointerEvents="none"><ActivityIndicator size="small" color={Colors.primary} /></View>
         )}
 
-        <TouchableWithoutFeedback onPress={() => (controls ? setControls(false) : showControls())}>
-          <View style={StyleSheet.absoluteFill} />
-        </TouchableWithoutFeedback>
+        {!drm && (
+          <TouchableWithoutFeedback onPress={() => (controls ? setControls(false) : showControls())}>
+            <View style={StyleSheet.absoluteFill} />
+          </TouchableWithoutFeedback>
+        )}
 
         {controls && source && (
           <View style={styles.overlay} pointerEvents="box-none">
@@ -420,6 +556,8 @@ const hit = { top: 10, bottom: 10, left: 10, right: 10 };
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.bg },
   playerBox: { backgroundColor: '#000', position: 'relative', overflow: 'hidden' },
+  drmHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 8, backgroundColor: '#000' },
+  flex1: { flex: 1 },
   playerFull: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, marginTop: 0 },
   center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 8 },
   loadTxt: { color: 'rgba(255,255,255,0.7)', fontSize: 12 },

@@ -300,6 +300,7 @@ function lessonsFor(chapterId: number): ApiLesson[] {
     type,
     thumbnail: null,
     content_url: type === 'video' ? SAMPLE_VIDEO : null,
+    playback: type === 'video' ? 'url' : null,
     duration_sec: type === 'video' ? 540 : null,
     duration_label: type === 'video' ? '9m' : type === 'quiz' ? '5 Q' : '4m read',
     is_free: true,
@@ -495,6 +496,8 @@ export function resolveMock(method: string, rawPath: string, ctx: MockCtx): Mock
     return ok(payload);
   }
   if (method === 'GET' && /^student\/lessons\/(\d+)$/.test(path)) return ok(lessonDetail(num(/^student\/lessons\/(\d+)$/)));
+  // The mock has no DRM videos: playback always falls back to the direct URL.
+  if (method === 'GET' && /^lessons\/(\d+)\/playback$/.test(path)) return ok({ provider: 'url', url: SAMPLE_VIDEO });
   if (method === 'POST' && /^student\/lessons\/(\d+)\/progress$/.test(path)) {
     const watched = Number((body as { watched_seconds?: number }).watched_seconds ?? 0);
     const completed = Boolean((body as { completed?: boolean }).completed);

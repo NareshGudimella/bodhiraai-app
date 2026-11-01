@@ -19,7 +19,7 @@ import { LoadingState, ErrorState } from '../../components/common/ScreenStates';
 import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { StudentApi, resolveMediaUrl, openExternalUrl } from '../../api';
-import { lessonTarget } from './lessonNav';
+import { hasPlayableVideo, lessonTarget } from './lessonNav';
 import { useT } from '../../i18n';
 import { lessonTypeLabel } from './studentFormat';
 
@@ -49,7 +49,7 @@ export const LessonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // A video lesson with a file belongs in the player (siblings and "Continue learning"
   // open this screen by id, so route here by type once the lesson is known).
-  const playable = data?.type === 'video' && !!data.content_url;
+  const playable = !!data && hasPlayableVideo(data);
   useEffect(() => {
     if (data && playable) {
       const target = lessonTarget(data);

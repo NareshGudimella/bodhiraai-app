@@ -151,6 +151,18 @@ export interface ApiSubjectDetail {
 
 export type LessonType = 'video' | 'text' | 'pdf' | 'quiz';
 
+/**
+ * How a lesson's video plays (security: not in legacy). `vdocipher`: DRM stream,
+ * fetch `GET /lessons/{id}/playback` for an OTP; `url`: `content_url` (a signed
+ * or external link) plays directly; null: no video.
+ */
+export type LessonPlayback = 'vdocipher' | 'url' | null;
+
+/** `GET /lessons/{id}/playback` (security: not in legacy). */
+export type ApiLessonPlaybackInfo =
+  | { provider: 'vdocipher'; otp: string; playback_info: string; expires_in: number }
+  | { provider: 'url'; url: string };
+
 export interface ApiLessonProgress {
   status: string; // e.g. 'not_started' | 'in_progress' | 'completed'
   watched_seconds: number;
@@ -164,7 +176,10 @@ export interface ApiLesson {
   slug: string;
   type: LessonType;
   thumbnail: string | null;
+  /** Signed link (~30 min) for private files, else external/legacy URL; null for VdoCipher videos. */
   content_url: string | null;
+  /** Additive (security: not in legacy); older API builds omit it. */
+  playback?: LessonPlayback;
   duration_sec: number | null;
   duration_label: string | null;
   is_free: boolean;
@@ -172,7 +187,7 @@ export interface ApiLesson {
   /** Only on the single-lesson endpoint. */
   content_body?: string | null;
   progress?: ApiLessonProgress | null;
-  siblings?: Array<Pick<ApiLesson, 'id' | 'title' | 'type'> & { sort_order?: number; duration_sec?: number }>;
+  siblings?: Array<Pick<ApiLesson, 'id' | 'title' | 'type' | 'playback'> & { sort_order?: number; duration_sec?: number }>;
   /** Quiz-type lessons may link a quiz to attempt. */
   quiz_id?: number | null;
 }

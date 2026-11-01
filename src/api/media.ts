@@ -2,6 +2,21 @@ import { Env } from '../config/env';
 import { isTrustedForAuth } from './urls';
 
 /**
+ * Private files (avatars, logos, thumbnails, lesson PDFs, attachments,
+ * submissions) come back as absolute **signed** links on our own origin:
+ * `<origin>/files/<key>?exp=<unix seconds>&sig=<sig>`, valid for ~30 minutes
+ * (security: not in legacy). They need no bearer token and must never be
+ * stored or cached by URL beyond `exp`: always use the URL from the latest
+ * API response.
+ */
+const SIGNED_FILE_RE = /^[a-z]+:\/\/[^/?#]+\/files\/[^?#]+\?(?=[^#]*\bexp=\d+)(?=[^#]*\bsig=[\w-]+)/i;
+
+/** True for a signed `/files/...` link on our trusted origin. */
+export function isSignedFileUrl(url: string | null | undefined): boolean {
+  return !!url && SIGNED_FILE_RE.test(url) && isTrustedForAuth(url);
+}
+
+/**
  * Uploaded assets come back as **relative** URLs (e.g. `/media/lessons/41/
  * master.m3u8`, `/uploads/schools/1/logo.png`) so they are host-agnostic.
  * Prepend the API origin to anything that starts with `/`; leave absolute
@@ -34,7 +49,9 @@ export function authedVideoSource(
   // third-party meeting/CDN domain.
   // Exact origin match (https, no userinfo) - not a string prefix check, which
   // `https://bodhiraai.com.evil.tld` and `https://bodhiraai.com@evil.tld` pass.
-  if (token && isTrustedForAuth(uri)) {
+  // Signed `/files/...` links authorise themselves; keep the token off them
+  // (security: not in legacy).
+  if (token && isTrustedForAuth(uri) && !isSignedFileUrl(uri)) {
     return { uri, headers: { Authorization: `Bearer ${token}` } };
   }
   return { uri };

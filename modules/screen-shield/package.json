@@ -1,0 +1,18 @@
+{
+  "name": "bodhira-screen-shield",
+  "version": "1.0.0",
+  "private": true,
+  "description": "iOS screen-capture state and screenshot events for the Bodhira app (security: not in legacy)",
+  "main": "src/NativeScreenShield.ts",
+  "license": "UNLICENSED",
+  "codegenConfig": {
+    "name": "ScreenShieldSpec",
+    "type": "modules",
+    "jsSrcsDir": "src",
+    "ios": {
+      "modulesProvider": {
+        "ScreenShield": "RCTScreenShield"
+      }
+    }
+  }
+}

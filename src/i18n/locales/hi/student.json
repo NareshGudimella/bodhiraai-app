@@ -421,5 +421,10 @@
   "Plan active": "प्लान चालू है",
   "{plan} is now active.": "{plan} अब चालू है।",
   "Start learning": "सीखना शुरू करें",
-  "Your subscription has ended. Complete checkout to continue.": "आपकी सदस्यता समाप्त हो गई है। जारी रखने के लिए चेकआउट पूरा करें।"
+  "Your subscription has ended. Complete checkout to continue.": "आपकी सदस्यता समाप्त हो गई है। जारी रखने के लिए चेकआउट पूरा करें।",
+  "Your subscription has ended. Renew it to keep watching.": "आपका सब्सक्रिप्शन समाप्त हो गया है। देखते रहने के लिए इसे रिन्यू करें।",
+  "You don't have access to this lesson's video.": "आपके पास इस पाठ का वीडियो देखने की अनुमति नहीं है।",
+  "This lesson's video isn't available.": "इस पाठ का वीडियो उपलब्ध नहीं है।",
+  "Could not load this video. Please try again.": "यह वीडियो लोड नहीं हो सका। कृपया दोबारा कोशिश करें।",
+  "View plans": "प्लान देखें"
 }

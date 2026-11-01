@@ -62,6 +62,14 @@ If everything is set up correctly, you should see your new app running in the An
 
 This is one way to run your app — you can also build it directly from Android Studio or Xcode.
 
+## Protected media (security: not in legacy)
+
+- **Lesson videos** with `playback: "vdocipher"` play in the VdoCipher DRM player (`vdocipher-rn-bridge`), which needs a real device. Android pulls the SDK from VdoCipher's Maven repo (`android/build.gradle`); iOS gets the `VdoFramework` pod through `bundle exec pod install`.
+- **Screenshots and recordings:** Android sets `FLAG_SECURE` app-wide (screenshots, recordings and the recents thumbnail are blank, in debug builds too). On iOS, `<ScreenShield>` (native side in `modules/screen-shield`, linked through `react-native.config.js`) hides the app while the screen is recorded or mirrored and shows a notice after a screenshot.
+- **Private files** come as signed links that expire after about 30 minutes; always use the URL from the latest API response.
+
+Release and setup details: [DEPLOY.md](DEPLOY.md).
+
 ## Step 3: Modify your app
 
 Now that you have successfully run the app, let's make changes!

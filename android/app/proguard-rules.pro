@@ -34,6 +34,13 @@
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
 
+# vdocipher-rn-bridge + VdoCipher SDK (lesson video DRM; security: not in legacy).
+# The SDK reads Media3's MediaLibraryInfo by reflection (already covered by the
+# media3 rule above; kept explicitly as VdoCipher documents it).
+-keep class androidx.media3.common.MediaLibraryInfo { *; }
+-keep class com.vdocipher.** { *; }
+-dontwarn com.vdocipher.**
+
 # @react-native-documents/picker
 -keep class com.reactnativedocumentpicker.** { *; }
 

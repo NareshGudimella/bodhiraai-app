@@ -22,10 +22,17 @@ interface AvatarProps {
  * of initials. Backend avatars come back as relative URLs (e.g.
  * `/cloud/2026/06/13/prof-img.jpg`) so we resolve them against the API origin;
  * if the image 404s or fails to decode we fall back to initials too.
+ *
+ * Private images are signed links that expire after ~30 minutes (security: not
+ * in legacy). A failure is remembered for that exact URL only, so a fresh
+ * signed URL from the next API response loads again instead of sticking to
+ * initials. The image cache honours the response's short `Cache-Control`; we
+ * never force-cache by URL.
  */
 export const Avatar: React.FC<AvatarProps> = ({ uri, name, style, textStyle }) => {
-  const [failed, setFailed] = useState(false);
   const resolved = resolveMediaUrl(uri);
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const failed = !!resolved && failedUri === resolved;
 
   if (resolved && !failed) {
     return (
@@ -33,7 +40,7 @@ export const Avatar: React.FC<AvatarProps> = ({ uri, name, style, textStyle }) =
         source={{ uri: resolved }}
         style={style as StyleProp<ImageStyle>}
         resizeMode="cover"
-        onError={() => setFailed(true)}
+        onError={() => setFailedUri(resolved)}
       />
     );
   }
