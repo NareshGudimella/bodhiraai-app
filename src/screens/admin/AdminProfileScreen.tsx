@@ -1,11 +1,11 @@
 /**
- * Admin · Profile — administrator account + school identity. Editable avatar,
- * live school snapshot chips (GET /admin/home), a school info card from the auth
- * user, and settings rows. Sign-out confirms first.
+ * School Admin · Profile: account + school identity. Avatar (opens the editor),
+ * school snapshot chips (GET /admin/home), a school info card from the auth
+ * user, settings and support rows. Sign-out confirms first.
  */
 import { openExternalUrl } from '../../api';
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Alert, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
@@ -19,17 +19,23 @@ import { useApi } from '../../hooks/useApi';
 import { AdminApi } from '../../api/endpoints/admin';
 import { initials } from '../../utils/ui';
 import { Env } from '../../config/env';
+import { useLanguage } from '../../context/LanguageContext';
+import { useT } from '../../i18n';
+import { useRoleLabel } from './AdminShell';
 
 export const AdminProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user, logout } = useAuth();
-  const name = user?.name ?? 'Administrator';
+  const { t } = useT('admin');
+  const { label: languageLabel } = useLanguage();
+  const roleLabel = useRoleLabel();
+  const name = user?.name ?? t('School Admin', { ctx: 'user role' });
   const home = useApi(signal => AdminApi.home(signal), []);
   const stats = home.data?.stats;
 
-  const schoolInfo: { icon: IconName; label: string; value: string }[] = [
-    { icon: 'school', label: 'School', value: user?.school?.name ?? home.data?.admin?.school ?? '—' },
-    { icon: 'flag', label: 'Code', value: user?.school?.code ?? home.data?.admin?.school_code ?? '—' },
-    { icon: 'phone', label: 'Email', value: user?.email ?? '—' },
+  const schoolInfo: { key: string; icon: IconName; label: string; value: string }[] = [
+    { key: 'school', icon: 'school', label: t('School'), value: user?.school?.name ?? home.data?.admin?.school ?? '—' },
+    { key: 'code', icon: 'flag', label: t('Code', { ctx: 'school code' }), value: user?.school?.code ?? home.data?.admin?.school_code ?? '—' },
+    { key: 'email', icon: 'phone', label: t('Email'), value: user?.email ?? '—' },
   ];
 
   const [logoutOpen, setLogoutOpen] = useState(false);
@@ -43,20 +49,20 @@ export const AdminProfileScreen: React.FC<{ navigation: any }> = ({ navigation }
         <SafeAreaView edges={['top']}>
           <View style={styles.heroTop}>
             <View style={{ width: 40 }} />
-            <Text style={styles.heroTitle}>Profile</Text>
+            <Text style={styles.heroTitle}>{t('Profile')}</Text>
             <View style={{ width: 40 }} />
           </View>
           <Entrance index={0} style={styles.heroInner}>
-            <TouchableOpacity activeOpacity={0.85} onPress={() => navigation.navigate('AdminEditProfile')} style={styles.avatarWrap}>
+            <TouchableOpacity activeOpacity={0.85} onPress={() => navigation.navigate('AdminEditProfile')} style={styles.avatarWrap} accessibilityRole="button" accessibilityLabel={t('Edit profile')}>
               <View style={styles.avatar}><Text style={styles.avatarText}>{initials(name)}</Text></View>
               <View style={styles.editDot}><Icon name="edit" size={11} color={Colors.brand} /></View>
             </TouchableOpacity>
             <Text style={styles.name}>{name}</Text>
-            <Text style={styles.subtitle}>{user?.role_label ?? 'School Administrator'}{user?.school?.code ? ` · ${user.school.code}` : ''}</Text>
+            <Text style={styles.subtitle}>{roleLabel(user?.role ?? 'admin')}{user?.school?.code ? ` · ${user.school.code}` : ''}</Text>
             <View style={styles.chipRow}>
-              <View style={styles.chip}><Icon name="school" size={11} color={Colors.primary} /><Text style={styles.chipTxt}>{stats?.students ?? 0} students</Text></View>
-              <View style={styles.chip}><Icon name="teacher" size={11} color={Colors.primary} /><Text style={styles.chipTxt}>{stats?.teachers ?? 0} teachers</Text></View>
-              <View style={styles.chip}><Icon name="library" size={11} color={Colors.primary} /><Text style={styles.chipTxt}>{stats?.classes ?? 0} classes</Text></View>
+              <View style={styles.chip}><Icon name="school" size={11} color={Colors.primary} /><Text style={styles.chipTxt}>{(stats?.students ?? 0) === 1 ? t('{n} student', { n: 1 }) : t('{n} students', { n: stats?.students ?? 0 })}</Text></View>
+              <View style={styles.chip}><Icon name="teacher" size={11} color={Colors.primary} /><Text style={styles.chipTxt}>{(stats?.teachers ?? 0) === 1 ? t('{n} teacher', { n: 1 }) : t('{n} teachers', { n: stats?.teachers ?? 0 })}</Text></View>
+              <View style={styles.chip}><Icon name="library" size={11} color={Colors.primary} /><Text style={styles.chipTxt}>{(stats?.classes ?? 0) === 1 ? t('{n} class', { n: 1 }) : t('{n} classes', { n: stats?.classes ?? 0 })}</Text></View>
             </View>
           </Entrance>
         </SafeAreaView>
@@ -64,14 +70,14 @@ export const AdminProfileScreen: React.FC<{ navigation: any }> = ({ navigation }
 
       <ScrollView style={styles.sheet} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Entrance index={0}>
-          <Button label="Edit profile" variant="outline" icon={<Icon name="user" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminEditProfile')} />
+          <Button label={t('Edit profile')} variant="outline" icon={<Icon name="user" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminEditProfile')} />
         </Entrance>
 
         {/* School info */}
-        <Entrance index={1}><Text style={styles.sectionTitle}>School</Text></Entrance>
+        <Entrance index={1}><Text style={styles.sectionTitle}>{t('School')}</Text></Entrance>
         <Entrance index={2} style={styles.infoCard}>
           {schoolInfo.map((s, i) => (
-            <View key={s.label} style={[styles.infoRow, i < schoolInfo.length - 1 && styles.divider]}>
+            <View key={s.key} style={[styles.infoRow, i < schoolInfo.length - 1 && styles.divider]}>
               <View style={styles.infoIcon}><Icon name={s.icon} size={16} color={Colors.primaryDark} /></View>
               <Text style={styles.infoLabel}>{s.label}</Text>
               <Text style={styles.infoValue} numberOfLines={1}>{s.value}</Text>
@@ -81,31 +87,37 @@ export const AdminProfileScreen: React.FC<{ navigation: any }> = ({ navigation }
 
         {/* Account */}
         <Entrance index={3} style={styles.section}>
-          <Text style={styles.sectionTitle}>Account</Text>
-          <SettingRow icon="user" label="Personal details" sub="Name, email, phone" onPress={() => navigation.navigate('AdminEditProfile')} />
-          <SettingRow icon="lock" label="Roles & permissions" sub="Manage admin access" onPress={() => Alert.alert('Permissions', 'Role management arrives in v1.')} />
-          <SettingRow icon="flag" label="Language" sub="English" onPress={() => navigation.navigate('Language')} />
+          <Text style={styles.sectionTitle}>{t('Account')}</Text>
+          <SettingRow icon="user" label={t('Personal details')} sub={t('Name, phone and photo')} onPress={() => navigation.navigate('AdminEditProfile')} />
+          <SettingRow icon="flag" label={t('Language', { ctx: 'app display language setting' })} sub={languageLabel} onPress={() => navigation.navigate('Language')} />
+        </Entrance>
+
+        {/* School setup */}
+        <Entrance index={4} style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('School setup')}</Text>
+          <SettingRow icon="library" label={t('Curricula')} sub={t('Choose what your students learn')} onPress={() => navigation.navigate('AdminCurricula')} />
+          <SettingRow icon="book" label={t('Subjects')} sub={t('From your school’s curricula')} onPress={() => navigation.navigate('AdminSubjects')} />
         </Entrance>
 
         {/* Support */}
-        <Entrance index={4} style={styles.section}>
-          <Text style={styles.sectionTitle}>Support</Text>
-          <SettingRow icon="help" label="Help & support" onPress={() => openExternalUrl(`${Env.webOrigin}/help`)} />
-          <SettingRow icon="document" label="Terms & policies" onPress={() => openExternalUrl(`${Env.webOrigin}/terms`)} />
+        <Entrance index={5} style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('Support')}</Text>
+          <SettingRow icon="help" label={t('Help & support')} onPress={() => openExternalUrl(`${Env.webOrigin}/help`)} />
+          <SettingRow icon="document" label={t('Terms & policies')} onPress={() => openExternalUrl(`${Env.webOrigin}/terms`)} />
         </Entrance>
 
-        <Button label="Sign out" variant="outline" onPress={() => setLogoutOpen(true)} style={{ marginTop: 4 }} />
-        <Text style={styles.version}>Bodhira · {Env.isLocal ? 'Dev build' : 'v1'}</Text>
+        <Button label={t('Sign out')} variant="outline" onPress={() => setLogoutOpen(true)} style={{ marginTop: 4 }} />
+        <Text style={styles.version}>Bodhira · {Env.isLocal ? t('Dev build') : 'v1'}</Text>
       </ScrollView>
 
       <ConfirmDialog
         visible={logoutOpen}
         icon="logout"
         tone="danger"
-        title="Sign out?"
-        message="You can sign back in any time."
-        confirmLabel="Sign out"
-        cancelLabel="Cancel"
+        title={t('Sign out?')}
+        message={t('You can sign back in any time.')}
+        confirmLabel={t('Sign out')}
+        cancelLabel={t('Cancel')}
         onConfirm={() => { setLogoutOpen(false); void logout(); }}
         onCancel={() => setLogoutOpen(false)}
       />

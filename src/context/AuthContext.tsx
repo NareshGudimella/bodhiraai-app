@@ -31,12 +31,13 @@ import { translate } from '../i18n';
 type AuthStatus = 'booting' | 'authenticated' | 'unauthenticated';
 
 /**
- * The mobile app is built for students, teachers and parents only. School
- * admins and super-admins have their full tooling on the web, so they are not
- * allowed to hold a session in the app.
+ * Every role except Bodhira's own staff may sign in to the app: students,
+ * teachers, parents and School Admins (`admin`). Super Admin, content managers
+ * and web admins run the platform and the website CMS on the web, so they are
+ * not allowed to hold a session in the app.
  */
-const isMobileRole = (role?: Role | null): boolean =>
-  role === 'student' || role === 'teacher' || role === 'parent';
+const MOBILE_ROLES: ReadonlyArray<Role> = ['student', 'teacher', 'parent', 'admin'];
+export const isMobileRole = (role?: Role | null): boolean => !!role && MOBILE_ROLES.includes(role);
 
 
 interface AuthContextValue {
@@ -96,7 +97,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [applyAccountLocale]);
 
   /** Commit a session only if the role is allowed on mobile; otherwise reject
-   *  with a friendly message (and never persist an admin/super-admin session). */
+   *  with a friendly message (and never persist a Super Admin / staff session). */
   const commitIfAllowed = useCallback(
     async (received: AuthPayload) => {
       // Teacher and parent sign-ups wait for school approval: no token yet.
@@ -119,7 +120,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setAuthToken(null);
         }
         throw new ApiError(
-          translate('auth', 'This app is for students, teachers and parents. School admins manage Bodhira on the web at {site}.', { site: 'bodhiraai.com' }),
+          translate('auth', 'Super Admin and Bodhira staff accounts can’t sign in to the app. Please use the website at {site}.', { site: 'bodhiraai.com' }),
           { status: 403, kind: 'forbidden', code: 'web_only_role' },
         );
       }
@@ -169,7 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const fresh = await AuthApi.me();
         if (!mounted.current) return true;
-        // A web-only role (admin/super-admin) must not hold a mobile session.
+        // A web-only role (Super Admin / staff) must not hold a mobile session.
         if (!isMobileRole(fresh.role)) {
           await clearSession();
           return true;

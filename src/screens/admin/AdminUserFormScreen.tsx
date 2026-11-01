@@ -1,11 +1,12 @@
 /**
- * Admin · Add / edit user. Create (role from the Users tab) wired to
- * POST /admin/users; edit wired to GET + PATCH /admin/users/:id, with an
- * enable/disable action on POST /admin/users/:id/toggle. 422 field errors show
- * inline under each field.
+ * School Admin · Add / edit user. Create (role from the Users tab) wired to
+ * POST /admin/users, with the school's seat usage (GET /admin/users/seats) for
+ * students and teachers; edit wired to GET + PATCH /admin/users/:id, with an
+ * enable/disable action (POST /admin/users/:id/toggle) and, for parents and
+ * students, their parent links. 422 field errors show inline under each field.
  */
 import React, { useState } from 'react';
-import { View, Text, Alert } from 'react-native';
+import { View, Alert, StyleSheet } from 'react-native';
 import type { AdminStackParamList } from '../../navigation/AdminNavigator';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button } from '../../components/common/Button';
@@ -13,37 +14,68 @@ import { NameField, EmailField, PhoneField, PasswordField, AuthField } from '../
 import { FormBanner } from '../../components/common/FormBanner';
 import { LoadingState, ErrorState } from '../../components/common/ScreenStates';
 import { Entrance } from '../../components/common/anim';
+import { BoldIcon as Icon } from '../../components/common/BoldIcon';
 import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
-import { AdminApi, type ApiAdminUserDetail, type ManagedUserRole } from '../../api/endpoints/admin';
-import { AdminShell, ChipPicker, fieldError } from './AdminShell';
+import { AdminApi, type ApiAdminSeats, type ApiAdminUserDetail, type ManagedUserRole } from '../../api/endpoints/admin';
+import { AdminShell, ChipPicker, fieldError, useRoleLabel } from './AdminShell';
 import { Colors } from '../../theme';
+import { useT } from '../../i18n';
 
-const ROLE_LABEL: Record<ManagedUserRole, string> = { student: 'student', teacher: 'teacher', parent: 'parent' };
-const GENDERS = [
-  { value: '', label: 'Not set' },
-  { value: 'male', label: 'Male' },
-  { value: 'female', label: 'Female' },
-  { value: 'other', label: 'Other' },
-];
+type Props = NativeStackScreenProps<AdminStackParamList, 'AdminUserForm'>;
 
-export const AdminUserFormScreen: React.FC<NativeStackScreenProps<AdminStackParamList, 'AdminUserForm'>> = ({ navigation, route }) => {
+export const AdminUserFormScreen: React.FC<Props> = ({ navigation, route }) => {
+  const { t } = useT('admin');
   const { role: createRole, userId } = route.params;
   const detail = useApi(signal => (userId ? AdminApi.user(userId, signal) : Promise.resolve(null)), [userId]);
   const goBack = () => navigation.goBack();
 
   if (userId && detail.loading && !detail.data) {
-    return <AdminShell title="Edit user" onBack={goBack}><LoadingState /></AdminShell>;
+    return <AdminShell title={t('Edit user')} onBack={goBack}><LoadingState /></AdminShell>;
   }
   if (userId && detail.error && !detail.data) {
-    return <AdminShell title="Edit user" onBack={goBack}><ErrorState message={detail.error} onRetry={detail.refetch} /></AdminShell>;
+    return <AdminShell title={t('Edit user')} onBack={goBack}><ErrorState message={detail.error} onRetry={detail.refetch} /></AdminShell>;
   }
-  return <UserForm initial={detail.data} role={createRole} onBack={goBack} />;
+  return (
+    <UserForm
+      initial={detail.data}
+      role={createRole}
+      onBack={goBack}
+      onLinks={u => navigation.navigate('AdminUserLinks', { userId: u.id, name: u.name, role: u.role as 'parent' | 'student' })}
+    />
+  );
 };
 
-const UserForm: React.FC<{ initial: ApiAdminUserDetail | null; role: ManagedUserRole; onBack: () => void }> = ({ initial, role: createRole, onBack }) => {
+/** Seats used vs the cap for the role being created (students and teachers only). */
+const SeatNote: React.FC<{ role: ManagedUserRole; seats: ApiAdminSeats | null | undefined }> = ({ role, seats }) => {
+  const { t, locale } = useT('admin');
+  if (!seats || role === 'parent') return null;
+  const used = role === 'student' ? seats.students_used : seats.teachers_used;
+  const max = role === 'student' ? seats.students_max : seats.teachers_max;
+  const n = (v: number) => v.toLocaleString(locale);
+  const full = used >= max;
+  const message =
+    role === 'student'
+      ? full
+        ? t('Student limit reached ({used} of {max}). Contact Bodhira to raise it.', { used: n(used), max: n(max) })
+        : t('Student seats: {used} of {max} used.', { used: n(used), max: n(max) })
+      : full
+      ? t('Teacher limit reached ({used} of {max}). Contact Bodhira to raise it.', { used: n(used), max: n(max) })
+      : t('Teacher seats: {used} of {max} used.', { used: n(used), max: n(max) });
+  return <FormBanner tone={full ? 'danger' : 'info'} message={message} />;
+};
+
+const UserForm: React.FC<{
+  initial: ApiAdminUserDetail | null;
+  role: ManagedUserRole;
+  onBack: () => void;
+  onLinks: (u: ApiAdminUserDetail) => void;
+}> = ({ initial, role: createRole, onBack, onLinks }) => {
+  const { t } = useT('admin');
+  const roleLabel = useRoleLabel();
   const editing = !!initial;
   const role = (initial?.role as ManagedUserRole | null) ?? createRole;
+  const seats = useApi(signal => (editing ? Promise.resolve(null) : AdminApi.seats(signal)), [editing]);
 
   const [name, setName] = useState(initial?.name ?? '');
   const [email, setEmail] = useState(initial?.email ?? '');
@@ -58,6 +90,15 @@ const UserForm: React.FC<{ initial: ApiAdminUserDetail | null; role: ManagedUser
   const save = useAsyncAction();
   const toggle = useAsyncAction();
   const err = (f: string) => fieldError(save.errorObject, f);
+
+  const genders = [
+    { value: '', label: t('Not set', { ctx: 'gender not given' }) },
+    { value: 'male', label: t('Male') },
+    { value: 'female', label: t('Female') },
+    { value: 'other', label: t('Other', { ctx: 'gender' }) },
+  ];
+  const addLabel = role === 'student' ? t('Add student') : role === 'teacher' ? t('Add teacher') : t('Add parent');
+  const statusLabel = status === 'active' ? t('Active', { ctx: 'user account status' }) : t('Inactive', { ctx: 'user account status' });
 
   const submit = async () => {
     const common = {
@@ -75,18 +116,19 @@ const UserForm: React.FC<{ initial: ApiAdminUserDetail | null; role: ManagedUser
         : AdminApi.createUser({ ...common, username: username.trim(), password }),
     );
     if (done) onBack();
+    else if (!initial) seats.refetch();
   };
 
   const confirmToggle = () => {
     if (!initial) return;
     const disabling = status === 'active';
     Alert.alert(
-      disabling ? 'Disable user' : 'Enable user',
-      disabling ? `${initial.name} will no longer be able to sign in.` : `${initial.name} will be able to sign in again.`,
+      disabling ? t('Disable user') : t('Enable user'),
+      disabling ? t('{name} will no longer be able to sign in.', { name: initial.name }) : t('{name} will be able to sign in again.', { name: initial.name }),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('Cancel'), style: 'cancel' },
         {
-          text: disabling ? 'Disable' : 'Enable',
+          text: disabling ? t('Disable') : t('Enable'),
           style: disabling ? 'destructive' : 'default',
           onPress: async () => {
             const r = await toggle.run(() => AdminApi.toggleUser(initial.id));
@@ -97,53 +139,63 @@ const UserForm: React.FC<{ initial: ApiAdminUserDetail | null; role: ManagedUser
     );
   };
 
+  const roleError = err('role');
 
   return (
     <AdminShell
-      title={editing ? 'Edit user' : `Add ${ROLE_LABEL[role]}`}
-      subtitle={editing ? `${role.charAt(0).toUpperCase()}${role.slice(1)} · ${status === 'active' ? 'Active' : 'Inactive'}` : undefined}
+      title={editing ? t('Edit user') : addLabel}
+      subtitle={editing ? `${roleLabel(role)} · ${statusLabel}` : undefined}
       onBack={onBack}
     >
-      <FormBanner message={save.error} />
+      {!editing ? <SeatNote role={role} seats={seats.data} /> : null}
+      {/* A seat-limit 422 comes on `role`, which has no input of its own. */}
+      <FormBanner message={roleError ?? save.error} />
       <FormBanner message={toggle.error} />
 
-      <Entrance index={0} style={{ gap: 12 }}>
-        <NameField label="FULL NAME" value={name} onChangeText={setName} placeholder="Full name" maxLength={120} error={err('name')} />
-        <EmailField label="EMAIL ADDRESS" value={email} onChangeText={setEmail} placeholder="name@school.edu" maxLength={160} error={err('email')} />
-        <PhoneField label="MOBILE NUMBER" value={phone} onChangeText={setPhone} placeholder="98765 43210" error={err('phone')} />
+      <Entrance index={0} style={styles.fields}>
+        <NameField label={t('FULL NAME')} value={name} onChangeText={setName} placeholder={t('Full name')} maxLength={120} error={err('name')} />
+        <EmailField label={t('EMAIL ADDRESS')} value={email} onChangeText={setEmail} placeholder="name@school.edu" maxLength={160} error={err('email')} />
+        <PhoneField label={t('MOBILE NUMBER')} value={phone} onChangeText={setPhone} placeholder="98765 43210" error={err('phone')} />
         {!editing && (
           <AuthField
-            label={role === 'student' ? 'USERNAME (OPTIONAL, GENERATED IF BLANK)' : 'USERNAME (OPTIONAL)'}
+            label={role === 'student' ? t('USERNAME (OPTIONAL, MADE FOR YOU IF BLANK)') : t('USERNAME (OPTIONAL)')}
             icon="user"
             value={username}
             onChangeText={setUsername}
-            placeholder="username"
+            placeholder={t('username', { ctx: 'placeholder for a sign-in name' })}
             autoCapitalize="none"
             maxLength={40}
             error={err('username')}
           />
         )}
-        <ChipPicker label="GENDER" options={GENDERS} value={gender} onChange={setGender} error={err('gender')} />
+        <ChipPicker label={t('GENDER')} options={genders} value={gender} onChange={setGender} error={err('gender')} />
         {role === 'student' && (
-          <AuthField label="GRADE" icon="school" value={grade} onChangeText={setGrade} placeholder="e.g. 8" autoCapitalize="characters" maxLength={10} error={err('grade')} />
+          <AuthField label={t('GRADE', { ctx: 'school year, e.g. Grade 10' })} icon="school" value={grade} onChangeText={setGrade} placeholder={t('e.g. 8')} autoCapitalize="characters" maxLength={10} error={err('grade')} />
         )}
-        <AuthField label="DATE OF BIRTH (YYYY-MM-DD)" icon="calendar" value={dob} onChangeText={setDob} placeholder="2012-04-30" keyboardType="numbers-and-punctuation" maxLength={10} error={err('dob')} />
+        <AuthField label={t('DATE OF BIRTH (YYYY-MM-DD)')} icon="calendar" value={dob} onChangeText={setDob} placeholder="2012-04-30" keyboardType="numbers-and-punctuation" maxLength={10} error={err('dob')} />
         <PasswordField
           newPassword
-          label={editing ? 'NEW PASSWORD (LEAVE BLANK TO KEEP)' : 'PASSWORD'}
+          label={editing ? t('NEW PASSWORD (LEAVE BLANK TO KEEP)') : t('PASSWORD')}
           value={password}
           onChangeText={setPassword}
-          placeholder="At least 6 characters"
+          placeholder={t('At least 6 characters')}
           error={err('password')}
         />
-        {fieldError(save.errorObject, 'role') ? <Text style={{ color: Colors.danger, fontSize: 12 }}>{fieldError(save.errorObject, 'role')}</Text> : null}
       </Entrance>
 
-      <Button label={editing ? 'Save changes' : `Add ${ROLE_LABEL[role]}`} variant="primary" onPress={submit} loading={save.submitting} style={{ marginTop: 12 }} />
+      <Button label={editing ? t('Save changes') : addLabel} variant="primary" onPress={submit} loading={save.submitting} style={styles.mt12} />
+      {editing && initial && (role === 'parent' || role === 'student') ? (
+        <Button
+          label={role === 'parent' ? t('Linked children') : t('Linked parents')}
+          variant="outline"
+          icon={<Icon name="group" size={15} color={Colors.brand} />}
+          onPress={() => onLinks(initial)}
+        />
+      ) : null}
       {editing && (
         <View>
           <Button
-            label={status === 'active' ? 'Disable user' : 'Enable user'}
+            label={status === 'active' ? t('Disable user') : t('Enable user')}
             variant={status === 'active' ? 'danger' : 'success'}
             onPress={confirmToggle}
             loading={toggle.submitting}
@@ -153,3 +205,8 @@ const UserForm: React.FC<{ initial: ApiAdminUserDetail | null; role: ManagedUser
     </AdminShell>
   );
 };
+
+const styles = StyleSheet.create({
+  fields: { gap: 12 },
+  mt12: { marginTop: 12 },
+});

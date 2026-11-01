@@ -1,11 +1,11 @@
 /**
- * Admin · Dashboard — premium school control center: gradient hero with a glass
- * school-average ring + stat strip, recent-signups alert, today's snapshot,
- * management quick actions, recent quiz attempts and an AI insight.
+ * School Admin · Dashboard: gradient hero with the attendance ring + stat strip,
+ * recent sign-ups, today's snapshot, management shortcuts (users, classes,
+ * content, curricula, subjects, analytics), recent quiz attempts and a summary.
  * Wired to GET /admin/home.
  */
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
@@ -19,30 +19,40 @@ import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { useApi } from '../../hooks/useApi';
 import { AdminApi } from '../../api/endpoints/admin';
 import { initials } from '../../utils/ui';
+import { untracked, useT } from '../../i18n';
+import { useRoleLabel } from './AdminShell';
 
-const ACTIONS: { icon: IconName; label: string; route?: string }[] = [
-  { icon: 'user', label: 'Users', route: 'AUsers' },
-  { icon: 'school', label: 'Classes', route: 'AClasses' },
-  { icon: 'chart', label: 'Analytics', route: 'AAnalytics' },
-];
 const ACTION_TINTS = ['#FDF4E8', '#EAF2FF', '#F3E8FF'];
 
 export const AdminHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+  const { t, locale } = useT('admin');
+  const roleLabel = useRoleLabel();
   const home = useApi(signal => AdminApi.home(signal), []);
   const hd = home.data;
 
   const stats = hd?.stats;
   const avg = stats?.attendance_percent ?? 0;
-  const schoolName = hd?.admin?.school ?? 'My School';
-  const schoolCode = hd?.admin?.school_code ?? 'SCH';
+  const schoolName = hd?.admin?.school ?? t('My school');
+  const schoolCode = hd?.admin?.school_code ?? null;
   const signups = hd?.recent_signups ?? [];
   const attempts = hd?.recent_attempts ?? [];
+  const num = (n?: number) => (n ?? 0).toLocaleString(locale);
 
-  const today: { icon: IconName; value: string; label: string; color: string; tint: string }[] = [
-    { icon: 'attendance', value: `${avg}%`, label: 'Attendance', color: Colors.success, tint: '#EDFAF4' },
-    { icon: 'library', value: String(stats?.subjects ?? 0), label: 'Subjects', color: Colors.primaryDark, tint: '#FDF4E8' },
-    { icon: 'clipboard', value: String(stats?.active_assignments ?? 0), label: 'Assignments', color: '#2F4DA0', tint: '#EAF2FF' },
+  const actions: { icon: IconName; label: string; route: string }[] = [
+    { icon: 'user', label: t('Users'), route: 'AUsers' },
+    { icon: 'school', label: t('Classes'), route: 'AClasses' },
+    { icon: 'video', label: t('Content', { ctx: 'lesson videos and chapters' }), route: 'AContent' },
+    { icon: 'library', label: t('Curricula'), route: 'AdminCurricula' },
+    { icon: 'book', label: t('Subjects'), route: 'AdminSubjects' },
+    { icon: 'chart', label: t('Analytics'), route: 'AAnalytics' },
   ];
+
+  const today: { key: string; icon: IconName; value: string; label: string; color: string; tint: string }[] = [
+    { key: 'att', icon: 'attendance', value: `${avg}%`, label: t('Attendance'), color: Colors.success, tint: '#EDFAF4' },
+    { key: 'sub', icon: 'library', value: num(stats?.subjects), label: t('Subjects'), color: Colors.primaryDark, tint: '#FDF4E8' },
+    { key: 'asg', icon: 'clipboard', value: num(stats?.active_assignments), label: t('Assignments'), color: '#2F4DA0', tint: '#EAF2FF' },
+  ];
+  const heroLabel = schoolCode ? t('SCHOOL ADMIN · {code}', { code: schoolCode }) : t('SCHOOL ADMIN');
 
   return (
     <View style={styles.container}>
@@ -54,15 +64,11 @@ export const AdminHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) =
           <View style={styles.topRow}>
             <View style={styles.userRow}>
               <View style={styles.avatar}><Text style={styles.avatarText}>{initials(schoolName)}</Text></View>
-              <View>
-                <Text style={styles.helloLabel}>SCHOOL ADMIN · {schoolCode}</Text>
+              <View style={styles.flex1}>
+                <Text style={[styles.helloLabel, untracked(heroLabel)]}>{heroLabel}</Text>
                 <Text style={styles.helloName} numberOfLines={1}>{schoolName}</Text>
               </View>
             </View>
-            <TouchableOpacity style={styles.bellBtn} activeOpacity={0.8}>
-              <Icon name="bell" size={18} color={Colors.primary} />
-              <View style={styles.bellDot} />
-            </TouchableOpacity>
           </View>
 
           <Entrance index={0} style={styles.heroCard}>
@@ -70,15 +76,15 @@ export const AdminHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) =
             <CircularProgress size={92} strokeWidth={9} progress={avg} trackColor="rgba(245,232,208,0.14)">
               <View style={styles.ringCenter}>
                 <AnimatedCounter value={`${avg}%`} style={styles.ringPct} />
-                <Text style={styles.ringLbl}>Attendance</Text>
+                <Text style={styles.ringLbl}>{t('Attendance')}</Text>
               </View>
             </CircularProgress>
             <View style={styles.heroStats}>
-              <HeroStat value={(stats?.students ?? 0).toLocaleString('en-IN')} label="Students" />
+              <HeroStat value={num(stats?.students)} label={t('Students')} />
               <View style={styles.statDivider} />
-              <HeroStat value={String(stats?.teachers ?? 0)} label="Teachers" />
+              <HeroStat value={num(stats?.teachers)} label={t('Teachers')} />
               <View style={styles.statDivider} />
-              <HeroStat value={String(stats?.classes ?? 0)} label="Classes" />
+              <HeroStat value={num(stats?.classes)} label={t('Classes')} />
             </View>
           </Entrance>
         </SafeAreaView>
@@ -95,36 +101,36 @@ export const AdminHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) =
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={home.refreshing} onRefresh={home.refetch} tintColor={Colors.primary} />}
         >
-          {/* Recent signups */}
+          {/* Recent sign-ups */}
           {signups.length > 0 && (
             <Entrance index={0}>
               <PressableScale style={styles.alertCard} onPress={() => navigation.navigate('AUsers')}>
                 <Pulse style={styles.alertIcon}><Icon name="user" size={18} color={Colors.primaryDark} /></Pulse>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.alertTitle}>{signups.length} recent sign-ups</Text>
-                  <Text style={styles.alertSub} numberOfLines={1}>{signups[0].name} ({signups[0].role_label ?? signups[0].role}) · {signups[0].created_at}</Text>
+                <View style={styles.flex1}>
+                  <Text style={styles.alertTitle}>{signups.length === 1 ? t('{n} recent sign-up', { n: signups.length }) : t('{n} recent sign-ups', { n: signups.length })}</Text>
+                  <Text style={styles.alertSub} numberOfLines={1}>{signups[0].name} ({roleLabel(signups[0].role)}) · {signups[0].created_at}</Text>
                 </View>
-                <View style={styles.alertBtn}><Text style={styles.alertBtnTxt}>View</Text></View>
+                <View style={styles.alertBtn}><Text style={styles.alertBtnTxt}>{t('View')}</Text></View>
               </PressableScale>
             </Entrance>
           )}
 
           {/* Today snapshot */}
           <Entrance index={1} style={styles.todayGrid}>
-            {today.map(t => (
-              <View key={t.label} style={styles.todayTile}>
-                <View style={[styles.todayIcon, { backgroundColor: t.tint }]}><Icon name={t.icon} size={15} color={t.color} /></View>
-                <Text style={[styles.todayVal, { color: t.color }]}>{t.value}</Text>
-                <Text style={styles.todayLbl}>{t.label}</Text>
+            {today.map(item => (
+              <View key={item.key} style={styles.todayTile}>
+                <View style={[styles.todayIcon, { backgroundColor: item.tint }]}><Icon name={item.icon} size={15} color={item.color} /></View>
+                <Text style={[styles.todayVal, { color: item.color }]}>{item.value}</Text>
+                <Text style={styles.todayLbl}>{item.label}</Text>
               </View>
             ))}
           </Entrance>
 
           {/* Management */}
-          <Entrance index={2}><Text style={styles.sectionTitle}>Management</Text></Entrance>
+          <Entrance index={2}><Text style={styles.sectionTitle}>{t('Management')}</Text></Entrance>
           <Entrance index={3} style={styles.actionsGrid}>
-            {ACTIONS.map((a, i) => (
-              <PressableScale key={a.label} style={styles.actionTile} onPress={() => a.route && navigation.navigate(a.route)}>
+            {actions.map((a, i) => (
+              <PressableScale key={a.route} style={styles.actionTile} onPress={() => navigation.navigate(a.route)}>
                 <View style={[styles.actionIcon, { backgroundColor: ACTION_TINTS[i % ACTION_TINTS.length] }]}><Icon name={a.icon} size={22} color={Colors.primaryDark} /></View>
                 <Text style={styles.actionLabel}>{a.label}</Text>
               </PressableScale>
@@ -134,31 +140,36 @@ export const AdminHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) =
           {/* Recent quiz attempts */}
           {attempts.length > 0 && (
             <>
-              <Entrance index={4}><Text style={[styles.sectionTitle, { marginTop: 4 }]}>Recent quiz attempts</Text></Entrance>
+              <Entrance index={4}><Text style={[styles.sectionTitle, styles.mt4]}>{t('Recent quiz attempts')}</Text></Entrance>
               {attempts.map((a, i) => (
                 <Entrance key={`${a.student}-${i}`} index={5 + i}>
-                  <PressableScale style={styles.classCard}>
+                  <View style={styles.classCard}>
                     <View style={styles.classIcon}><Icon name="library" size={20} color={Colors.primaryDark} /></View>
-                    <View style={{ flex: 1, gap: 6 }}>
+                    <View style={styles.attemptBody}>
                       <View style={styles.classTop}>
-                        <Text style={styles.className} numberOfLines={1}>{a.student ?? 'Student'}</Text>
+                        <Text style={styles.className} numberOfLines={1}>{a.student ?? t('Student', { ctx: 'user role' })}</Text>
                         <Text style={[styles.classPct, { color: a.percent >= 75 ? Colors.success : Colors.warning }]}>{a.percent}%</Text>
                       </View>
                       <ProgressBar value={a.percent} variant={a.percent >= 75 ? 'success' : 'warning'} height={6} />
-                      <Text style={styles.classMeta} numberOfLines={1}>{a.subject ?? a.quiz ?? 'Quiz'} · {a.submitted_at ?? ''}</Text>
+                      <Text style={styles.classMeta} numberOfLines={1}>{a.subject ?? a.quiz ?? t('Quiz')}{a.submitted_at ? ` · ${a.submitted_at}` : ''}</Text>
                     </View>
-                  </PressableScale>
+                  </View>
                 </Entrance>
               ))}
             </>
           )}
 
-          {/* AI insight */}
+          {/* Summary */}
           <Entrance index={9}>
             <AIBubble
-              title="Bodhira AI · School insight"
-              message={`Today's attendance is at ${avg}%. You have ${stats?.students ?? 0} students across ${stats?.classes ?? 0} classes and ${stats?.active_assignments ?? 0} active assignments.`}
-              actions={[{ label: 'View analytics', variant: 'primary', onPress: () => navigation.navigate('AAnalytics') }, { label: 'Dismiss', variant: 'gray' }]}
+              title={t('Bodhira · School summary')}
+              message={t('Attendance today: {pct}%. Students: {students} · Classes: {classes} · Active assignments: {assignments}.', {
+                pct: avg,
+                students: num(stats?.students),
+                classes: num(stats?.classes),
+                assignments: num(stats?.active_assignments),
+              })}
+              actions={[{ label: t('View analytics'), variant: 'primary', onPress: () => navigation.navigate('AAnalytics') }]}
             />
           </Entrance>
         </ScrollView>
@@ -226,4 +237,7 @@ const styles = StyleSheet.create({
   className: { fontSize: 13.5, fontWeight: '800', color: Colors.text },
   classPct: { fontSize: 14, fontWeight: '900' },
   classMeta: { fontSize: 11, color: Colors.text2 },
+  flex1: { flex: 1 },
+  mt4: { marginTop: 4 },
+  attemptBody: { flex: 1, gap: 6 },
 });

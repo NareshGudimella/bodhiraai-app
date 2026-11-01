@@ -1,5 +1,5 @@
 /**
- * Admin · Analytics — school-wide insights: an overall-average ring, KPI tiles,
+ * School Admin · Analytics — school-wide insights: an overall-average ring, KPI tiles,
  * an animated 7-day attendance trend chart, per-class performance bars, and
  * top/at-risk classes. Wired to GET /admin/analytics.
  */
@@ -16,11 +16,13 @@ import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { BoldIcon as Icon, BoldIconName as IconName } from '../../components/common/BoldIcon';
 import { useApi } from '../../hooks/useApi';
 import { AdminApi } from '../../api/endpoints/admin';
+import { useT } from '../../i18n';
 
 const perfVariant = (pct: number): 'success' | 'warning' | 'teal' =>
   pct >= 75 ? 'success' : pct >= 60 ? 'teal' : 'warning';
 
 export const AdminAnalyticsScreen: React.FC<{ navigation: any }> = () => {
+  const { t, locale } = useT('admin');
   const analyticsApi = useApi(signal => AdminApi.analytics(signal), []);
   const ad = analyticsApi.data;
 
@@ -29,13 +31,13 @@ export const AdminAnalyticsScreen: React.FC<{ navigation: any }> = () => {
   const classes = useMemo(() => ad?.classes ?? [], [ad]);
   const trend = ad?.attendance_trend ?? [];
 
-  const kpis: { icon: IconName; value: string; label: string; color: string; tint: string }[] = [
-    { icon: 'attendance', value: String(totals?.quiz_attempts ?? 0), label: 'Quiz attempts', color: Colors.success, tint: '#EDFAF4' },
-    { icon: 'card', value: String(totals?.lessons_completed ?? 0), label: 'Lessons done', color: Colors.primaryDark, tint: '#FDF4E8' },
-    { icon: 'rocket', value: `${avg}%`, label: 'Avg quiz', color: '#2F4DA0', tint: '#EAF2FF' },
+  const kpis: { key: string; icon: IconName; value: string; label: string; color: string; tint: string }[] = [
+    { key: 'qa', icon: 'attendance', value: (totals?.quiz_attempts ?? 0).toLocaleString(locale), label: t('Quiz attempts'), color: Colors.success, tint: '#EDFAF4' },
+    { key: 'ld', icon: 'card', value: (totals?.lessons_completed ?? 0).toLocaleString(locale), label: t('Lessons done'), color: Colors.primaryDark, tint: '#FDF4E8' },
+    { key: 'aq', icon: 'rocket', value: `${avg}%`, label: t('Avg quiz'), color: '#2F4DA0', tint: '#EAF2FF' },
   ];
 
-  const trendMax = Math.max(1, ...trend.map(t => t.percent));
+  const trendMax = Math.max(1, ...trend.map(d => d.percent));
   const { top, atRisk } = useMemo(() => {
     if (classes.length === 0) return { top: null, atRisk: null };
     const sorted = [...classes].sort((a, b) => b.avg_quiz_percent - a.avg_quiz_percent);
@@ -49,18 +51,22 @@ export const AdminAnalyticsScreen: React.FC<{ navigation: any }> = () => {
       <LinearGradient colors={['#1A0A0C', '#2A0E13', '#3D1520']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
         <View style={styles.heroGlow} pointerEvents="none"><GlowBlob size={220} /></View>
         <SafeAreaView edges={['top']}>
-          <Text style={styles.heading}>Analytics</Text>
+          <Text style={styles.heading}>{t('Analytics')}</Text>
           <Entrance index={0} style={styles.heroCard}>
             <Shimmer />
             <CircularProgress size={104} strokeWidth={10} progress={avg} trackColor="rgba(245,232,208,0.14)">
               <View style={styles.ringCenter}>
                 <AnimatedCounter value={`${avg}%`} style={styles.ringPct} />
-                <Text style={styles.ringLbl}>Avg quiz</Text>
+                <Text style={styles.ringLbl}>{t('Avg quiz')}</Text>
               </View>
             </CircularProgress>
             <View style={styles.heroInfo}>
-              <Text style={styles.heroInfoTitle}>This term</Text>
-              <Text style={styles.heroInfoSub}>{classes.length} classes tracked. {totals?.lessons_completed ?? 0} lessons completed and {totals?.quiz_attempts ?? 0} quiz attempts submitted.</Text>
+              <Text style={styles.heroInfoTitle}>{t('School overview')}</Text>
+              <Text style={styles.heroInfoSub}>{t('Classes: {classes} · Lessons completed: {lessons} · Quiz attempts: {attempts}', {
+                classes: classes.length.toLocaleString(locale),
+                lessons: (totals?.lessons_completed ?? 0).toLocaleString(locale),
+                attempts: (totals?.quiz_attempts ?? 0).toLocaleString(locale),
+              })}</Text>
             </View>
           </Entrance>
         </SafeAreaView>
@@ -80,7 +86,7 @@ export const AdminAnalyticsScreen: React.FC<{ navigation: any }> = () => {
           {/* KPIs */}
           <Entrance index={1} style={styles.kpiGrid}>
             {kpis.map(k => (
-              <View key={k.label} style={styles.kpiTile}>
+              <View key={k.key} style={styles.kpiTile}>
                 <View style={[styles.kpiIcon, { backgroundColor: k.tint }]}><Icon name={k.icon} size={15} color={k.color} /></View>
                 <Text style={[styles.kpiVal, { color: k.color }]}>{k.value}</Text>
                 <Text style={styles.kpiLbl}>{k.label}</Text>
@@ -92,11 +98,11 @@ export const AdminAnalyticsScreen: React.FC<{ navigation: any }> = () => {
           {trend.length > 0 && (
             <Entrance index={2} style={styles.card}>
               <View style={styles.cardHead}>
-                <Text style={styles.cardTitle}>Attendance · last 7 days</Text>
+                <Text style={styles.cardTitle}>{t('Attendance · last 7 days')}</Text>
               </View>
               <View style={styles.barsRow}>
-                {trend.map((t, i) => (
-                  <Bar key={`${t.date}-${i}`} pct={t.percent / trendMax} label={t.date} delay={i * 70} active={i === trend.length - 1} />
+                {trend.map((d, i) => (
+                  <Bar key={`${d.date}-${i}`} pct={d.percent / trendMax} label={d.date} delay={i * 70} active={i === trend.length - 1} />
                 ))}
               </View>
             </Entrance>
@@ -105,7 +111,7 @@ export const AdminAnalyticsScreen: React.FC<{ navigation: any }> = () => {
           {/* Class performance */}
           {classes.length > 0 && (
             <Entrance index={3} style={styles.card}>
-              <Text style={styles.cardTitle}>Class performance</Text>
+              <Text style={styles.cardTitle}>{t('Class performance')}</Text>
               {classes.map((c, i) => (
                 <View key={c.id} style={[styles.gradeRow, i < classes.length - 1 && styles.divider]}>
                   <View style={{ flex: 1, gap: 7 }}>
@@ -123,14 +129,14 @@ export const AdminAnalyticsScreen: React.FC<{ navigation: any }> = () => {
           {/* Highlights */}
           {top && atRisk && (
             <Entrance index={4} style={styles.card}>
-              <Text style={styles.cardTitle}>Highlights</Text>
+              <Text style={styles.cardTitle}>{t('Highlights')}</Text>
               <View style={styles.hlRow}>
                 <View style={[styles.hlIcon, { backgroundColor: Colors.successLight }]}><Icon name="trophy" size={15} color={Colors.success} /></View>
-                <View style={{ flex: 1 }}><Text style={styles.hlTitle}>Top class · {top.label}</Text><Text style={styles.hlSub}>{top.avg_quiz_percent}% avg quiz · {top.students} students</Text></View>
+                <View style={{ flex: 1 }}><Text style={styles.hlTitle}>{t('Top class · {label}', { label: top.label })}</Text><Text style={styles.hlSub}>{t('Avg quiz {pct}% · Students: {n}', { pct: top.avg_quiz_percent, n: top.students })}</Text></View>
               </View>
               <View style={[styles.hlRow, { marginTop: 10 }]}>
                 <View style={[styles.hlIcon, { backgroundColor: Colors.dangerLight }]}><Icon name="warning" size={15} color={Colors.danger} /></View>
-                <View style={{ flex: 1 }}><Text style={styles.hlTitle}>Needs attention · {atRisk.label}</Text><Text style={styles.hlSub}>{atRisk.avg_quiz_percent}% avg quiz · {atRisk.attendance_percent}% attendance</Text></View>
+                <View style={{ flex: 1 }}><Text style={styles.hlTitle}>{t('Needs attention · {label}', { label: atRisk.label })}</Text><Text style={styles.hlSub}>{t('Avg quiz {pct}% · Attendance {att}%', { pct: atRisk.avg_quiz_percent, att: atRisk.attendance_percent })}</Text></View>
               </View>
             </Entrance>
           )}

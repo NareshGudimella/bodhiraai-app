@@ -62,10 +62,16 @@ If everything is set up correctly, you should see your new app running in the An
 
 This is one way to run your app — you can also build it directly from Android Studio or Xcode.
 
+## Who can sign in
+
+Every role except Bodhira's own staff: **students, teachers, parents and School Admins** (`admin`). `AuthContext` (`isMobileRole`) refuses **Super Admin** (`super_admin`), **content managers** (`content_manager`) and **web admins** (`web_admin`): their work is the platform and the website CMS, on [bodhiraai.com](https://bodhiraai.com). A refused login revokes the token the server just issued and stores nothing; a cached session for one of those roles is cleared on start.
+
+School Admins get their own area (`src/navigation/AdminNavigator.tsx`, `src/screens/admin/`): dashboard, users (with seat limits and parent links), classes, content (watch lessons; no progress is saved), curricula (opt in or out), read-only subjects, analytics and profile. Its strings are in the `admin` translation namespace.
+
 ## Protected media (security: not in legacy)
 
 - **Lesson videos** with `playback: "vdocipher"` play in the VdoCipher DRM player (`vdocipher-rn-bridge`), which needs a real device. Android pulls the SDK from VdoCipher's Maven repo (`android/build.gradle`); iOS gets the `VdoFramework` pod through `bundle exec pod install`.
-- **Screenshots and recordings:** Android sets `FLAG_SECURE` app-wide (screenshots, recordings and the recents thumbnail are blank, in debug builds too). On iOS, `<ScreenShield>` (native side in `modules/screen-shield`, linked through `react-native.config.js`) hides the app while the screen is recorded or mirrored and shows a notice after a screenshot.
+- **Screenshots and recordings:** Android sets `FLAG_SECURE` app-wide, for every role including School Admins (screenshots, recordings and the recents thumbnail are blank, in debug builds too). On iOS, `<ScreenShield>` (native side in `modules/screen-shield`, linked through `react-native.config.js`) hides the app while the screen is recorded or mirrored and shows a notice after a screenshot.
 - **Private files** come as signed links that expire after about 30 minutes; always use the URL from the latest API response.
 
 Release and setup details: [DEPLOY.md](DEPLOY.md).

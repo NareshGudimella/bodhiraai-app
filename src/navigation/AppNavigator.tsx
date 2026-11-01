@@ -8,6 +8,7 @@ import { AuthNavigator } from './AuthNavigator';
 import { StudentNavigator } from './StudentNavigator';
 import { TeacherNavigator } from './TeacherNavigator';
 import { ParentNavigator } from './ParentNavigator';
+import { AdminNavigator } from './AdminNavigator';
 import { WebOnlyScreen } from '../screens/misc/WebOnlyScreen';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -48,9 +49,11 @@ export const AppNavigator: React.FC = () => {
         <TeacherNavigator />
       ) : role === 'parent' ? (
         <ParentNavigator />
+      ) : role === 'admin' ? (
+        <AdminNavigator />
       ) : (
-        // admin / super_admin are web-only — the auth layer normally blocks them
-        // before they get here; this is the defensive fallback.
+        // Super Admin / content manager / web admin are web-only: the auth layer
+        // blocks them before they get here; this is the defensive fallback.
         <WebOnlyScreen />
       )}
     </NavigationContainer>

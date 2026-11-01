@@ -1,10 +1,12 @@
 import { api } from '../client';
 import type { ApiResult } from '../client';
-import type { ApiMeta } from '../types';
+import type { ApiMeta, LessonPlayback } from '../types';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Response shapes (the REAL JSON returned by /admin/* — see
-// app/Http/Controllers/Api/V1/Admin/AdminApiController.php + AdminService.php).
+// Response shapes of /api/v1/admin/* (School Admin), checked against the Node
+// API: bodhiraai-api/src/admin/admin.controller.ts (port of the legacy
+// AdminApiController), school-web.controller.ts (parent links, curricula) and
+// admin-content.service.ts (content library).
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface ApiAdminHome {
@@ -36,7 +38,8 @@ export interface ApiAdminHome {
   }>;
 }
 
-export type AdminUserRole = 'student' | 'teacher' | 'parent' | 'admin' | 'super_admin';
+/** `role` filter of `GET /admin/users` (`in:` every role the API knows). */
+export type AdminUserRole = 'student' | 'teacher' | 'parent' | 'admin' | 'super_admin' | 'content_manager' | 'web_admin';
 
 export interface ApiAdminUser {
   id: number;
@@ -46,6 +49,16 @@ export interface ApiAdminUser {
   role: string | null;
   grade: string | null;
   status: string;
+  /** Signed file link (expires in ~30 min), or null. */
+  avatar?: string | null;
+}
+
+/** `GET /admin/users/seats`: seats used vs the caps the Super Admin set; null without a school. */
+export interface ApiAdminSeats {
+  teachers_used: number;
+  teachers_max: number;
+  students_used: number;
+  students_max: number;
 }
 
 /** `GET /admin/users` is paginated — the rows live in `data`, paging in `meta`. */
@@ -129,8 +142,8 @@ export interface ApiAdminClassDetail {
     academic_year: string | null;
     class_teacher: string | null;
   };
-  students: Array<{ id: number; name: string; roll_no: string | null }>;
-  subjects: Array<{ id: number; name: string; teacher_id: number | null }>;
+  students: Array<{ id: number; name: string; roll_no: string | null; grade?: string | null; avatar?: string | null }>;
+  subjects: Array<{ id: number; name: string; teacher_id: number | null; icon?: string | null; grade?: string | null }>;
 }
 
 export interface CreateClassInput {
@@ -148,19 +161,91 @@ export interface ApiAdminSubject {
   icon: string | null;
   color: string | null;
   is_active: boolean;
+  description?: string | null;
   chapters_count: number;
 }
 
-export interface CreateSubjectInput {
-  name: string;
-  grade?: string;
-  icon?: string;
-  color?: string;
-  description?: string;
+/**
+ * Subjects are read-only for a School Admin: they come from the Super Admin's
+ * curricula, and `POST/PATCH/DELETE /admin/subjects` answer 403
+ * "Subjects come from the Super Admin's curricula." The app has no write calls.
+ */
+
+/** `GET /admin/content`: one lesson of the content library. */
+export interface ApiAdminContentLesson {
+  id: number;
+  title: string;
+  type: string;
+  duration_sec: number | null;
+  /** How to play it: fetch `GET /lessons/:id/playback` unless null (no video). */
+  playback: LessonPlayback;
+  /** Signed file link, or null. */
+  thumbnail: string | null;
 }
 
-/** `PATCH /admin/subjects/:id`: `name` is still required; `is_active` is a boolean. */
-export type UpdateSubjectInput = CreateSubjectInput & { is_active?: boolean };
+export interface ApiAdminContentSubject {
+  id: number;
+  name: string;
+  grade: string | null;
+  chapters: Array<{ id: number; title: string; lessons: ApiAdminContentLesson[] }>;
+}
+
+/**
+ * `GET /admin/content`: published chapters and lessons the school may watch,
+ * grouped by curriculum (syllabus). The group with `id: null` holds the
+ * school's own subjects and is named after the school.
+ */
+export interface ApiAdminContent {
+  syllabi: Array<{ id: number | null; name: string; subjects: ApiAdminContentSubject[] }>;
+}
+
+/** A linked parent (on a student) or child (on a parent): the user row plus the pivot. */
+export interface ApiAdminLinkedUser {
+  id: number;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  grade: string | null;
+  role: string | null;
+  pivot: { relation: string | null };
+}
+
+/**
+ * `GET /admin/users/:id/links`. On a parent, `links` are their children and
+ * `linkable` the school's other students (`grade`); on a student, `links` are
+ * their parents and `linkable` the school's other parents (`phone`). Other
+ * roles get two empty lists.
+ */
+export interface ApiAdminUserLinks {
+  links: ApiAdminLinkedUser[];
+  linkable: Array<{ id: number; name: string; grade?: string | null; phone?: string | null }>;
+}
+
+/** `POST /admin/users/:id/links`: `student_id` when the user is a parent, else `parent_id`. */
+export type LinkUserInput =
+  | { student_id: number; relation?: string }
+  | { parent_id: number; relation?: string };
+
+/** One curriculum of `GET /admin/syllabi` (a `syllabi` row). */
+export interface ApiAdminSyllabus {
+  id: number;
+  board: string;
+  grade: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  sort_order: number;
+  is_active: boolean;
+  /** Platform subjects in it. */
+  subjects_count: number;
+}
+
+/** `GET /admin/syllabi`: active curricula and the ones the school opted into. */
+export interface ApiAdminSyllabi {
+  school: { id: number; name: string };
+  syllabi: ApiAdminSyllabus[];
+  opted_ids: number[];
+}
 
 export interface ApiAdminAnalytics {
   classes: Array<{
@@ -201,6 +286,14 @@ export const AdminApi = {
     api.patch<{ id: number }>(`/admin/users/${id}`, body).then(r => r.data),
   toggleUser: (id: number) =>
     api.post<{ status: string }>(`/admin/users/${id}/toggle`).then(r => r.data),
+  /** Seat usage for the create form (null when the admin has no school). */
+  seats: (signal?: AbortSignal) => api.getData<ApiAdminSeats | null>('/admin/users/seats', { signal }),
+
+  // ── Parent ↔ child links ────────────────────────────────────────────────────
+  links: (userId: number, signal?: AbortSignal) =>
+    api.getData<ApiAdminUserLinks>(`/admin/users/${userId}/links`, { signal }),
+  link: (userId: number, body: LinkUserInput) => api.post<null>(`/admin/users/${userId}/links`, body),
+  unlink: (userId: number, otherId: number) => api.del<null>(`/admin/users/${userId}/links/${otherId}`),
 
   // ── Classes ─────────────────────────────────────────────────────────────────
   classes: (signal?: AbortSignal) => api.getData<ApiAdminClass[]>('/admin/classes', { signal }),
@@ -219,13 +312,15 @@ export const AdminApi = {
   unlinkSubject: (classId: number, subjectId: number) =>
     api.del(`/admin/classes/${classId}/subjects/${subjectId}`),
 
-  // ── Subjects ─────────────────────────────────────────────────────────────────
+  // ── Subjects (read-only) and content ────────────────────────────────────────
   subjects: (signal?: AbortSignal) => api.getData<ApiAdminSubject[]>('/admin/subjects', { signal }),
-  createSubject: (body: CreateSubjectInput) =>
-    api.post<{ id: number }>('/admin/subjects', body).then(r => r.data),
-  updateSubject: (id: number, body: UpdateSubjectInput) =>
-    api.patch<{ id: number }>(`/admin/subjects/${id}`, body).then(r => r.data),
-  deleteSubject: (id: number) => api.del(`/admin/subjects/${id}`),
+  content: (signal?: AbortSignal) => api.getData<ApiAdminContent>('/admin/content', { signal }),
+
+  // ── Curricula (syllabus opt-in) ──────────────────────────────────────────────
+  syllabi: (signal?: AbortSignal) => api.getData<ApiAdminSyllabi>('/admin/syllabi', { signal }),
+  /** Subscribe or unsubscribe; `message` is the API's confirmation text. */
+  toggleSyllabus: (id: number) =>
+    api.post<{ subscribed: boolean }>(`/admin/syllabi/${id}/toggle`).then(r => ({ subscribed: r.data.subscribed, message: r.message })),
 
   // ── Analytics ────────────────────────────────────────────────────────────────
   analytics: (signal?: AbortSignal) =>

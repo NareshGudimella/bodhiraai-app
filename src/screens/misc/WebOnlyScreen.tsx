@@ -9,8 +9,9 @@ import { useAuth } from '../../context/AuthContext';
 import { useT } from '../../i18n';
 
 /**
- * Admin / super-admin have full tooling on the web; the mobile app routes them
- * here (webapp-flows §1, §9) with a single way out: sign out.
+ * Super Admin and Bodhira staff (content manager, web admin) work on the web;
+ * the auth layer refuses them, and this is the defensive fallback (webapp-flows
+ * §1, §9) with a single way out: sign out. School Admins use the app.
  */
 export const WebOnlyScreen: React.FC = () => {
   const { user, logout } = useAuth();
@@ -21,9 +22,9 @@ export const WebOnlyScreen: React.FC = () => {
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.card}>
           <Icon name="desktop" size={48} color={Colors.primary} style={styles.icon} />
-          <Text style={styles.title}>{user?.role === 'super_admin' ? t('Super Admin tools are on web') : t('Admin tools are on web')}</Text>
+          <Text style={styles.title}>{user?.role === 'super_admin' ? t('Super Admin tools are on web') : t('Staff tools are on web')}</Text>
           <Text style={styles.body}>
-            {t('Manage users, classes, billing and analytics on the website. The mobile app is built for students, teachers and parents.')}{'\n'}
+            {t('Manage the platform and website content on the web. The mobile app is for students, teachers, parents and School Admins.')}{'\n'}
             <Text style={styles.link}>bodhiraai.com</Text>
           </Text>
           <Button label={t('Sign out')} variant="gold" onPress={logout} style={styles.btn} />

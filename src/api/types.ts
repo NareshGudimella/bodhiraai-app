@@ -40,7 +40,12 @@ export type ApiEnvelope<T> = ApiSuccess<T> | ApiFailure;
 // Identity
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type Role = 'student' | 'teacher' | 'parent' | 'admin' | 'super_admin';
+/**
+ * Every role the API knows. `admin` is the School Admin. `super_admin`,
+ * `content_manager` and `web_admin` are Bodhira staff: their tools are the
+ * platform and the website CMS, so the app refuses them (AuthContext).
+ */
+export type Role = 'student' | 'teacher' | 'parent' | 'admin' | 'super_admin' | 'content_manager' | 'web_admin';
 
 export interface School {
   id: number;

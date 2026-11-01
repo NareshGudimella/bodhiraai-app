@@ -1,9 +1,9 @@
 /**
- * Shared chrome for the admin sub-screens (forms, class detail, subjects): the
- * dark hero with a back button + title, and the rounded sheet below it. Same
- * look as AdminEditProfileScreen / the tab screens.
+ * Shared chrome for the School Admin sub-screens (forms, class detail, subjects,
+ * curricula, parent links): the dark hero with a back button + title, and the
+ * rounded sheet below it. Same look as AdminEditProfileScreen / the tab screens.
  */
-import React from 'react';
+import React, { useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, RefreshControl, StyleProp, ViewStyle } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +11,29 @@ import { Colors, Radius } from '../../theme';
 import { PressableScale } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { ApiError } from '../../api';
+import { useT } from '../../i18n';
+
+/** On-screen name of a role, translated (the API's `role_label` is English). */
+export function useRoleLabel() {
+  const { t } = useT('admin');
+  return useCallback(
+    (role?: string | null): string => {
+      switch (role) {
+        case 'student':
+          return t('Student', { ctx: 'user role' });
+        case 'teacher':
+          return t('Teacher', { ctx: 'user role' });
+        case 'parent':
+          return t('Parent', { ctx: 'user role' });
+        case 'admin':
+          return t('School Admin', { ctx: 'user role' });
+        default:
+          return role ?? '';
+      }
+    },
+    [t],
+  );
+}
 
 /** Inline 422 message for a field, from an action's `errorObject`. */
 export const fieldError = (err: unknown, field: string): string | undefined =>
@@ -32,7 +55,10 @@ interface ShellProps {
   contentStyle?: StyleProp<ViewStyle>;
 }
 
-export const AdminShell: React.FC<ShellProps> = ({ title, subtitle, onBack, children, refreshing, onRefresh, right, contentStyle }) => (
+export const AdminShell: React.FC<ShellProps> = ({ title, subtitle, onBack, children, refreshing, onRefresh, right, contentStyle }) => {
+  const { t } = useT('admin');
+  const backLabel = t('Back');
+  return (
   <View style={styles.container}>
     <StatusBar barStyle="light-content" backgroundColor="#1A0A0C" />
 
@@ -40,7 +66,7 @@ export const AdminShell: React.FC<ShellProps> = ({ title, subtitle, onBack, chil
       <View style={styles.heroGlow} pointerEvents="none"><GlowBlob size={220} /></View>
       <SafeAreaView edges={['top']}>
         <View style={styles.topbar}>
-          <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={8}><Text style={styles.backIcon}>‹</Text></TouchableOpacity>
+          <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel={backLabel}><Text style={styles.backIcon}>‹</Text></TouchableOpacity>
           <Text style={styles.topTitle} numberOfLines={1}>{title}</Text>
           <View style={styles.right}>{right}</View>
         </View>
@@ -58,7 +84,8 @@ export const AdminShell: React.FC<ShellProps> = ({ title, subtitle, onBack, chil
       {children}
     </ScrollView>
   </View>
-);
+  );
+};
 
 /** Single-choice chips (role / gender / teacher picker). */
 export const ChipPicker: React.FC<{

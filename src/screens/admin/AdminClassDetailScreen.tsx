@@ -1,5 +1,5 @@
 /**
- * Admin · Class detail — enrolled students (enrol / unenrol) and linked subjects
+ * School Admin · Class detail — enrolled students (enrol / unenrol) and linked subjects
  * (link with an optional teacher / unlink). Wired to GET /admin/classes/:id,
  * GET /admin/classes/:id/options and the POST/DELETE students + subjects routes.
  */
@@ -17,11 +17,13 @@ import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { AdminApi } from '../../api/endpoints/admin';
 import { AdminShell, ChipPicker, fieldError } from './AdminShell';
+import { useT } from '../../i18n';
 
 const MAX_PICK = 30;
 
 export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackParamList, 'AdminClassDetail'>> = ({ navigation, route }) => {
   const { classId } = route.params;
+  const { t } = useT('admin');
   const detail = useApi(signal => AdminApi.class(classId, signal), [classId]);
   const options = useApi(signal => AdminApi.classOptions(classId, signal), [classId]);
 
@@ -67,11 +69,11 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
       reload();
     }
   };
-  const confirmRemove = (what: 'Remove' | 'Unlink', name: string, action: () => Promise<unknown>) =>
-    Alert.alert(`${what} ${name}?`, undefined, [
-      { text: 'Cancel', style: 'cancel' },
+  const confirmRemove = (what: 'remove' | 'unlink', name: string, action: () => Promise<unknown>) =>
+    Alert.alert(what === 'remove' ? t('Remove {name} from this class?', { name }) : t('Unlink {name} from this class?', { name }), undefined, [
+      { text: t('Cancel'), style: 'cancel' },
       {
-        text: what,
+        text: what === 'remove' ? t('Remove') : t('Unlink'),
         style: 'destructive',
         onPress: async () => {
           const r = await remove.run(action);
@@ -82,13 +84,13 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
 
   const d = detail.data;
   const opts = options.data;
-  const teacherName = (id: number | null) => (id == null ? null : opts?.teachers.find(t => t.id === id)?.name ?? null);
+  const teacherName = (id: number | null) => (id == null ? null : opts?.teachers.find(x => x.id === id)?.name ?? null);
   const students = (opts?.available_students ?? []).filter(s => s.name.toLowerCase().includes(find.trim().toLowerCase()));
 
   return (
     <AdminShell
-      title={d?.class.label ?? 'Class'}
-      subtitle={d ? `${d.class.class_teacher ?? 'No class teacher'}${d.class.academic_year ? ` · ${d.class.academic_year}` : ''}` : undefined}
+      title={d?.class.label ?? t('Class', { ctx: 'a section of students, e.g. 10-A' })}
+      subtitle={d ? [d.class.class_teacher ?? t('No class teacher'), d.class.academic_year].filter(Boolean).join(' · ') : undefined}
       onBack={() => navigation.goBack()}
       refreshing={detail.refreshing}
       onRefresh={reload}
@@ -102,42 +104,42 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
           <FormBanner message={remove.error} />
 
           {/* Students */}
-          <Entrance index={0}><Text style={styles.sectionTitle}>Students · {d.students.length}</Text></Entrance>
+          <Entrance index={0}><Text style={styles.sectionTitle}>{t('Students · {n}', { n: d.students.length })}</Text></Entrance>
           {panel === 'student' ? (
             <View style={styles.panel}>
               <FormBanner message={enrol.error && !fieldError(enrol.errorObject, 'student_id') && !fieldError(enrol.errorObject, 'roll_no') ? enrol.error : null} />
-              <AuthField label="FIND STUDENT" icon="search" value={find} onChangeText={setFind} placeholder="Search by name" autoCapitalize="none" />
-              {options.loading && !opts ? <LoadingState /> : students.length === 0 ? (
-                <Text style={styles.hint}>No students available to enrol.</Text>
+              <AuthField label={t('FIND STUDENT')} icon="search" value={find} onChangeText={setFind} placeholder={t('Search by name')} autoCapitalize="none" />
+              {options.loading && !opts ? <LoadingState /> : options.error && !opts ? <ErrorState message={options.error} onRetry={options.refetch} /> : students.length === 0 ? (
+                <Text style={styles.hint}>{t('No students available to enrol.')}</Text>
               ) : (
                 students.slice(0, MAX_PICK).map(s => (
                   <PressableScale key={s.id} onPress={() => setStudentId(s.id)} style={[styles.pick, studentId === s.id && styles.pickActive]}>
                     <Text style={styles.pickName}>{s.name}</Text>
-                    {s.grade ? <Text style={styles.pickMeta}>Grade {s.grade}</Text> : null}
+                    {s.grade ? <Text style={styles.pickMeta}>{t('Grade {grade}', { grade: s.grade })}</Text> : null}
                   </PressableScale>
                 ))
               )}
-              {students.length > MAX_PICK ? <Text style={styles.hint}>Showing {MAX_PICK} of {students.length}. Search to narrow down.</Text> : null}
+              {students.length > MAX_PICK ? <Text style={styles.hint}>{t('Showing {shown} of {total}. Search to narrow down.', { shown: MAX_PICK, total: students.length })}</Text> : null}
               {fieldError(enrol.errorObject, 'student_id') ? <Text style={styles.err}>{fieldError(enrol.errorObject, 'student_id')}</Text> : null}
-              <AuthField label="ROLL NO (OPTIONAL)" icon="school" value={rollNo} onChangeText={setRollNo} placeholder="e.g. 12" maxLength={20} autoCapitalize="characters" error={fieldError(enrol.errorObject, 'roll_no')} />
-              <Button label="Enrol student" variant="primary" disabled={studentId == null} onPress={doEnrol} loading={enrol.submitting} />
-              <Button label="Cancel" variant="ghost" onPress={closePanel} />
+              <AuthField label={t('ROLL NO (OPTIONAL)')} icon="school" value={rollNo} onChangeText={setRollNo} placeholder={t('e.g. 12')} maxLength={20} autoCapitalize="characters" error={fieldError(enrol.errorObject, 'roll_no')} />
+              <Button label={t('Enrol student')} variant="primary" disabled={studentId == null} onPress={doEnrol} loading={enrol.submitting} />
+              <Button label={t('Cancel')} variant="ghost" onPress={closePanel} />
             </View>
           ) : (
-            <Button label="Enrol student" variant="outline" onPress={() => setPanel('student')} />
+            <Button label={t('Enrol student')} variant="outline" onPress={() => setPanel('student')} />
           )}
           {d.students.length === 0 ? (
-            <EmptyState icon="user" title="No students enrolled" sub="Enrolled students will appear here." />
+            <EmptyState icon="user" title={t('No students enrolled')} sub={t('Enrolled students will appear here.')} />
           ) : (
             d.students.map((s, i) => (
               <Entrance key={s.id} index={1 + i}>
                 <View style={styles.row}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowName}>{s.name}</Text>
-                    <Text style={styles.rowMeta}>{s.roll_no ? `Roll ${s.roll_no}` : 'No roll number'}</Text>
+                    <Text style={styles.rowMeta}>{s.roll_no ? t('Roll no. {roll}', { roll: s.roll_no }) : t('No roll number')}</Text>
                   </View>
-                  <PressableScale style={styles.removeBtn} onPress={() => confirmRemove('Remove', s.name, () => AdminApi.unenrollStudent(classId, s.id))}>
-                    <Text style={styles.removeTxt}>Remove</Text>
+                  <PressableScale style={styles.removeBtn} onPress={() => confirmRemove('remove', s.name, () => AdminApi.unenrollStudent(classId, s.id))}>
+                    <Text style={styles.removeTxt}>{t('Remove')}</Text>
                   </PressableScale>
                 </View>
               </Entrance>
@@ -145,45 +147,45 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
           )}
 
           {/* Subjects */}
-          <Text style={[styles.sectionTitle, { marginTop: 12 }]}>Subjects · {d.subjects.length}</Text>
+          <Text style={[styles.sectionTitle, styles.mt12]}>{t('Subjects · {n}', { n: d.subjects.length })}</Text>
           {panel === 'subject' ? (
             <View style={styles.panel}>
               <FormBanner message={link.error && !fieldError(link.errorObject, 'subject_id') && !fieldError(link.errorObject, 'teacher_id') ? link.error : null} />
-              {options.loading && !opts ? <LoadingState /> : (opts?.available_subjects.length ?? 0) === 0 ? (
-                <Text style={styles.hint}>No more subjects to link. Add subjects first.</Text>
+              {options.loading && !opts ? <LoadingState /> : options.error && !opts ? <ErrorState message={options.error} onRetry={options.refetch} /> : (opts?.available_subjects.length ?? 0) === 0 ? (
+                <Text style={styles.hint}>{t('No more subjects to link. Subjects come from your school’s curricula.')}</Text>
               ) : (
                 opts?.available_subjects.map(s => (
                   <PressableScale key={s.id} onPress={() => setSubjectId(s.id)} style={[styles.pick, subjectId === s.id && styles.pickActive]}>
                     <Text style={styles.pickName}>{s.name}</Text>
-                    {s.grade ? <Text style={styles.pickMeta}>Grade {s.grade}</Text> : null}
+                    {s.grade ? <Text style={styles.pickMeta}>{t('Grade {grade}', { grade: s.grade })}</Text> : null}
                   </PressableScale>
                 ))
               )}
               {fieldError(link.errorObject, 'subject_id') ? <Text style={styles.err}>{fieldError(link.errorObject, 'subject_id')}</Text> : null}
               <ChipPicker
-                label="TEACHER (OPTIONAL)"
-                options={[{ value: '', label: 'None' }, ...(opts?.teachers ?? []).map(t => ({ value: String(t.id), label: t.name }))]}
+                label={t('TEACHER (OPTIONAL)')}
+                options={[{ value: '', label: t('None', { ctx: 'no teacher chosen' }) }, ...(opts?.teachers ?? []).map(x => ({ value: String(x.id), label: x.name }))]}
                 value={teacherId}
                 onChange={setTeacherId}
                 error={fieldError(link.errorObject, 'teacher_id')}
               />
-              <Button label="Link subject" variant="primary" disabled={subjectId == null} onPress={doLink} loading={link.submitting} />
-              <Button label="Cancel" variant="ghost" onPress={closePanel} />
+              <Button label={t('Link subject')} variant="primary" disabled={subjectId == null} onPress={doLink} loading={link.submitting} />
+              <Button label={t('Cancel')} variant="ghost" onPress={closePanel} />
             </View>
           ) : (
-            <Button label="Link subject" variant="outline" onPress={() => setPanel('subject')} />
+            <Button label={t('Link subject')} variant="outline" onPress={() => setPanel('subject')} />
           )}
           {d.subjects.length === 0 ? (
-            <EmptyState icon="book" title="No subjects linked" sub="Linked subjects will appear here." />
+            <EmptyState icon="book" title={t('No subjects linked')} sub={t('Linked subjects will appear here.')} />
           ) : (
             d.subjects.map(s => (
               <View key={s.id} style={styles.row}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowName}>{s.name}</Text>
-                  <Text style={styles.rowMeta}>{teacherName(s.teacher_id) ?? 'No teacher assigned'}</Text>
+                  <Text style={styles.rowMeta}>{teacherName(s.teacher_id) ?? t('No teacher assigned')}</Text>
                 </View>
-                <PressableScale style={styles.removeBtn} onPress={() => confirmRemove('Unlink', s.name, () => AdminApi.unlinkSubject(classId, s.id))}>
-                  <Text style={styles.removeTxt}>Unlink</Text>
+                <PressableScale style={styles.removeBtn} onPress={() => confirmRemove('unlink', s.name, () => AdminApi.unlinkSubject(classId, s.id))}>
+                  <Text style={styles.removeTxt}>{t('Unlink')}</Text>
                 </PressableScale>
               </View>
             ))
@@ -196,6 +198,7 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
 
 const styles = StyleSheet.create({
   sectionTitle: { fontSize: 15, fontWeight: '800', color: Colors.text },
+  mt12: { marginTop: 12 },
   panel: { gap: 10, backgroundColor: Colors.card, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border2, padding: 14, ...Shadow.sm },
   pick: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border2, backgroundColor: Colors.bg, padding: 11 },
   pickActive: { borderColor: Colors.primary, backgroundColor: Colors.primaryLight },

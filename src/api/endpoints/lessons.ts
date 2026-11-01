@@ -3,8 +3,9 @@ import type { ApiLessonPlaybackInfo } from '../types';
 
 /**
  * Role-neutral lesson endpoints (security: not in legacy). Playback is allowed
- * for enrolled students (same paywall as `GET /student/lessons/{id}`) and the
- * lesson's teachers; anyone else gets 403, a missing lesson or video 404.
+ * for enrolled students (same paywall as `GET /student/lessons/{id}`), the
+ * lesson's teachers and School Admins for curricula their school uses; anyone
+ * else gets 403, a missing lesson or video 404.
  */
 export const LessonsApi = {
   /**

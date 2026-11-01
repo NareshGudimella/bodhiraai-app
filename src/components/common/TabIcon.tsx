@@ -18,7 +18,7 @@ type GlyphKey = 'home' | 'book' | 'ai' | 'chart' | 'user' | 'group' | 'cap' | 'c
 const ROUTE_GLYPH: Record<string, GlyphKey> = {
   Home: 'home', Dashboard: 'home', PHome: 'home', ADash: 'home',
   Courses: 'book', AClasses: 'book',
-  Content: 'document',
+  Content: 'document', AContent: 'document',
   AITutor: 'ai',
   Progress: 'chart', Reports: 'chart', PReports: 'chart', AAnalytics: 'chart',
   Students: 'group', Users: 'group', AUsers: 'group',

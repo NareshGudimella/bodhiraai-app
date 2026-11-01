@@ -58,11 +58,15 @@ cd android && ./gradlew bundleRelease     # AAB for Google Play
 cd android && ./gradlew assembleRelease   # APK for local testing
 ```
 
-R8 (code shrinking) is on for release; keep rules for the native modules are in `android/app/proguard-rules.pro`. Smoke-test a release build on a real device (sign in, play a VdoCipher lesson video and a plain-URL one, download a report, pick an avatar, check that a screenshot comes out blank) before uploading.
+R8 (code shrinking) is on for release; keep rules for the native modules are in `android/app/proguard-rules.pro`. Smoke-test a release build on a real device (sign in as a student and as a School Admin, play a VdoCipher lesson video and a plain-URL one, download a report, pick an avatar, check that a screenshot comes out blank) before uploading.
 
 ### 4. Play App Signing
 
 Enrol the app in **Play App Signing** (Play Console, Setup, App signing). Google holds the app signing key; the keystore above is only the **upload key**. For a new app, upload the first AAB signed with it and accept enrolment. If the upload key is lost or leaked, request an upload key reset in Play Console; the app signing key is unaffected.
+
+## Roles allowed in the app
+
+Students, teachers, parents and School Admins (`admin`) sign in. Super Admin, content managers and web admins are refused at sign-in with `web_only_role` (the token is revoked, nothing is stored) and work on the website. The School Admin area uses these API routes, all under `/api/v1`: `/admin/home`, `/admin/users` (+ `/seats`, `/:id`, `/:id/toggle`, `/:id/links`), `/admin/classes` (+ `/:id`, `/:id/options`, students and subjects), `GET /admin/subjects` (read-only: writes answer 403), `/admin/content`, `/admin/syllabi` (+ `/:id/toggle`), `/admin/analytics`, and `GET /lessons/:id/playback` for watching lessons. Release smoke test for this role: sign in as a School Admin, open Content and play a VdoCipher lesson, toggle a curriculum, and check that a Super Admin login is refused.
 
 ## Release builds talk to production only
 
@@ -83,8 +87,8 @@ Shared contract: lesson videos play through VdoCipher (DRM + moving watermark), 
 
 ### Screen protection
 
-- **Android:** `MainActivity` sets `FLAG_SECURE`, so screenshots, screen recordings, casting and the recents thumbnail are blank for the whole app (RN modals inherit the flag). This applies to debug builds too: store-listing screenshots can't be captured from the app.
-- **iOS** can't block capture. The local TurboModule in `modules/screen-shield` (linked through `react-native.config.js`, iOS only) reports `UIScreen.isCaptured` changes and screenshots; `<ScreenShield>` in `App.tsx` covers the whole UI while the screen is recorded, mirrored or on AirPlay, and shows a short notice after a screenshot.
+- **Android:** `MainActivity` sets `FLAG_SECURE`, so screenshots, screen recordings, casting and the recents thumbnail are blank for the whole app, every role's screens included (RN modals inherit the flag). This applies to debug builds too: store-listing screenshots can't be captured from the app.
+- **iOS** can't block capture. The local TurboModule in `modules/screen-shield` (linked through `react-native.config.js`, iOS only) reports `UIScreen.isCaptured` changes and screenshots; `<ScreenShield>` in `App.tsx` wraps `AppNavigator`, so it covers every role's screens (School Admin ones included) while the screen is recorded, mirrored or on AirPlay, and shows a short notice after a screenshot.
 
 ### Signed file links
 

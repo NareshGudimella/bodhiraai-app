@@ -7,7 +7,7 @@ The app speaks the language chosen in Settings → Language (saved on the device
 ```tsx
 import { useT } from '../../i18n';
 
-const { t, locale } = useT('student');           // namespace: common | auth | student | teacher | parent
+const { t, locale } = useT('student');           // namespace: common | auth | student | teacher | parent | admin
 t('Submit')
 t('Live', { ctx: 'class status badge' })         // context-specific translation
 t('Due {date}', { date: d.toLocaleDateString(locale) })

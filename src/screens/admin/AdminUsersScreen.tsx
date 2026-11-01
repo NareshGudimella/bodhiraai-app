@@ -1,10 +1,10 @@
 /**
- * Admin · Users — directory of students, teachers and parents with role filters,
- * a search bar, and a user list with status. Wired to GET /admin/users
- * (role-filtered, paginated server-side).
+ * School Admin · Users: students, teachers and parents with role tabs, a search
+ * (name, email or phone) and a list with status. Wired to GET /admin/users
+ * (role-filtered, `q` search, paginated server-side; the first 100 are shown).
  */
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl, TextInput } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
@@ -14,17 +14,27 @@ import { Entrance, PressableScale, AnimatedCounter, Shimmer } from '../../compon
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { BoldIcon as Icon } from '../../components/common/BoldIcon';
 import { useApi } from '../../hooks/useApi';
-import { AdminApi, type AdminUserRole, type ApiAdminUser } from '../../api/endpoints/admin';
+import { AdminApi, type ApiAdminUser, type ManagedUserRole } from '../../api/endpoints/admin';
+import { useT } from '../../i18n';
 
-type Tab = 'Students' | 'Teachers' | 'Parents';
-const ROLES: Tab[] = ['Students', 'Teachers', 'Parents'];
-const ROLE_PARAM: Record<Tab, AdminUserRole> = { Students: 'student', Teachers: 'teacher', Parents: 'parent' };
+const ROLES: ManagedUserRole[] = ['student', 'teacher', 'parent'];
+const PER_PAGE = 100;
 
 const ini = (n: string) => n.replace(/^(Dr\.|Mr\.|Mrs\.|Ms\.)\s*/, '').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 
 export const AdminUsersScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const [role, setRole] = useState<Tab>('Students');
-  const page = useApi(signal => AdminApi.users({ role: ROLE_PARAM[role], per_page: 100 }, signal), [role]);
+  const { t, locale } = useT('admin');
+  const [role, setRole] = useState<ManagedUserRole>('student');
+  const [query, setQuery] = useState('');
+  const [q, setQ] = useState('');
+
+  // Search after a short pause in typing.
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(query.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const page = useApi(signal => AdminApi.users({ role, per_page: PER_PAGE, ...(q ? { q } : {}) }, signal), [role, q]);
   const { refetch } = page;
 
   // Refresh after returning from the add / edit form.
@@ -32,8 +42,14 @@ export const AdminUsersScreen: React.FC<{ navigation: any }> = ({ navigation }) 
 
   const list: ApiAdminUser[] = page.data?.users ?? [];
   const total = page.data?.meta?.total ?? list.length;
+
+  const tabLabel: Record<ManagedUserRole, string> = { student: t('Students'), teacher: t('Teachers'), parent: t('Parents') };
+  const addLabel: Record<ManagedUserRole, string> = { student: t('Add student'), teacher: t('Add teacher'), parent: t('Add parent') };
+  const searchLabel: Record<ManagedUserRole, string> = { student: t('Search students…'), teacher: t('Search teachers…'), parent: t('Search parents…') };
+  const emptyLabel: Record<ManagedUserRole, string> = { student: t('No students yet'), teacher: t('No teachers yet'), parent: t('No parents yet') };
+
   const userMeta = (u: ApiAdminUser) =>
-    [u.role === 'student' && u.grade ? `Grade ${u.grade}` : null, u.email ?? u.phone].filter(Boolean).join(' · ') || '—';
+    [u.role === 'student' && u.grade ? t('Grade {grade}', { grade: u.grade }) : null, u.email ?? u.phone].filter(Boolean).join(' · ') || '—';
 
   return (
     <View style={styles.container}>
@@ -42,15 +58,15 @@ export const AdminUsersScreen: React.FC<{ navigation: any }> = ({ navigation }) 
       <LinearGradient colors={['#1A0A0C', '#2A0E13', '#3D1520']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
         <View style={styles.heroGlow} pointerEvents="none"><GlowBlob size={220} /></View>
         <SafeAreaView edges={['top']}>
-          <Text style={styles.heading}>Users</Text>
+          <Text style={styles.heading}>{t('Users')}</Text>
           <Entrance index={0} style={styles.heroCard}>
             <Shimmer />
             {ROLES.map((r, i) => (
               <React.Fragment key={r}>
                 {i > 0 && <View style={styles.statSep} />}
-                <PressableScale style={styles.heroStat} onPress={() => setRole(r)}>
-                  <AnimatedCounter value={role === r ? String(total) : '—'} style={[styles.heroStatVal, role === r && { color: Colors.primary }]} />
-                  <Text style={styles.heroStatLbl}>{r}</Text>
+                <PressableScale style={styles.heroStat} onPress={() => setRole(r)} accessibilityRole="tab" accessibilityState={{ selected: role === r }}>
+                  <AnimatedCounter value={role === r ? total.toLocaleString(locale) : '—'} style={[styles.heroStatVal, role === r && styles.heroStatActive]} />
+                  <Text style={styles.heroStatLbl}>{tabLabel[r]}</Text>
                 </PressableScale>
               </React.Fragment>
             ))}
@@ -62,45 +78,62 @@ export const AdminUsersScreen: React.FC<{ navigation: any }> = ({ navigation }) 
         style={styles.sheet}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={page.refreshing} onRefresh={page.refetch} tintColor={Colors.primary} />}
       >
         <Entrance index={0}>
-          <Button label={`Add ${role.slice(0, -1).toLowerCase()}`} variant="primary" icon={<Icon name="user" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminUserForm', { role: ROLE_PARAM[role] })} />
+          <Button label={addLabel[role]} variant="primary" icon={<Icon name="user" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminUserForm', { role })} />
         </Entrance>
 
         <Entrance index={2}>
           <View style={styles.searchBar}>
             <Icon name="search" size={16} color={Colors.text3} />
-            <Text style={styles.searchPlaceholder}>Search {role.toLowerCase()}…</Text>
+            <TextInput
+              style={styles.searchInput}
+              value={query}
+              onChangeText={setQuery}
+              placeholder={searchLabel[role]}
+              placeholderTextColor={Colors.text3}
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              maxLength={120}
+            />
           </View>
         </Entrance>
 
-        <Entrance index={3}><Text style={styles.sectionTitle}>{role}</Text></Entrance>
+        <Entrance index={3}><Text style={styles.sectionTitle}>{tabLabel[role]}</Text></Entrance>
 
         {page.loading && !page.data ? (
           <LoadingState />
         ) : page.error && !page.data ? (
           <ErrorState message={page.error} onRetry={page.refetch} />
         ) : list.length === 0 ? (
-          <EmptyState icon="user" title={`No ${role.toLowerCase()} yet`} sub="Users you add will appear here." />
+          q ? <EmptyState icon="search" title={t('No matches')} sub={t('Try a different name, email or phone.')} />
+            : <EmptyState icon="user" title={emptyLabel[role]} sub={t('Users you add will appear here.')} />
         ) : (
-          list.map((u, i) => {
-            const active = u.status === 'active';
-            return (
-              <Entrance key={u.id} index={4 + i}>
-                <PressableScale style={styles.userRow} onPress={() => navigation.navigate('AdminUserForm', { role: ROLE_PARAM[role], userId: u.id })}>
-                  <View style={styles.userAvatar}><Text style={styles.userInitials}>{ini(u.name)}</Text></View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.userName}>{u.name}</Text>
-                    <Text style={styles.userMeta} numberOfLines={1}>{userMeta(u)}</Text>
-                  </View>
-                  <View style={[styles.statusPill, { backgroundColor: active ? Colors.successLight : Colors.bg2 }]}>
-                    <Text style={[styles.statusTxt, { color: active ? Colors.success : Colors.text2 }]}>{active ? 'Active' : 'Inactive'}</Text>
-                  </View>
-                </PressableScale>
-              </Entrance>
-            );
-          })
+          <>
+            {list.map((u, i) => {
+              const active = u.status === 'active';
+              return (
+                <Entrance key={u.id} index={4 + Math.min(i, 10)}>
+                  <PressableScale style={styles.userRow} onPress={() => navigation.navigate('AdminUserForm', { role, userId: u.id })}>
+                    <View style={styles.userAvatar}><Text style={styles.userInitials}>{ini(u.name)}</Text></View>
+                    <View style={styles.flex1}>
+                      <Text style={styles.userName}>{u.name}</Text>
+                      <Text style={styles.userMeta} numberOfLines={1}>{userMeta(u)}</Text>
+                    </View>
+                    <View style={[styles.statusPill, { backgroundColor: active ? Colors.successLight : Colors.bg2 }]}>
+                      <Text style={[styles.statusTxt, { color: active ? Colors.success : Colors.text2 }]}>{active ? t('Active', { ctx: 'user account status' }) : t('Inactive', { ctx: 'user account status' })}</Text>
+                    </View>
+                  </PressableScale>
+                </Entrance>
+              );
+            })}
+            {total > list.length ? (
+              <Text style={styles.moreHint}>{t('Showing {shown} of {total}. Search to find someone else.', { shown: list.length.toLocaleString(locale), total: total.toLocaleString(locale) })}</Text>
+            ) : null}
+          </>
         )}
       </ScrollView>
     </View>
@@ -126,7 +159,10 @@ const styles = StyleSheet.create({
   pendingTxt: { flex: 1, fontSize: 13, fontWeight: '700', color: Colors.text },
 
   searchBar: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.card, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border2, paddingHorizontal: 14, paddingVertical: 12 },
-  searchPlaceholder: { fontSize: 13, color: Colors.text3 },
+  searchInput: { flex: 1, fontSize: 13, color: Colors.text, padding: 0 },
+  heroStatActive: { color: Colors.primary },
+  flex1: { flex: 1 },
+  moreHint: { fontSize: 11, color: Colors.text3, textAlign: 'center', marginTop: 4 },
 
   sectionTitle: { fontSize: 15, fontWeight: '800', color: Colors.text },
   userRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.card, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border2, padding: 11, ...Shadow.sm },

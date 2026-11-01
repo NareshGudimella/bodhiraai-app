@@ -75,10 +75,19 @@ describe('cold start', () => {
     expect(Storage.clear).toHaveBeenCalled();
   });
 
-  test('a web-only role is signed out', async () => {
-    jest.spyOn(AuthApi, 'me').mockResolvedValue({ ...USER, role: 'admin' } as unknown as ApiUser);
+  test.each(['super_admin', 'content_manager', 'web_admin'])('a web-only role (%s) is signed out', async role => {
+    jest.spyOn(AuthApi, 'me').mockResolvedValue({ ...USER, role } as unknown as ApiUser);
     await boot();
     expect(seen.status).toBe('unauthenticated');
     expect(Storage.clear).toHaveBeenCalled();
+  });
+
+  test('a School Admin keeps the session', async () => {
+    jest.spyOn(Storage, 'getUser').mockResolvedValue({ ...USER, role: 'admin' });
+    jest.spyOn(AuthApi, 'me').mockResolvedValue({ ...USER, role: 'admin' } as unknown as ApiUser);
+    await boot();
+    expect(seen.status).toBe('authenticated');
+    expect(seen.user?.role).toBe('admin');
+    expect(Storage.clear).not.toHaveBeenCalled();
   });
 });

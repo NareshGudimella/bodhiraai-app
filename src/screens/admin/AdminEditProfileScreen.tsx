@@ -1,6 +1,6 @@
 /**
- * Admin · Edit profile — name and phone, saved through POST /me/profile. Email
- * is shown but not editable (the API doesn't change it).
+ * School Admin · Edit profile: photo, name and phone, saved through
+ * POST /me/profile. Email is shown but not editable (the API doesn't change it).
  */
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, ActivityIndicator } from 'react-native';
@@ -16,9 +16,11 @@ import { useProfileSave } from '../../hooks/useProfileSave';
 import { FormBanner } from '../../components/common/FormBanner';
 import { Avatar } from '../../components/common/Avatar';
 import { useAvatarPicker } from '../../hooks/useAvatarPicker';
+import { useT } from '../../i18n';
 
 export const AdminEditProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user } = useAuth();
+  const { t } = useT('admin');
   const [name, setName] = useState(user?.name ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const { changePhoto, uploading } = useAvatarPicker();
@@ -34,8 +36,8 @@ export const AdminEditProfileScreen: React.FC<{ navigation: any }> = ({ navigati
         <View style={styles.heroGlow} pointerEvents="none"><GlowBlob size={220} /></View>
         <SafeAreaView edges={['top']}>
           <View style={styles.topbar}>
-            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={8}><Text style={styles.backIcon}>‹</Text></TouchableOpacity>
-            <Text style={styles.topTitle}>Edit profile</Text>
+            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Back')}><Text style={styles.backIcon}>‹</Text></TouchableOpacity>
+            <Text style={styles.topTitle}>{t('Edit profile')}</Text>
             <View style={{ width: 40 }} />
           </View>
           <Entrance index={0} style={styles.avatarWrap}>
@@ -46,7 +48,7 @@ export const AdminEditProfileScreen: React.FC<{ navigation: any }> = ({ navigati
               )}
             </View>
             <TouchableOpacity style={styles.editAvatar} activeOpacity={0.8} onPress={changePhoto} disabled={uploading}>
-              <Text style={styles.editAvatarTxt}>{uploading ? 'Uploading…' : user?.avatar ? 'Change photo' : 'Add photo'}</Text>
+              <Text style={styles.editAvatarTxt}>{uploading ? t('Uploading…') : user?.avatar ? t('Change photo') : t('Add photo')}</Text>
             </TouchableOpacity>
           </Entrance>
         </SafeAreaView>
@@ -54,11 +56,11 @@ export const AdminEditProfileScreen: React.FC<{ navigation: any }> = ({ navigati
 
       <ScrollView style={styles.sheet} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {bannerError ? <FormBanner message={bannerError} /> : null}
-        <NameField label="FULL NAME" value={name} onChangeText={setName} placeholder="Your name" error={fieldError('name')} />
-        <EmailField label="EMAIL ADDRESS" value={user?.email ?? ''} editable={false} placeholder="admin@school.edu" />
-        <PhoneField label="MOBILE NUMBER" value={phone} onChangeText={setPhone} placeholder="98765 43210" error={fieldError('phone')} />
+        <NameField label={t('FULL NAME')} value={name} onChangeText={setName} placeholder={t('Your name')} error={fieldError('name')} />
+        <EmailField label={t('EMAIL ADDRESS')} value={user?.email ?? ''} editable={false} placeholder="admin@school.edu" />
+        <PhoneField label={t('MOBILE NUMBER')} value={phone} onChangeText={setPhone} placeholder="98765 43210" error={fieldError('phone')} />
 
-        <Button label={saving ? 'Saving…' : 'Save changes'} variant="primary" onPress={save} loading={saving} style={{ marginTop: 20 }} />
+        <Button label={saving ? t('Saving…') : t('Save changes')} variant="primary" onPress={save} loading={saving} style={{ marginTop: 20 }} />
       </ScrollView>
     </View>
   );

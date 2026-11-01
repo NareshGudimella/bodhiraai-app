@@ -1,6 +1,7 @@
 /**
- * Admin · Classes — every class in the school with its class teacher, headcount
- * and subject count. Grade filter chips + add-class CTA. Wired to GET /admin/classes.
+ * School Admin · Classes: every class in the school with its class teacher,
+ * headcount and subject count. Grade filter chips, add-class and subjects CTAs.
+ * Wired to GET /admin/classes.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl } from 'react-native';
@@ -15,11 +16,12 @@ import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { BoldIcon as Icon } from '../../components/common/BoldIcon';
 import { useApi } from '../../hooks/useApi';
 import { AdminApi, type ApiAdminClass } from '../../api/endpoints/admin';
-
-const avgColor = (a: number) => (a >= 75 ? Colors.success : a >= 60 ? Colors.warning : Colors.danger);
+import { useT } from '../../i18n';
 
 export const AdminClassesScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const [grade, setGrade] = useState('All');
+  const { t, locale } = useT('admin');
+  /** Selected grade; null = all grades. */
+  const [grade, setGrade] = useState<string | null>(null);
   const classesApi = useApi(signal => AdminApi.classes(signal), []);
   const { refetch } = classesApi;
 
@@ -28,8 +30,12 @@ export const AdminClassesScreen: React.FC<{ navigation: any }> = ({ navigation }
 
   const all: ApiAdminClass[] = useMemo(() => classesApi.data ?? [], [classesApi.data]);
 
-  const grades = useMemo(() => ['All', ...Array.from(new Set(all.map(c => `Grade ${c.grade}`)))], [all]);
-  const list = all.filter(c => grade === 'All' || `Grade ${c.grade}` === grade);
+  const grades = useMemo(() => Array.from(new Set(all.map(c => c.grade))), [all]);
+  const list = all.filter(c => grade === null || c.grade === grade);
+  const chips: Array<{ value: string | null; label: string }> = [
+    { value: null, label: t('All', { ctx: 'filter: every grade' }) },
+    ...grades.map(g => ({ value: g, label: t('Grade {grade}', { grade: g }) })),
+  ];
 
   const totalStudents = all.reduce((sum, c) => sum + (c.students_count ?? 0), 0);
   const totalSubjects = all.reduce((sum, c) => sum + (c.subjects_count ?? 0), 0);
@@ -41,14 +47,14 @@ export const AdminClassesScreen: React.FC<{ navigation: any }> = ({ navigation }
       <LinearGradient colors={['#1A0A0C', '#2A0E13', '#3D1520']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
         <View style={styles.heroGlow} pointerEvents="none"><GlowBlob size={220} /></View>
         <SafeAreaView edges={['top']}>
-          <Text style={styles.heading}>Classes</Text>
+          <Text style={styles.heading}>{t('Classes')}</Text>
           <Entrance index={0} style={styles.heroCard}>
             <Shimmer />
-            <View style={styles.heroStat}><AnimatedCounter value={String(all.length)} style={styles.heroStatVal} /><Text style={styles.heroStatLbl}>Classes</Text></View>
+            <View style={styles.heroStat}><AnimatedCounter value={all.length.toLocaleString(locale)} style={styles.heroStatVal} /><Text style={styles.heroStatLbl}>{t('Classes')}</Text></View>
             <View style={styles.statSep} />
-            <View style={styles.heroStat}><AnimatedCounter value={totalStudents.toLocaleString('en-IN')} style={styles.heroStatVal} /><Text style={styles.heroStatLbl}>Students</Text></View>
+            <View style={styles.heroStat}><AnimatedCounter value={totalStudents.toLocaleString(locale)} style={styles.heroStatVal} /><Text style={styles.heroStatLbl}>{t('Students')}</Text></View>
             <View style={styles.statSep} />
-            <View style={styles.heroStat}><AnimatedCounter value={String(totalSubjects)} style={styles.heroStatVal} /><Text style={styles.heroStatLbl}>Subjects</Text></View>
+            <View style={styles.heroStat}><AnimatedCounter value={totalSubjects.toLocaleString(locale)} style={styles.heroStatVal} /><Text style={styles.heroStatLbl}>{t('Subject links')}</Text></View>
           </Entrance>
         </SafeAreaView>
       </LinearGradient>
@@ -60,18 +66,18 @@ export const AdminClassesScreen: React.FC<{ navigation: any }> = ({ navigation }
         refreshControl={<RefreshControl refreshing={classesApi.refreshing} onRefresh={classesApi.refetch} tintColor={Colors.primary} />}
       >
         <Entrance index={0}>
-          <Button label="Add class" variant="primary" icon={<Icon name="school" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminClassForm')} />
-          <Button label="Manage subjects" variant="outline" icon={<Icon name="book" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminSubjects')} style={{ marginTop: 10 }} />
+          <Button label={t('Add class')} variant="primary" icon={<Icon name="school" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminClassForm')} />
+          <Button label={t('Subjects')} variant="outline" icon={<Icon name="book" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminSubjects')} style={styles.mt10} />
         </Entrance>
 
         {grades.length > 1 && (
           <Entrance index={1}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-              {grades.map(g => {
-                const active = g === grade;
+              {chips.map(c => {
+                const active = c.value === grade;
                 return (
-                  <PressableScale key={g} onPress={() => setGrade(g)} style={[styles.filterChip, active && styles.filterChipActive]}>
-                    <Text style={[styles.filterTxt, active && styles.filterTxtActive]}>{g}</Text>
+                  <PressableScale key={c.value ?? 'all'} onPress={() => setGrade(c.value)} style={[styles.filterChip, active && styles.filterChipActive]}>
+                    <Text style={[styles.filterTxt, active && styles.filterTxtActive]}>{c.label}</Text>
                   </PressableScale>
                 );
               })}
@@ -84,7 +90,7 @@ export const AdminClassesScreen: React.FC<{ navigation: any }> = ({ navigation }
         ) : classesApi.error && !classesApi.data ? (
           <ErrorState message={classesApi.error} onRetry={classesApi.refetch} />
         ) : list.length === 0 ? (
-          <EmptyState icon="school" title="No classes yet" sub="Classes you create will appear here." />
+          <EmptyState icon="school" title={t('No classes yet')} sub={t('Classes you create will appear here.')} />
         ) : (
           list.map((c, i) => (
             <Entrance key={c.id} index={2 + i}>
@@ -93,10 +99,10 @@ export const AdminClassesScreen: React.FC<{ navigation: any }> = ({ navigation }
                 <View style={{ flex: 1, gap: 6 }}>
                   <View style={styles.classTop}>
                     <Text style={styles.className}>{c.label}</Text>
-                    <Text style={styles.classCountTxt}>{c.students_count} students</Text>
+                    <Text style={styles.classCountTxt}>{c.students_count === 1 ? t('{n} student', { n: c.students_count }) : t('{n} students', { n: c.students_count })}</Text>
                   </View>
-                  <ProgressBar value={c.subjects_count > 0 ? Math.min(c.subjects_count * 20, 100) : 0} color={avgColor(70)} height={6} />
-                  <Text style={styles.classMeta}>{c.class_teacher ?? 'No class teacher'} · {c.subjects_count} subjects{c.academic_year ? ` · ${c.academic_year}` : ''}</Text>
+                  <ProgressBar value={c.subjects_count > 0 ? Math.min(c.subjects_count * 20, 100) : 0} color={Colors.warning} height={6} />
+                  <Text style={styles.classMeta}>{[c.class_teacher ?? t('No class teacher'), c.subjects_count === 1 ? t('{n} subject', { n: c.subjects_count }) : t('{n} subjects', { n: c.subjects_count }), c.academic_year].filter(Boolean).join(' · ')}</Text>
                 </View>
               </PressableScale>
             </Entrance>
@@ -133,4 +139,5 @@ const styles = StyleSheet.create({
   classPct: { fontSize: 14, fontWeight: '900' },
   classCountTxt: { fontSize: 12, fontWeight: '800', color: Colors.text2 },
   classMeta: { fontSize: 11, color: Colors.text2 },
+  mt10: { marginTop: 10 },
 });
