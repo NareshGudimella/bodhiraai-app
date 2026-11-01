@@ -61,11 +61,14 @@ export const LessonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const autoMarked = useRef(false);
 
   const markComplete = async () => {
-    const result = await complete.run(() => StudentApi.postProgress(lessonId, { watched_seconds: 0, completed: true }));
-    if (result || result === undefined) {
-      // postProgress resolves with the persisted status; treat a clean run as done.
-      if (!complete.error) setDone(true);
-    }
+    // `run` resolves to undefined when the action throws (the error lands in
+    // `complete.error` on the next render), so decide from this run's own result
+    // instead of reading `complete.error` from the current, stale render.
+    const ok = await complete.run(async () => {
+      await StudentApi.postProgress(lessonId, { watched_seconds: 0, completed: true });
+      return true as const;
+    });
+    if (ok === true) setDone(true);
   };
 
   // For text lessons: auto-complete once the reader reaches the bottom.

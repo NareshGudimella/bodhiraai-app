@@ -21,9 +21,9 @@ import { useAuth } from '../../context/AuthContext';
 import { initials } from '../../utils/ui';
 import { untracked, useT } from '../../i18n';
 
-// Where a tile goes. Quiz authoring, lesson upload and announcements have no
-// teacher API (quiz/content authoring is super-admin only; no announcement
-// endpoint exists), so those open the web-only notice.
+// Where a tile goes. Quiz authoring and lesson upload have no teacher API
+// (quiz/content authoring is super-admin only), so those open the web-only
+// notice. There is no announcements feature on web or API, so no tile for it.
 type Go = { route: string; params?: object };
 interface ActionDef { icon: IconName; label: string; tint: string; go: Go }
 
@@ -52,7 +52,8 @@ export const TeacherHomeScreen: React.FC<{ navigation: any }> = ({ navigation })
     { icon: 'chart', label: t('Analytics'), tint: '#EAF2FF', go: { route: 'Reports' } },
     { icon: 'edit', label: t('Create quiz'), tint: '#F3E8FF', go: { route: 'TeacherWebOnly', params: { feature: t('Create quiz'), detail: t('Quizzes are built on the web.') } } },
     { icon: 'upload', label: t('Upload'), tint: '#EDFAF4', go: { route: 'TeacherWebOnly', params: { feature: t('Upload content'), detail: t('Lessons and files are uploaded on the web.') } } },
-    { icon: 'megaphone', label: t('Announce'), tint: '#FFF8ED', go: { route: 'TeacherWebOnly', params: { feature: t('Announcements'), detail: t('Class announcements are sent from the web.') } } },
+    // Replaces "Announce": it pointed at a web announcements feature that doesn't exist.
+    { icon: 'chat', label: t('Messages'), tint: '#FFF8ED', go: { route: 'Messages' } },
   ];
 
   const name = data?.teacher.name ?? user?.name ?? t('Teacher');

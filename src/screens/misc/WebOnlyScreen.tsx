@@ -24,7 +24,7 @@ export const WebOnlyScreen: React.FC = () => {
           <Text style={styles.title}>{user?.role === 'super_admin' ? t('Super Admin tools are on web') : t('Admin tools are on web')}</Text>
           <Text style={styles.body}>
             {t('Manage users, classes, billing and analytics on the website. The mobile app is built for students, teachers and parents.')}{'\n'}
-            <Text style={styles.link}>bodhira.ai/login</Text>
+            <Text style={styles.link}>bodhiraai.com</Text>
           </Text>
           <Button label={t('Sign out')} variant="gold" onPress={logout} style={styles.btn} />
         </View>

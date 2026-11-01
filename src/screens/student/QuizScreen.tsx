@@ -25,6 +25,15 @@ function isAnswered(value?: AnswerValue): boolean {
   return false;
 }
 
+/**
+ * Per-question save state (not in legacy: the web quiz posts answers on submit).
+ *   pending — changed locally, not sent yet (short answer still being typed)
+ *   saving  — request in flight
+ *   saved   — the server has the latest value
+ *   failed  — the last request for the latest value failed
+ */
+type SaveStatus = 'pending' | 'saving' | 'saved' | 'failed';
+
 export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
   const { attemptId, quizId, title, durationMin } = route.params;
   const { t } = useT('student');
@@ -37,45 +46,120 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
   const [flagged, setFlagged] = useState<Set<number>>(new Set());
   const [padOpen, setPadOpen] = useState(false);
   const [seconds, setSeconds] = useState<number | null>(durationMin ? durationMin * 60 : null);
+  const [saveStatus, setSaveStatusState] = useState<Record<number, SaveStatus>>({});
+  const [flushing, setFlushing] = useState(false);
 
   const submittedRef = useRef(false);
+  const autoSubmittedRef = useRef(false);
+  // Mirrors of `answers` / `saveStatus` so async code reads the latest values.
+  const answersRef = useRef<Record<number, AnswerValue>>({});
+  const statusRef = useRef<Record<number, SaveStatus>>({});
+  // Per-question request counter: only the newest request may set the status.
+  const seqRef = useRef<Record<number, number>>({});
+
+  const setStatus = useCallback((qid: number, st: SaveStatus) => {
+    statusRef.current = { ...statusRef.current, [qid]: st };
+    setSaveStatusState(statusRef.current);
+  }, []);
+
+  const setAnswer = useCallback((qid: number, value: AnswerValue) => {
+    answersRef.current = { ...answersRef.current, [qid]: value };
+    setAnswers(answersRef.current);
+  }, []);
+
+  /** Send one answer; resolves true when the server stored it. Never throws. */
+  const sendAnswer = useCallback(
+    async (qid: number, value: AnswerValue): Promise<boolean> => {
+      const seq = (seqRef.current[qid] ?? 0) + 1;
+      seqRef.current[qid] = seq;
+      setStatus(qid, 'saving');
+      try {
+        await StudentApi.answer(attemptId, { question_id: qid, answer: value });
+        if (seqRef.current[qid] === seq) setStatus(qid, 'saved');
+        return true;
+      } catch {
+        if (seqRef.current[qid] === seq) setStatus(qid, 'failed');
+        return false;
+      }
+    },
+    [attemptId, setStatus],
+  );
+
+  /**
+   * Before submitting, re-send every answer whose last save didn't succeed
+   * (failed, still in flight, or typed but not sent yet). Resolves true when
+   * the server has every answer. (not in legacy)
+   */
+  const flushUnsaved = useCallback(async (): Promise<boolean> => {
+    const toSend = questions.filter(x => {
+      const v = answersRef.current[x.id];
+      const st = statusRef.current[x.id];
+      if (!v || st === undefined || st === 'saved') return false;
+      // A short answer typed and then cleared before it was ever sent: nothing to save.
+      return !(st === 'pending' && !isAnswered(v));
+    });
+    if (toSend.length === 0) return true;
+    const results = await Promise.all(toSend.map(x => sendAnswer(x.id, answersRef.current[x.id])));
+    return results.every(Boolean);
+  }, [questions, sendAnswer]);
 
   const doSubmit = useCallback(async () => {
     if (submittedRef.current) return;
     submittedRef.current = true;
-    // Short answers are saved when the field loses focus; flush any still being typed.
-    await Promise.all(
-      questions
-        .filter(x => x.type === 'short' && answers[x.id]?.text?.trim())
-        .map(x => StudentApi.answer(attemptId, { question_id: x.id, answer: answers[x.id] }).catch(() => undefined)),
-    );
+    setFlushing(true);
+    const allSaved = await flushUnsaved();
+    setFlushing(false);
+    if (!allSaved) {
+      // Don't hand in a quiz the server has only part of: let the student retry.
+      submittedRef.current = false;
+      Alert.alert(
+        t('Some answers weren’t saved'),
+        t('We couldn’t save all your answers. Check your connection, then try submitting again. Unsaved questions are marked in the question list.'),
+        [
+          { text: t('Cancel'), style: 'cancel' },
+          { text: t('Try again'), onPress: () => void doSubmitRef.current() },
+        ],
+      );
+      return;
+    }
     const result = await submitAction.run(() => StudentApi.submit(attemptId));
     if (result) {
       navigation.replace('QuizResult', { result, quizTitle: data?.title ?? title });
     } else {
       submittedRef.current = false; // allow retry on failure
     }
-  }, [attemptId, answers, questions, data?.title, navigation, submitAction, title]);
+  }, [attemptId, flushUnsaved, data?.title, navigation, submitAction, title, t]);
+  const doSubmitRef = useRef(doSubmit);
+  doSubmitRef.current = doSubmit;
 
-  // Countdown timer → auto-submit at zero.
+  // Countdown timer → auto-submit once at zero (a failed attempt is retried by the student).
   useEffect(() => {
     if (seconds == null) return;
     if (seconds <= 0) {
-      void doSubmit();
+      if (!autoSubmittedRef.current) {
+        autoSubmittedRef.current = true;
+        void doSubmitRef.current();
+      }
       return;
     }
     const id = setInterval(() => setSeconds(s => (s == null ? s : Math.max(0, s - 1))), 1000);
     return () => clearInterval(id);
-  }, [seconds, doSubmit]);
+  }, [seconds]);
 
   const saveAnswer = useCallback(
     (q: ApiQuizQuestion, value: AnswerValue) => {
-      setAnswers(prev => ({ ...prev, [q.id]: value }));
-      // Fire-and-forget per api.md §6.2 (queue retries if offline → caught here).
-      StudentApi.answer(attemptId, { question_id: q.id, answer: value }).catch(() => {});
+      setAnswer(q.id, value);
+      // Status is tracked per question; a failure shows a Retry on the question
+      // and is re-sent before submit (not in legacy).
+      void sendAnswer(q.id, value);
     },
-    [attemptId],
+    [setAnswer, sendAnswer],
   );
+
+  const retrySave = (qid: number) => {
+    const v = answersRef.current[qid];
+    if (v) void sendAnswer(qid, v);
+  };
 
   const toggleFlag = (qid: number) =>
     setFlagged(prev => {
@@ -145,6 +229,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const q = questions[index];
   const value = answers[q.id];
+  const status = saveStatus[q.id];
   const isLast = index === questions.length - 1;
   const lowTime = seconds != null && seconds <= 60;
 
@@ -159,7 +244,10 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
           placeholder={t('Type your answer…')}
           placeholderTextColor={Colors.text3}
           value={value?.text ?? ''}
-          onChangeText={v => setAnswers(prev => ({ ...prev, [q.id]: { text: v } }))}
+          onChangeText={v => {
+            setAnswer(q.id, { text: v });
+            setStatus(q.id, 'pending');
+          }}
           onEndEditing={e => saveAnswer(q, { text: e.nativeEvent.text })}
           multiline
         />
@@ -254,6 +342,16 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
           <Text style={styles.question}>{q.text}</Text>
           {q.multiple ? <Text style={styles.hint}>{t('Select all that apply.')}</Text> : null}
+          {status === 'saving' ? (
+            <Text style={styles.saveNote}>{t('Saving…')}</Text>
+          ) : status === 'failed' ? (
+            <View style={styles.saveFailedRow}>
+              <Text style={styles.saveFailed}>{t('Your answer wasn’t saved.')}</Text>
+              <TouchableOpacity onPress={() => retrySave(q.id)} hitSlop={hit}>
+                <Text style={styles.saveRetry}>{t('Retry')}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </View>
 
         {renderOptions()}
@@ -278,12 +376,12 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
         {isLast ? (
           <View style={styles.submitWrap}>
             <Button
-              label={submitAction.submitting ? t('Submitting…') : t('Submit', { ctx: 'button: hand in the quiz' })}
+              label={submitAction.submitting || flushing ? t('Submitting…') : t('Submit', { ctx: 'button: hand in the quiz' })}
               variant="primary"
               size="sm"
               fullWidth={false}
-              loading={submitAction.submitting}
-              disabled={submitAction.submitting}
+              loading={submitAction.submitting || flushing}
+              disabled={submitAction.submitting || flushing}
               onPress={confirmSubmit}
             />
           </View>
@@ -303,10 +401,11 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
               {questions.map((qq, i) => {
                 const ans = isAnswered(answers[qq.id]);
                 const flg = flagged.has(qq.id);
+                const unsaved = saveStatus[qq.id] === 'failed';
                 return (
                   <TouchableOpacity
                     key={qq.id}
-                    style={[styles.padCell, ans && styles.padCellAns, flg && styles.padCellFlag, i === index && styles.padCellCurrent]}
+                    style={[styles.padCell, ans && styles.padCellAns, flg && styles.padCellFlag, unsaved && styles.padCellUnsaved, i === index && styles.padCellCurrent]}
                     onPress={() => {
                       setIndex(i);
                       setPadOpen(false);
@@ -330,6 +429,12 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
                 <View style={[styles.legendDot, { backgroundColor: Colors.border }]} />
                 <Text style={styles.legendTxt}>{t('Unanswered')}</Text>
               </View>
+              {Object.values(saveStatus).includes('failed') ? (
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, { backgroundColor: Colors.danger }]} />
+                  <Text style={styles.legendTxt}>{t('Not saved', { ctx: 'quiz answer save failed' })}</Text>
+                </View>
+              ) : null}
             </View>
             <Button label={t('Submit quiz')} variant="primary" onPress={() => { setPadOpen(false); confirmSubmit(); }} />
           </View>
@@ -377,6 +482,10 @@ const styles = StyleSheet.create({
   flagOn: { color: Colors.warning },
   question: { fontSize: 15, fontWeight: '700', color: Colors.text, lineHeight: 22 },
   hint: { fontSize: 11, color: Colors.text3, marginTop: 6 },
+  saveNote: { fontSize: 11, color: Colors.text3, marginTop: 8 },
+  saveFailedRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+  saveFailed: { fontSize: 12, color: Colors.danger, fontWeight: '600', flexShrink: 1 },
+  saveRetry: { fontSize: 12, color: Colors.primary, fontWeight: '800' },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -458,6 +567,7 @@ const styles = StyleSheet.create({
   },
   padCellAns: { backgroundColor: Colors.success, borderColor: Colors.success },
   padCellFlag: { borderColor: Colors.warning, borderWidth: 2 },
+  padCellUnsaved: { borderColor: Colors.danger, borderWidth: 2 },
   padCellCurrent: { borderColor: Colors.primary, borderWidth: 2 },
   padCellTxt: { fontSize: 13, fontWeight: '800', color: Colors.text },
   legendRow: { flexDirection: 'row', gap: 16, flexWrap: 'wrap' },

@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import {
   ApiError,
   AuthApi,
@@ -67,6 +67,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [status, setStatus] = useState<AuthStatus>('booting');
   const [user, setUserState] = useState<ApiUser | null>(null);
   const [token, setTokenState] = useState<string | null>(null);
+  /**
+   * True while the session comes from the device cache and `/auth/me` hasn't
+   * confirmed it yet (offline, timeout, 5xx, 429 on cold start).
+   */
+  const [unverified, setUnverified] = useState(false);
   const mounted = useRef(true);
   const { applyAccountLocale } = useLanguage();
 
@@ -86,6 +91,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setTokenState(payload.token);
     setUserState(payload.user);
     setStatus('authenticated');
+    setUnverified(false);
     applyAccountLocale(payload.user.locale);
   }, [applyAccountLocale]);
 
@@ -113,7 +119,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setAuthToken(null);
         }
         throw new ApiError(
-          translate('auth', 'This app is for students, teachers and parents. School admins manage Bodhira.ai on the web at bodhira.ai/login.'),
+          translate('auth', 'This app is for students, teachers and parents. School admins manage Bodhira on the web at {site}.', { site: 'bodhiraai.com' }),
           { status: 403, kind: 'forbidden', code: 'web_only_role' },
         );
       }
@@ -131,6 +137,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setTokenState(null);
     setUserState(null);
     setStatus('unauthenticated');
+    setUnverified(false);
   }, []);
 
   // A 401 mid-session means the token expired, was revoked, or the account was
@@ -147,7 +154,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => setUnauthorizedHandler(null);
   }, [clearSession]);
 
-  // Cold start: restore the token, then verify it against /auth/me.
+  const verifying = useRef(false);
+
+  /**
+   * Verify the stored token against /auth/me. Only a 401 ends the session
+   * (the 401 handler clears it); any other failure (offline, timeout, 5xx,
+   * 429, ...) keeps the cached user and token and returns false so the caller
+   * can try again later. (not in legacy: offline-tolerant start)
+   */
+  const verifySession = useCallback(
+    async (storedToken: string): Promise<boolean> => {
+      if (verifying.current) return false;
+      verifying.current = true;
+      try {
+        const fresh = await AuthApi.me();
+        if (!mounted.current) return true;
+        // A web-only role (admin/super-admin) must not hold a mobile session.
+        if (!isMobileRole(fresh.role)) {
+          await clearSession();
+          return true;
+        }
+        setTokenState(storedToken);
+        setUserState(fresh);
+        await Storage.setUser(fresh);
+        setStatus('authenticated');
+        setUnverified(false);
+        // The language saved on the account wins over the device's last choice.
+        applyAccountLocale(fresh.locale);
+        return true;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          // Invalid/expired token (the 401 handler has usually cleared it already).
+          await clearSession();
+          return true;
+        }
+        return false;
+      } finally {
+        verifying.current = false;
+      }
+    },
+    [applyAccountLocale, clearSession],
+  );
+
+  // Cold start: restore the token, show the app from the cached user, then
+  // verify it against /auth/me.
   useEffect(() => {
     (async () => {
       const stored = await Storage.getToken();
@@ -158,31 +208,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthToken(stored);
       // Render instantly from the cached user while we revalidate (mobile roles only).
       const cached = await Storage.getUser<ApiUser>();
-      if (cached && isMobileRole(cached.role) && mounted.current) {
+      const usableCache = !!cached && isMobileRole(cached.role);
+      if (usableCache && mounted.current) {
         setTokenState(stored);
         setUserState(cached);
       }
-      try {
-        const fresh = await AuthApi.me();
-        if (!mounted.current) return;
-        // A web-only role (admin/super-admin) must not hold a mobile session.
-        if (!isMobileRole(fresh.role)) {
-          await clearSession();
-          return;
-        }
-        setTokenState(stored);
-        setUserState(fresh);
-        await Storage.setUser(fresh);
-        setStatus('authenticated');
-        // The language saved on the account wins over the device's last choice.
-        applyAccountLocale(fresh.locale);
-      } catch {
-        // Invalid/expired token (or the 401 handler already cleared it).
-        await clearSession();
-      }
+      const settled = await verifySession(stored);
+      if (settled || !mounted.current) return;
+      // Couldn't reach the server (or it failed): keep the session. With a cached
+      // user the app opens from cache; without one we stay on the boot screen.
+      // Either way, retry on focus and on a timer (below).
+      if (usableCache) setStatus('authenticated');
+      setUnverified(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Revalidate an unverified session when the app comes back to the foreground
+  // and every 30 s until it succeeds (covers reconnecting). (not in legacy)
+  useEffect(() => {
+    if (!unverified) return;
+    const retry = () => {
+      const stored = getAuthToken();
+      if (stored) void verifySession(stored);
+      else setUnverified(false);
+    };
+    const sub = AppState.addEventListener('change', next => {
+      if (next === 'active') retry();
+    });
+    const timer = setInterval(retry, 30000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [unverified, verifySession]);
 
   const login = useCallback(
     async (input: LoginInput) => {

@@ -108,5 +108,7 @@
   "Terms & policies": "నిబంధనలు & విధానాలు",
   "Contact school": "స్కూల్‌ను సంప్రదించండి",
   "Sign out?": "లాగ్ అవుట్ చేయాలా?",
-  "You can sign back in any time.": "మీరు ఎప్పుడైనా మళ్లీ సైన్ ఇన్ చేయవచ్చు."
+  "You can sign back in any time.": "మీరు ఎప్పుడైనా మళ్లీ సైన్ ఇన్ చేయవచ్చు.",
+  "Class {grade}|school year of a child, e.g. Class 10": "తరగతి {grade}",
+  "Quiz: {title} — {score}/{total}|recent activity row: quiz title and score": "క్విజ్: {title} — {score}/{total}"
 }

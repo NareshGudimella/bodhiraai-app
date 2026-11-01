@@ -46,6 +46,16 @@ const currentMonth = (): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 
+/**
+ * "Mon, 5 May" in the app language from "YYYY-MM-DD" (the API's `date_label` is
+ * English). Null if the date can't be parsed, so the caller falls back to it.
+ */
+const dayLabel = (iso: string, locale: string): string | null => {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+};
+
 /** "YYYY-MM" shifted by whole months. */
 const shiftMonth = (month: string, by: number): string => {
   const [y, m] = month.split('-').map(Number);
@@ -213,7 +223,7 @@ export const ParentAttendanceScreen: React.FC<{ navigation: any; route?: any }> 
                   return (
                     <View key={i} style={[styles.recentRow, i < data.recent.length - 1 && styles.recentDivider]}>
                       <View style={[styles.recentDot, { backgroundColor: m.color }]} />
-                      <Text style={styles.recentDate}>{r.date}</Text>
+                      <Text style={styles.recentDate}>{dayLabel(r.isoDate, locale) ?? r.date}</Text>
                       <View style={[styles.recentBadge, { backgroundColor: m.tint }]}>
                         <Text style={[styles.recentBadgeTxt, { color: m.color }]}>{statusLabel(t, r.status)}</Text>
                       </View>

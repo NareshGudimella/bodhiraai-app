@@ -1,4 +1,5 @@
 import { api } from '../client';
+import { translate } from '../../i18n';
 
 /**
  * Parent endpoints (`role:parent`). All `{student}` calls 403 if the parent
@@ -228,7 +229,10 @@ export interface ParentAttendanceDay {
 }
 
 export interface ParentRecentDay {
+  /** The API's English label, e.g. "Mon, May 5". */
   date: string;
+  /** "YYYY-MM-DD", for a label in the app language. */
+  isoDate: string;
   status: ParentDayStatus;
 }
 
@@ -282,7 +286,7 @@ export interface ParentAssignments {
 /** "Class 10 · Bodhira Demo School" from the parts the screen header shows. */
 function childMeta(grade: string | null, school: string | null): string {
   const parts: string[] = [];
-  if (grade) parts.push(`Class ${grade}`);
+  if (grade) parts.push(translate('parent', 'Class {grade}', { grade, ctx: 'school year of a child, e.g. Class 10' }));
   if (school) parts.push(school);
   return parts.join(' · ');
 }
@@ -380,7 +384,12 @@ export const ParentApi = {
         meta: `${l.subject} · ${l.last_viewed_at}`,
       })),
       ...(raw.recent_quizzes ?? []).map((q) => ({
-        title: `Quiz: ${q.title} — ${q.score}/${q.total}`,
+        title: translate('parent', 'Quiz: {title} — {score}/{total}', {
+          title: q.title,
+          score: q.score,
+          total: q.total,
+          ctx: 'recent activity row: quiz title and score',
+        }),
         meta: `${q.subject} · ${q.submitted_at}`,
       })),
     ];
@@ -427,7 +436,7 @@ export const ParentApi = {
     const recent: ParentRecentDay[] = [...(raw.records ?? [])]
       .slice(-5)
       .reverse()
-      .map((r) => ({ date: r.date_label, status: r.status }));
+      .map((r) => ({ date: r.date_label, isoDate: r.date, status: r.status }));
 
     const [y, m] = raw.month.split('-').map(Number);
 

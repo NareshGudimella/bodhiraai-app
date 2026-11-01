@@ -426,5 +426,9 @@
   "You don't have access to this lesson's video.": "ఈ పాఠం వీడియో చూడటానికి మీకు అనుమతి లేదు.",
   "This lesson's video isn't available.": "ఈ పాఠం వీడియో అందుబాటులో లేదు.",
   "Could not load this video. Please try again.": "ఈ వీడియోను లోడ్ చేయలేకపోయాము. దయచేసి మళ్ళీ ప్రయత్నించండి.",
-  "View plans": "ప్లాన్‌లు చూడండి"
+  "View plans": "ప్లాన్‌లు చూడండి",
+  "Some answers weren’t saved": "కొన్ని సమాధానాలు సేవ్ కాలేదు",
+  "We couldn’t save all your answers. Check your connection, then try submitting again. Unsaved questions are marked in the question list.": "మీ అన్ని సమాధానాలను సేవ్ చేయలేకపోయాం. మీ ఇంటర్నెట్ కనెక్షన్‌ను చెక్ చేసి, మళ్లీ సమర్పించి చూడండి. సేవ్ కాని ప్రశ్నలు ప్రశ్నల జాబితాలో గుర్తించబడ్డాయి.",
+  "Your answer wasn’t saved.": "మీ సమాధానం సేవ్ కాలేదు.",
+  "Not saved|quiz answer save failed": "సేవ్ కాలేదు"
 }

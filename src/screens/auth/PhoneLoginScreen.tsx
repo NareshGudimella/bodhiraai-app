@@ -30,7 +30,13 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
         return await otpSend(trimmed.startsWith('+') ? trimmed : `+91${trimmed}`);
       } catch (err) {
         if (err instanceof ApiError) {
-          setError(err.kind === 'rate_limited' ? t('Too many requests — wait a minute and retry.') : err.message);
+          setError(
+            err.code === 'otp_unavailable' // 503: no SMS provider configured on the server
+              ? t('Phone sign-in isn’t available right now. Please sign in with your password.')
+              : err.kind === 'rate_limited'
+                ? t('Too many requests — wait a minute and retry.')
+                : err.message,
+          );
         } else {
           setError(t('Could not send the code. Check your connection.'));
         }

@@ -426,5 +426,9 @@
   "You don't have access to this lesson's video.": "आपके पास इस पाठ का वीडियो देखने की अनुमति नहीं है।",
   "This lesson's video isn't available.": "इस पाठ का वीडियो उपलब्ध नहीं है।",
   "Could not load this video. Please try again.": "यह वीडियो लोड नहीं हो सका। कृपया दोबारा कोशिश करें।",
-  "View plans": "प्लान देखें"
+  "View plans": "प्लान देखें",
+  "Some answers weren’t saved": "कुछ उत्तर सहेजे नहीं गए",
+  "We couldn’t save all your answers. Check your connection, then try submitting again. Unsaved questions are marked in the question list.": "हम आपके सभी उत्तर सहेज नहीं पाए। अपना इंटरनेट कनेक्शन जांचें, फिर दोबारा जमा करके देखें। जो प्रश्न सहेजे नहीं गए, वे प्रश्नों की सूची में चिह्नित हैं।",
+  "Your answer wasn’t saved.": "आपका उत्तर सहेजा नहीं गया।",
+  "Not saved|quiz answer save failed": "सहेजा नहीं गया"
 }

@@ -14,6 +14,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { ApiError } from '../../api';
 import { useT } from '../../i18n';
+import { Env } from '../../config/env';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
@@ -158,18 +159,23 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
         </TouchableOpacity>
       </Animated.View>
 
-      <View style={styles.divider}>
-        <View style={styles.divLine} />
-        <Text style={styles.divText}>{t('or', { ctx: 'divider between sign-in options' })}</Text>
-        <View style={styles.divLine} />
-      </View>
+      {/* Hidden unless phone OTP is enabled: production answers 503 otp_unavailable (not in legacy). */}
+      {Env.phoneOtpLogin ? (
+        <>
+          <View style={styles.divider}>
+            <View style={styles.divLine} />
+            <Text style={styles.divText}>{t('or', { ctx: 'divider between sign-in options' })}</Text>
+            <View style={styles.divLine} />
+          </View>
 
-      <Button
-        label={t('Sign in with Phone OTP')}
-        variant="outline"
-        icon={<Icon name="phone" size={16} color={role.accentDark} />}
-        onPress={() => navigation.navigate('PhoneLogin')}
-      />
+          <Button
+            label={t('Sign in with Phone OTP')}
+            variant="outline"
+            icon={<Icon name="phone" size={16} color={role.accentDark} />}
+            onPress={() => navigation.navigate('PhoneLogin')}
+          />
+        </>
+      ) : null}
 
       <View style={styles.signupRow}>
         <Text style={styles.signupText}>{t('Don’t have an account?')} </Text>

@@ -35,12 +35,24 @@ const WEB_HOST = PROD_HOST;
 const MEDIA_HOST = PROD_HOST;
 
 /**
+ * UI-design mode (see `Env.useMock`). Set to `true` to run against the in-memory
+ * mock backend. Debug builds only: the release guard below refuses it.
+ */
+const USE_MOCK = false;
+
+/** `__DEV__` is the React Native global that is `true` in debug builds. */
+const IS_DEV = typeof __DEV__ !== 'undefined' ? __DEV__ : false;
+
+/**
  * Release builds (`!__DEV__`) may only talk to https://bodhiraai.com. If a dev
  * host or the mock backend is left in by mistake, fail at startup instead of
  * shipping an app that sends tokens over plain http or to another server.
  */
 const RELEASE_HOST = /^https:\/\/(www\.)?bodhiraai\.com$/;
-if (typeof __DEV__ === 'undefined' || !__DEV__) {
+if (!IS_DEV) {
+  if (USE_MOCK) {
+    throw new Error('Release builds must not use the mock backend (USE_MOCK is true). Fix src/config/env.ts.');
+  }
   for (const host of [API_HOST, WEB_HOST, MEDIA_HOST]) {
     if (!RELEASE_HOST.test(host)) {
       throw new Error(`Release builds must use https://bodhiraai.com (got "${host}"). Fix src/config/env.ts.`);
@@ -54,13 +66,13 @@ export const Env = {
    * (see `src/api/mock`) and never touches the network — every screen renders
    * with realistic sample data and you can sign in as any role.
    *
-   * SET THIS TO `false` TO USE THE REAL BACKEND at `apiBaseUrl` below. Nothing
-   * else needs to change.
+   * Set with `USE_MOCK` above (`false` uses the real backend at `apiBaseUrl`
+   * below). Release builds refuse to start with it on.
    *
    * Wired to the production backend at https://bodhiraai.com (see `API_HOST`
    * above; switch to `devHost(4000)` for the local API).
    */
-  useMock: false,
+  useMock: USE_MOCK,
   /** Fully-qualified API root, e.g. `http://10.0.2.2:4000/api/v1`. */
   apiBaseUrl: `${API_HOST}/api/v1`,
   /** The API's origin, without the `/api/v1` suffix. */
@@ -77,7 +89,14 @@ export const Env = {
    * surface dev-only banners (e.g. the OTP code) when this is on. `__DEV__` is
    * the React Native global that is `true` in debug builds.
    */
-  isLocal: typeof __DEV__ !== 'undefined' ? __DEV__ : false,
+  isLocal: IS_DEV,
+  /**
+   * Show "Sign in with Phone OTP". Production answers `/auth/otp/send` with
+   * 503 `otp_unavailable` (no SMS provider yet), so it's off in release builds
+   * and on in debug / mock builds. Turn it on for release once SMS works.
+   * (not in legacy)
+   */
+  phoneOtpLogin: IS_DEV || USE_MOCK,
   /** Sent as the `device` / `X-Device` value on auth + telemetry. */
   device: Platform.OS,
   /** Network timeout for a single request, in milliseconds. */

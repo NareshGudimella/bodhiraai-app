@@ -145,7 +145,7 @@ async function mockFetch<T>(
   const { signal } = ctx;
   await new Promise<void>((resolve, reject) => {
     if (signal?.aborted) {
-      reject(new ApiError('Request cancelled.', { status: 0, kind: 'network' }));
+      reject(new ApiError(translate('common', 'Request cancelled.'), { status: 0, kind: 'network' }));
       return;
     }
     const timer = setTimeout(resolve, 260);
@@ -153,7 +153,7 @@ async function mockFetch<T>(
       'abort',
       () => {
         clearTimeout(timer);
-        reject(new ApiError('Request cancelled.', { status: 0, kind: 'network' }));
+        reject(new ApiError(translate('common', 'Request cancelled.'), { status: 0, kind: 'network' }));
       },
       { once: true },
     );
@@ -216,10 +216,12 @@ async function request<T>(
     const aborted = (err as { name?: string })?.name === 'AbortError';
     if (aborted && signal?.aborted) {
       // Genuine caller cancellation — propagate so callers can ignore it.
-      throw new ApiError('Request cancelled.', { status: 0, kind: 'network' });
+      throw new ApiError(translate('common', 'Request cancelled.'), { status: 0, kind: 'network' });
     }
     throw new ApiError(
-      aborted ? 'The request timed out. Check your connection.' : 'Unable to reach the server.',
+      aborted
+        ? translate('common', 'The request timed out. Check your connection.')
+        : translate('common', 'Unable to reach the server.'),
       { status: 0, kind: 'network' },
     );
   } finally {
@@ -265,7 +267,7 @@ async function request<T>(
 
   if (!parsed || parsed.success !== true) {
     // 2xx but unparseable / unexpected envelope.
-    throw new ApiError('Received an unexpected response from the server.', {
+    throw new ApiError(translate('common', 'Received an unexpected response from the server.'), {
       status: response.status,
       kind: 'server',
     });
@@ -278,22 +280,25 @@ async function request<T>(
   };
 }
 
+/** Fallback text when the error body has no `message` (generated here, so translated). */
 function defaultMessage(status: number): string {
   switch (status) {
     case 401:
-      return 'Your session has expired. Please sign in again.';
+      return translate('common', 'Your session has expired. Please sign in again.');
     case 403:
-      return "You don't have access to this.";
+      return translate('common', "You don't have access to this.");
     case 404:
-      return 'Not found.';
+      return translate('common', 'Not found.', { ctx: 'error: the requested item does not exist' });
     case 410:
-      return 'This is no longer available.';
+      return translate('common', 'This is no longer available.');
     case 422:
-      return 'Please check the highlighted fields.';
+      return translate('common', 'Please check the highlighted fields.');
     case 429:
-      return 'Too many requests — please slow down.';
+      return translate('common', 'Too many requests — please slow down.');
     default:
-      return status >= 500 ? 'Something went wrong on our end.' : 'Request failed.';
+      return status >= 500
+        ? translate('common', 'Something went wrong on our end.')
+        : translate('common', 'Request failed.');
   }
 }
 

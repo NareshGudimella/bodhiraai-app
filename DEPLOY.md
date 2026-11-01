@@ -1,5 +1,22 @@
 # Releasing the Bodhira mobile app
 
+## Build environment (JDK 17)
+
+The Android build needs a **JDK 17** toolchain. `android/gradle.properties` doesn't pin a JDK path (an earlier Windows-only `org.gradle.java.installations.paths=C:/Users/...` pin was removed because it broke builds on other machines). Gradle auto-detects installed JDKs (`JAVA_HOME`, the OS's standard JDK folders, SDKMAN/asdf, `~/.gradle/jdks`); toolchain auto-download stays off because the bundled Foojay resolver crashes on Gradle 9.
+
+If Gradle can't find a JDK 17, point it at one per machine, never in the repo:
+
+```sh
+# one build
+cd android && ./gradlew :app:assembleDebug -Dorg.gradle.java.home=/path/to/jdk-17
+# or permanently, in ~/.gradle/gradle.properties
+org.gradle.java.installations.paths=/path/to/jdk-17
+```
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push and pull request: `npm ci`, `npx tsc --noEmit`, `npx eslint .`, `npx jest`, `npm run i18n:check`. It doesn't build Android or iOS and uses no secrets.
+
 ## Android release signing
 
 Release builds are signed with an **upload key** that is never stored in this repo. `android/app/build.gradle` reads four Gradle properties and **fails the build** (`verifyReleaseSigning`) if any is missing. There is no fallback to the debug keystore.
@@ -49,7 +66,9 @@ Enrol the app in **Play App Signing** (Play Console, Setup, App signing). Google
 
 ## Release builds talk to production only
 
-In a release build (`!__DEV__`), `src/config/env.ts` throws at startup unless every host is `https://bodhiraai.com`. `NSAllowsLocalNetworking` (iOS) is added to the built Info.plist for Debug only, by the "Debug-only local networking (ATS)" build phase.
+In a release build (`!__DEV__`), `src/config/env.ts` throws at startup unless every host is `https://bodhiraai.com`, and also if `USE_MOCK` (the in-memory mock backend) is on.
+
+Phone OTP sign-in is hidden in release builds (`Env.phoneOtpLogin`, on in debug and mock builds) because production answers `POST /auth/otp/send` with 503 `otp_unavailable`. Turn it on in `src/config/env.ts` once SMS delivery works. `NSAllowsLocalNetworking` (iOS) is added to the built Info.plist for Debug only, by the "Debug-only local networking (ATS)" build phase.
 
 ## Protected media (security: not in legacy)
 

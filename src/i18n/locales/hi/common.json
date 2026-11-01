@@ -95,5 +95,17 @@
   "Open": "खोलें",
   "Screen recording is on": "स्क्रीन रिकॉर्डिंग चालू है",
   "Bodhira is hidden while your screen is being recorded or shared. Stop the recording to continue.": "जब आपकी स्क्रीन रिकॉर्ड या शेयर हो रही हो, तब Bodhira छिपा रहता है। जारी रखने के लिए रिकॉर्डिंग बंद करें।",
-  "Screenshot taken. Lesson content is for your own study; please don’t share it.": "स्क्रीनशॉट लिया गया। पाठ की सामग्री सिर्फ़ आपकी अपनी पढ़ाई के लिए है; कृपया इसे शेयर न करें।"
+  "Screenshot taken. Lesson content is for your own study; please don’t share it.": "स्क्रीनशॉट लिया गया। पाठ की सामग्री सिर्फ़ आपकी अपनी पढ़ाई के लिए है; कृपया इसे शेयर न करें।",
+  "Request cancelled.": "अनुरोध रद्द कर दिया गया।",
+  "The request timed out. Check your connection.": "अनुरोध में बहुत समय लग गया। अपना इंटरनेट कनेक्शन जांचें।",
+  "Unable to reach the server.": "सर्वर से कनेक्ट नहीं हो पा रहा है।",
+  "Received an unexpected response from the server.": "सर्वर से अनपेक्षित जवाब मिला।",
+  "Your session has expired. Please sign in again.": "आपका सेशन खत्म हो गया है। कृपया फिर से साइन इन करें।",
+  "You don't have access to this.": "आपको इसकी अनुमति नहीं है।",
+  "Not found.|error: the requested item does not exist": "नहीं मिला।",
+  "This is no longer available.": "यह अब उपलब्ध नहीं है।",
+  "Please check the highlighted fields.": "कृपया हाइलाइट किए गए फ़ील्ड जांचें।",
+  "Too many requests — please slow down.": "बहुत सारे अनुरोध — कृपया थोड़ा रुकें।",
+  "Something went wrong on our end.": "हमारी तरफ से कुछ गड़बड़ हो गई।",
+  "Request failed.": "अनुरोध पूरा नहीं हो सका।"
 }

@@ -1,6 +1,6 @@
 /**
  * Teacher · Web only — shown for teacher actions that have no teacher API
- * (quiz authoring, lesson upload, announcements). The shared WebOnlyScreen is
+ * (quiz authoring, lesson upload). The shared WebOnlyScreen is
  * admin-specific and has no way back, so this teacher variant keeps the back
  * header. Route params: { feature: string; detail?: string }.
  */
@@ -25,7 +25,7 @@ export const TeacherWebOnlyScreen: React.FC<{ navigation: any; route: any }> = (
           <Text style={styles.text}>
             {detail ?? t('This is not available in the mobile app yet.')}
           </Text>
-          <Text style={styles.text}>{t('Use {site} on a computer to do it.', { site: 'bodhira.ai/login' })}</Text>
+          <Text style={styles.text}>{t('Use {site} on a computer to do it.', { site: 'bodhiraai.com' })}</Text>
           <Button label={t('Back')} variant="outline" onPress={() => navigation.goBack()} style={styles.btn} />
         </View>
       </View>

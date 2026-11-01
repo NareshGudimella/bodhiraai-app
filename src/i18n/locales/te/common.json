@@ -95,5 +95,17 @@
   "Open": "తెరవండి",
   "Screen recording is on": "స్క్రీన్ రికార్డింగ్ ఆన్‌లో ఉంది",
   "Bodhira is hidden while your screen is being recorded or shared. Stop the recording to continue.": "మీ స్క్రీన్ రికార్డ్ లేదా షేర్ అవుతున్నప్పుడు Bodhira దాచబడుతుంది. కొనసాగడానికి రికార్డింగ్ ఆపండి.",
-  "Screenshot taken. Lesson content is for your own study; please don’t share it.": "స్క్రీన్‌షాట్ తీశారు. పాఠం కంటెంట్ మీ స్వంత చదువు కోసం మాత్రమే; దయచేసి దీన్ని షేర్ చేయకండి."
+  "Screenshot taken. Lesson content is for your own study; please don’t share it.": "స్క్రీన్‌షాట్ తీశారు. పాఠం కంటెంట్ మీ స్వంత చదువు కోసం మాత్రమే; దయచేసి దీన్ని షేర్ చేయకండి.",
+  "Request cancelled.": "అభ్యర్థన రద్దు చేయబడింది.",
+  "The request timed out. Check your connection.": "అభ్యర్థనకు సమయం మించిపోయింది. మీ ఇంటర్నెట్ కనెక్షన్‌ను చెక్ చేయండి.",
+  "Unable to reach the server.": "సర్వర్‌ను చేరుకోలేకపోతున్నాం.",
+  "Received an unexpected response from the server.": "సర్వర్ నుండి ఊహించని స్పందన వచ్చింది.",
+  "Your session has expired. Please sign in again.": "మీ సెషన్ ముగిసింది. దయచేసి మళ్లీ సైన్ ఇన్ చేయండి.",
+  "You don't have access to this.": "దీనికి మీకు అనుమతి లేదు.",
+  "Not found.|error: the requested item does not exist": "కనబడలేదు.",
+  "This is no longer available.": "ఇది ఇప్పుడు అందుబాటులో లేదు.",
+  "Please check the highlighted fields.": "దయచేసి హైలైట్ చేసిన ఫీల్డ్‌లను చెక్ చేయండి.",
+  "Too many requests — please slow down.": "చాలా ఎక్కువ అభ్యర్థనలు — దయచేసి కొంచెం ఆగండి.",
+  "Something went wrong on our end.": "మా వైపు ఏదో పొరపాటు జరిగింది.",
+  "Request failed.": "అభ్యర్థన విఫలమైంది."
 }

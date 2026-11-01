@@ -63,6 +63,9 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
           if (err.code === 'otp_expired') {
             setExpired(true);
             setError(t('This code has expired. Request a new one.'));
+          } else if (err.code === 'otp_unavailable') {
+            // 503: no SMS provider configured on the server.
+            setError(t('Phone sign-in isn’t available right now. Please sign in with your password.'));
           } else if (err.code === 'otp_invalid' || err.kind === 'validation') {
             setError(t('Wrong code. Please check and try again.'));
             triggerShake();
@@ -87,7 +90,13 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
         return await otpSend(phone);
       } catch (err) {
         if (err instanceof ApiError) {
-          setError(err.kind === 'rate_limited' ? t('Please wait a minute before requesting again.') : err.message);
+          setError(
+            err.code === 'otp_unavailable' // 503: no SMS provider configured on the server
+              ? t('Phone sign-in isn’t available right now. Please sign in with your password.')
+              : err.kind === 'rate_limited'
+                ? t('Please wait a minute before requesting again.')
+                : err.message,
+          );
         }
         throw err;
       }

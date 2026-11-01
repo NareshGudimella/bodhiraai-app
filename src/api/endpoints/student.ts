@@ -1,4 +1,4 @@
-import { api, ApiError } from '../client';
+import { api } from '../client';
 import type {
   AnswerInput,
   ApiAiMessage,
@@ -441,18 +441,10 @@ export const StudentApi = {
   },
 
   /**
-   * `GET /billing/invoices`: the student's invoices, newest first. NOTE: the API
-   * has no list route yet (only `GET /billing/invoices/:id`); a 404 is treated
-   * as an empty list until it is added.
+   * `GET /billing/invoices`: the student's invoices, newest first. Errors
+   * (including a 404) surface like any other request.
    */
-  invoices: async (signal?: AbortSignal): Promise<ApiInvoice[]> => {
-    try {
-      return await api.getData<ApiInvoice[]>('/billing/invoices', { signal });
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) return [];
-      throw e;
-    }
-  },
+  invoices: (signal?: AbortSignal) => api.getData<ApiInvoice[]>('/billing/invoices', { signal }),
 
   /** `GET /billing/invoices/:id`. */
   invoice: (id: number, signal?: AbortSignal) => api.getData<ApiInvoice>(`/billing/invoices/${id}`, { signal }),
