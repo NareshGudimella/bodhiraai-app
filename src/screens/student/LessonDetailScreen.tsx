@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   StatusBar,
-  Linking,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
@@ -19,7 +18,10 @@ import { Icon } from '../../components/common/Icon';
 import { LoadingState, ErrorState } from '../../components/common/ScreenStates';
 import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
-import { StudentApi, resolveMediaUrl } from '../../api';
+import { StudentApi, resolveMediaUrl, openExternalUrl } from '../../api';
+import { lessonTarget } from './lessonNav';
+import { useT } from '../../i18n';
+import { lessonTypeLabel } from './studentFormat';
 
 type Props = NativeStackScreenProps<StudentStackParamList, 'LessonDetail'>;
 
@@ -41,8 +43,20 @@ function htmlToText(html?: string | null): string {
 
 export const LessonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const { lessonId, title } = route.params;
+  const { t } = useT('student');
   const { data, loading, error, refetch } = useApi(signal => StudentApi.lesson(lessonId, signal), [lessonId]);
   const complete = useAsyncAction();
+
+  // A video lesson with a file belongs in the player (siblings and "Continue learning"
+  // open this screen by id, so route here by type once the lesson is known).
+  const playable = data?.type === 'video' && !!data.content_url;
+  useEffect(() => {
+    if (data && playable) {
+      const target = lessonTarget(data);
+      navigation.replace(target.name as 'LessonVideo', target.params as never);
+    }
+  }, [data, playable, navigation]);
+
   const [done, setDone] = useState(false);
   const autoMarked = useRef(false);
 
@@ -77,12 +91,12 @@ export const LessonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           <Text style={styles.backIcon}>‹</Text>
         </TouchableOpacity>
         <Text style={styles.topTitle} numberOfLines={1}>
-          {data?.title ?? title ?? 'Lesson'}
+          {data?.title ?? title ?? t('Lesson')}
         </Text>
         <View style={{ width: 36 }} />
       </View>
 
-      {loading && !data ? (
+      {(loading && !data) || playable ? (
         <LoadingState />
       ) : error && !data ? (
         <ErrorState message={error} onRetry={refetch} />
@@ -94,38 +108,38 @@ export const LessonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             {data?.type === 'pdf' ? (
               <View style={styles.pdfCard}>
                 <Icon name="document" size={44} color={Colors.primary} />
-                <Text style={styles.pdfTitle}>PDF document</Text>
-                <Text style={styles.pdfSub}>Open the document to read it, then mark this lesson complete.</Text>
+                <Text style={styles.pdfTitle}>{t('PDF document')}</Text>
+                <Text style={styles.pdfSub}>{t('Open the document to read it, then mark this lesson complete.')}</Text>
                 <Button
-                  label="Open PDF →"
+                  label={t('Open PDF →')}
                   variant="primary"
                   fullWidth={false}
                   style={styles.pdfBtn}
-                  onPress={() => pdfUrl && Linking.openURL(pdfUrl)}
+                  onPress={() => pdfUrl && openExternalUrl(pdfUrl)}
                   disabled={!pdfUrl}
                 />
               </View>
             ) : data?.type === 'video' ? (
               <View style={styles.pdfCard}>
                 <Icon name="video" size={44} color={Colors.primary} />
-                <Text style={styles.pdfTitle}>Video unavailable</Text>
-                <Text style={styles.pdfSub}>This video hasn't been uploaded yet. Check back soon.</Text>
+                <Text style={styles.pdfTitle}>{t('No video yet')}</Text>
+                <Text style={styles.pdfSub}>{t("This lesson's video hasn't been uploaded yet. Check back soon.")}</Text>
               </View>
             ) : (
-              <Text style={styles.body}>{htmlToText(data?.content_body) || 'No content for this lesson yet.'}</Text>
+              <Text style={styles.body}>{htmlToText(data?.content_body) || t('No content for this lesson yet.')}</Text>
             )}
 
             {/* Adjacent lessons */}
             {data?.siblings && data.siblings.length > 0 && (
               <View style={styles.siblings}>
-                <Text style={styles.siblingsTitle}>More in this chapter</Text>
+                <Text style={styles.siblingsTitle}>{t('More in this chapter')}</Text>
                 {data.siblings.map(sib => (
                   <TouchableOpacity
                     key={sib.id}
                     style={styles.siblingRow}
                     onPress={() => navigation.push('LessonDetail', { lessonId: sib.id, title: sib.title })}
                   >
-                    <Text style={styles.siblingType}>{(sib.type ?? '').toUpperCase()}</Text>
+                    <Text style={styles.siblingType}>{lessonTypeLabel(sib.type ?? '', t)}</Text>
                     <Text style={styles.siblingTitle} numberOfLines={1}>
                       {sib.title}
                     </Text>
@@ -139,7 +153,7 @@ export const LessonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           <View style={styles.cta}>
             {complete.error ? <Text style={styles.ctaError}>{complete.error}</Text> : null}
             <Button
-              label={isCompleted ? 'Completed' : complete.submitting ? 'Saving…' : 'Mark as complete'}
+              label={isCompleted ? t('Completed', { ctx: 'button state: lesson already marked complete' }) : complete.submitting ? t('Saving…') : t('Mark as complete')}
               icon={isCompleted ? <Icon name="checkmark" size={16} color={Colors.white} /> : undefined}
               variant={isCompleted ? 'success' : 'primary'}
               loading={complete.submitting}

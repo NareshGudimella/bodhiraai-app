@@ -1,7 +1,9 @@
 /**
  * Teacher · Content — the teacher's library of assignments and quizzes. Hero with
  * library stats, filter chips, a "new content" CTA and content cards with
- * type/status. Wired to GET /teacher/assignments and GET /teacher/quizzes via
+ * type/status. Assignment cards open the assignment (submissions + grading), quiz
+ * cards open quiz analytics; the CTA creates an assignment (quiz authoring is
+ * web-only) and a shortcut opens live classes. Wired to GET /teacher/assignments and GET /teacher/quizzes via
  * TeacherApi.assignments() / TeacherApi.quizzes().
  */
 import React, { useState } from 'react';
@@ -16,6 +18,7 @@ import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { Icon, IconName } from '../../components/common/Icon';
 import { useApi } from '../../hooks/useApi';
 import { TeacherApi } from '../../api';
+import { useT } from '../../i18n';
 
 type Type = 'Assignment' | 'Quiz';
 const FILTERS: ('All' | Type)[] = ['All', 'Assignment', 'Quiz'];
@@ -23,6 +26,8 @@ const FILTERS: ('All' | Type)[] = ['All', 'Assignment', 'Quiz'];
 /** A normalised content-library row shared by assignments and quizzes. */
 interface ContentItem {
   key: string;
+  id: number;
+  title0?: never;
   type: Type;
   icon: IconName;
   title: string;
@@ -32,8 +37,13 @@ interface ContentItem {
   color: string;
 }
 
-export const TeacherContentScreen: React.FC<{ navigation: any }> = () => {
+export const TeacherContentScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+  const { t } = useT('teacher');
   const [filter, setFilter] = useState<'All' | Type>('All');
+  const typeLabel = (v: 'All' | Type): string =>
+    v === 'All' ? t('All', { ctx: 'filter: show every kind of content' }) : v === 'Assignment' ? t('Assignment') : t('Quiz');
+  const submissionsLabel = (n: number) => (n === 1 ? t('{n} submission', { n }) : t('{n} submissions', { n }));
+  const questionsLabel = (n: number) => (n === 1 ? t('{n} question', { n }) : t('{n} questions', { n }));
 
   const assignmentsReq = useApi(signal => TeacherApi.assignments(signal), []);
   const quizzesReq = useApi(signal => TeacherApi.quizzes(signal), []);
@@ -50,20 +60,22 @@ export const TeacherContentScreen: React.FC<{ navigation: any }> = () => {
 
   const assignmentItems: ContentItem[] = assignments.map(a => ({
     key: `a-${a.id}`,
+    id: a.id,
     type: 'Assignment',
     icon: 'clipboard',
     title: a.title,
-    meta: [a.className, a.subject, `${a.submissionsCount} submissions`].filter(Boolean).join(' · '),
+    meta: [a.className, a.subject, submissionsLabel(a.submissionsCount)].filter(Boolean).join(' · '),
     published: a.published,
     tint: '#EAF2FF',
     color: '#2F4DA0',
   }));
   const quizItems: ContentItem[] = quizzes.map(q => ({
     key: `q-${q.id}`,
+    id: q.id,
     type: 'Quiz',
     icon: 'edit',
     title: q.title,
-    meta: [q.subject, `${q.questionsCount} questions`, `${q.durationMin} min`].filter(Boolean).join(' · '),
+    meta: [q.subject, questionsLabel(q.questionsCount), t('{n} min', { n: q.durationMin })].filter(Boolean).join(' · '),
     published: q.published,
     tint: '#F3E8FF',
     color: '#7C3AED',
@@ -79,22 +91,22 @@ export const TeacherContentScreen: React.FC<{ navigation: any }> = () => {
       <LinearGradient colors={['#1A0A0C', '#2A0E13', '#3D1520']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
         <View style={styles.heroGlow} pointerEvents="none"><GlowBlob size={220} /></View>
         <SafeAreaView edges={['top']}>
-          <Text style={styles.heading}>Content library</Text>
+          <Text style={styles.heading}>{t('Content library')}</Text>
           <Entrance index={0} style={styles.heroCard}>
             <Shimmer />
             <View style={styles.heroStat}>
               <AnimatedCounter value={String(assignments.length)} style={styles.heroStatVal} />
-              <Text style={styles.heroStatLbl}>Assignments</Text>
+              <Text style={styles.heroStatLbl}>{t('Assignments')}</Text>
             </View>
             <View style={styles.statSep} />
             <View style={styles.heroStat}>
               <AnimatedCounter value={String(quizzes.length)} style={styles.heroStatVal} />
-              <Text style={styles.heroStatLbl}>Quizzes</Text>
+              <Text style={styles.heroStatLbl}>{t('Quizzes')}</Text>
             </View>
             <View style={styles.statSep} />
             <View style={styles.heroStat}>
               <AnimatedCounter value={String(all.filter(c => c.published).length)} style={styles.heroStatVal} />
-              <Text style={styles.heroStatLbl}>Published</Text>
+              <Text style={styles.heroStatLbl}>{t('Published')}</Text>
             </View>
           </Entrance>
         </SafeAreaView>
@@ -108,10 +120,26 @@ export const TeacherContentScreen: React.FC<{ navigation: any }> = () => {
       >
         <Entrance index={0}>
           <Button
-            label="New content"
+            label={t('New content')}
             variant="primary"
             icon={<Icon name="upload" size={16} color={Colors.brand} />}
-            onPress={() => Alert.alert('Create', 'Choose an assignment or quiz — available in v1.')}
+            onPress={() =>
+              Alert.alert(t('New content'), t('What would you like to create?'), [
+                { text: t('Assignment'), onPress: () => navigation.navigate('TeacherCreateAssignment') },
+                {
+                  text: t('Quiz (web only)'),
+                  onPress: () => navigation.navigate('TeacherWebOnly', { feature: t('Create quiz'), detail: t('Quizzes are built on the web.') }),
+                },
+                { text: t('Cancel'), style: 'cancel' },
+              ])
+            }
+          />
+          <View style={{ height: 8 }} />
+          <Button
+            label={t('Live classes')}
+            variant="outline"
+            icon={<Icon name="video" size={16} color={Colors.brand} />}
+            onPress={() => navigation.navigate('TeacherLiveClasses')}
           />
         </Entrance>
 
@@ -121,7 +149,7 @@ export const TeacherContentScreen: React.FC<{ navigation: any }> = () => {
               const active = f === filter;
               return (
                 <PressableScale key={f} onPress={() => setFilter(f)} style={[styles.filterChip, active && styles.filterChipActive]}>
-                  <Text style={[styles.filterTxt, active && styles.filterTxtActive]}>{f}</Text>
+                  <Text style={[styles.filterTxt, active && styles.filterTxtActive]}>{typeLabel(f)}</Text>
                 </PressableScale>
               );
             })}
@@ -133,18 +161,25 @@ export const TeacherContentScreen: React.FC<{ navigation: any }> = () => {
         ) : error ? (
           <ErrorState message={errorMsg} onRetry={onRetry} />
         ) : list.length === 0 ? (
-          <EmptyState icon="folder" title="Nothing here yet" sub="Assignments and quizzes you create will appear here." />
+          <EmptyState icon="folder" title={t('Nothing here yet')} sub={t('Assignments and quizzes you create will appear here.')} />
         ) : (
           list.map((c, i) => (
             <Entrance key={c.key} index={2 + i}>
-              <PressableScale style={styles.contentCard}>
+              <PressableScale
+                style={styles.contentCard}
+                onPress={() =>
+                  c.type === 'Assignment'
+                    ? navigation.navigate('TeacherAssignmentDetail', { assignmentId: c.id, title: c.title })
+                    : navigation.navigate('TeacherQuizAnalytics', { quizId: c.id, title: c.title })
+                }
+              >
                 <View style={[styles.contentIcon, { backgroundColor: c.tint }]}><Icon name={c.icon} size={20} color={c.color} /></View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.contentTitle} numberOfLines={1}>{c.title}</Text>
-                  <Text style={styles.contentMeta} numberOfLines={1}>{c.type} · {c.meta}</Text>
+                  <Text style={styles.contentMeta} numberOfLines={1}>{typeLabel(c.type)} · {c.meta}</Text>
                 </View>
                 <View style={[styles.statusPill, { backgroundColor: c.published ? Colors.successLight : Colors.bg2 }]}>
-                  <Text style={[styles.statusTxt, { color: c.published ? Colors.success : Colors.text2 }]}>{c.published ? 'Live' : 'Draft'}</Text>
+                  <Text style={[styles.statusTxt, { color: c.published ? Colors.success : Colors.text2 }]}>{c.published ? t('Live', { ctx: 'content status: published and visible to students' }) : t('Draft')}</Text>
                 </View>
               </PressableScale>
             </Entrance>

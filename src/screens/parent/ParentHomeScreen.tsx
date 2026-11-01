@@ -14,39 +14,49 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
 import { ProgressBar } from '../../components/common/ProgressBar';
 import { CircularProgress } from '../../components/common/CircularProgress';
-import { AIBubble } from '../../components/common/AIBubble';
+import { Avatar } from '../../components/common/Avatar';
 import { Icon, IconName } from '../../components/common/Icon';
 import { LoadingState, ErrorState, EmptyState } from '../../components/common/ScreenStates';
 import { Entrance, PressableScale, AnimatedCounter, Shimmer } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
-import { useApi } from '../../hooks/useApi';
-import { ParentApi, type ParentChildSummary } from '../../api';
+import { useParentChild } from './ParentChildContext';
 import { useAuth } from '../../context/AuthContext';
-import { initials } from '../../utils/ui';
+import { untracked, useT } from '../../i18n';
 
-const greeting = (): string => {
+type TFn = ReturnType<typeof useT>['t'];
+
+const greeting = (t: TFn): string => {
   const h = new Date().getHours();
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
+  if (h < 12) return t('Good morning');
+  if (h < 17) return t('Good afternoon');
+  return t('Good evening');
 };
 
-const ACTIONS: { icon: IconName; label: string; tint: string; route?: string }[] = [
-  { icon: 'chart', label: 'Progress', tint: '#FDF4E8', route: 'PChild' },
-  { icon: 'calendar', label: 'Attendance', tint: '#EDFAF4', route: 'PAttendance' },
-  { icon: 'clipboard', label: 'Reports', tint: '#F3E8FF', route: 'PReports' },
-  { icon: 'chat', label: 'Teacher', tint: '#EAF2FF' },
-  { icon: 'card', label: 'Fees', tint: '#FFF8ED', route: 'ParentFees' },
-  { icon: 'megaphone', label: 'Notices', tint: '#FEF2F2', route: 'ParentNotifications' },
+const actions = (t: TFn): { icon: IconName; label: string; tint: string; route?: string }[] => [
+  { icon: 'chart', label: t('Progress', { ctx: 'quick action: child\'s learning progress' }), tint: '#FDF4E8', route: 'PChild' },
+  { icon: 'calendar', label: t('Attendance'), tint: '#EDFAF4', route: 'PAttendance' },
+  { icon: 'clipboard', label: t('Reports', { ctx: 'quick action: child\'s progress reports' }), tint: '#F3E8FF', route: 'PReports' },
+  { icon: 'chat', label: t('Teacher', { ctx: 'quick action: message the teacher' }), tint: '#EAF2FF', route: 'PMessages' },
+  { icon: 'book', label: t('Assignments'), tint: '#FFF8ED', route: 'ParentAssignments' },
+  { icon: 'megaphone', label: t('Notices', { ctx: 'quick action: school notices and alerts' }), tint: '#FEF2F2', route: 'ParentNotifications' },
 ];
 
 export const ParentHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user } = useAuth();
-  const home = useApi(signal => ParentApi.home(signal), []);
+  const { t } = useT('parent');
+  const { home, children, child, select } = useParentChild();
 
-  const parentName = home.data?.parentName || user?.name || 'Parent';
-  const child = home.data?.child ?? null;
+  const parentName = home.data?.parentName || user?.name || t('Parent', { ctx: 'fallback name when the parent has no name' });
   const alerts = home.data?.alerts ?? [];
+
+  // Where an alert leads, by type (as the legacy home's View buttons).
+  const ALERT_ROUTE: Record<string, string> = { attendance: 'PAttendance', performance: 'PReports', assignment: 'ParentAssignments' };
+  const openAlert = (a: { type: string; child: string; childId: number | null }) => {
+    const target = a.childId ?? children.find(c => c.name === a.child)?.id;
+    if (target != null) select(target);
+    const route = ALERT_ROUTE[a.type];
+    if (route) navigation.navigate(route);
+  };
 
   return (
     <View style={styles.container}>
@@ -59,13 +69,13 @@ export const ParentHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) 
         <SafeAreaView edges={['top']}>
           <View style={styles.topRow}>
             <View style={styles.userRow}>
-              <View style={styles.avatar}><Text style={styles.avatarText}>{initials(parentName)}</Text></View>
+              <Avatar uri={user?.avatar} name={parentName} style={styles.avatar} textStyle={styles.avatarText} />
               <View>
-                <Text style={styles.helloLabel}>{greeting().toUpperCase()}</Text>
+                <Text style={[styles.helloLabel, untracked(greeting(t).toUpperCase())]}>{greeting(t).toUpperCase()}</Text>
                 <Text style={styles.helloName} numberOfLines={1}>{parentName}</Text>
               </View>
             </View>
-            <TouchableOpacity style={styles.bellBtn} activeOpacity={0.8} onPress={() => navigation.navigate('ParentNotifications')}>
+            <TouchableOpacity style={styles.bellBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={t('Notices', { ctx: 'quick action: school notices and alerts' })} onPress={() => navigation.navigate('ParentNotifications')}>
               <Icon name="bell" size={18} color={Colors.primary} />
               {alerts.length > 0 && <View style={styles.bellDot} />}
             </TouchableOpacity>
@@ -77,23 +87,23 @@ export const ParentHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) 
             <CircularProgress size={92} strokeWidth={9} progress={child?.avgScore ?? 0} trackColor="rgba(245,232,208,0.14)">
               <View style={styles.ringCenter}>
                 <AnimatedCounter value={`${child?.avgScore ?? 0}%`} style={styles.ringPct} />
-                <Text style={styles.ringLbl}>Avg score</Text>
+                <Text style={styles.ringLbl}>{t('Avg score', { ctx: 'short label under the score ring' })}</Text>
               </View>
             </CircularProgress>
 
             <View style={styles.heroInfo}>
-              <Text style={styles.childName} numberOfLines={1}>{child?.name ?? 'No child linked'}</Text>
+              <Text style={styles.childName} numberOfLines={1}>{child?.name ?? t('No child linked')}</Text>
               <Text style={styles.childMeta} numberOfLines={1}>{child?.meta ?? '—'}</Text>
               <View style={styles.heroPills}>
                 <View style={styles.pill}>
                   <Icon name="edit" size={12} color={Colors.warning} />
                   <AnimatedCounter value={child?.quizzesAttempted ?? 0} style={styles.pillVal} />
-                  <Text style={styles.pillLbl}>quizzes</Text>
+                  <Text style={styles.pillLbl}>{t('quizzes', { ctx: 'unit after a number, e.g. 5 quizzes' })}</Text>
                 </View>
                 <View style={styles.pill}>
                   <Icon name="calendar" size={12} color={Colors.success} />
                   <AnimatedCounter value={`${child?.attendance ?? 0}%`} style={styles.pillVal} />
-                  <Text style={styles.pillLbl}>present</Text>
+                  <Text style={styles.pillLbl}>{t('present', { ctx: 'attendance mark, after a percentage e.g. 90% present' })}</Text>
                 </View>
               </View>
             </View>
@@ -116,18 +126,37 @@ export const ParentHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) 
           {/* Alerts from the backend */}
           {alerts.length > 0 && alerts.map((a, i) => (
             <Entrance key={i} index={i}>
-              <AIBubble
-                title={`Alert · ${a.child}`}
-                message={a.message}
-              />
+              <PressableScale style={styles.alertCard} onPress={() => openAlert(a)}>
+                <View style={styles.alertIcon}><Icon name="warning" size={16} color={Colors.danger} /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.alertTitle}>{a.child}</Text>
+                  <Text style={styles.alertMsg}>{a.message}</Text>
+                </View>
+                <Text style={styles.alertGo}>{t('View ›', { ctx: 'link on an alert card' })}</Text>
+              </PressableScale>
             </Entrance>
           ))}
 
+          {/* Child switcher — only when more than one child is linked */}
+          {children.length > 1 && (
+            <Entrance index={0} style={styles.chipRow}>
+              {children.map(c => {
+                const on = c.id === child?.id;
+                return (
+                  <PressableScale key={c.id} style={[styles.childChip, on && styles.childChipOn]} onPress={() => select(c.id)}>
+                    <Avatar uri={c.avatar} name={c.name} style={styles.chipAvatar} textStyle={styles.chipAvatarTxt} />
+                    <Text style={[styles.childChipTxt, on && styles.childChipTxtOn]} numberOfLines={1}>{c.name}</Text>
+                  </PressableScale>
+                );
+              })}
+            </Entrance>
+          )}
+
           {/* This-week stat row (from child stats) */}
           <Entrance index={1} style={styles.statRow}>
-            <StatTile icon="book" value={child?.lessonsCompleted ?? 0} label="Lessons done" tint="#FDF4E8" color={Colors.primaryDark} />
-            <StatTile icon="edit" value={child?.quizzesAttempted ?? 0} label="Quizzes" tint="#F3E8FF" color="#7C3AED" />
-            <StatTile icon="clipboard" value={child?.pendingAssignments ?? 0} label="Pending" tint="#EDFAF4" color={Colors.success} />
+            <StatTile icon="book" value={child?.lessonsCompleted ?? 0} label={t('Lessons done')} tint="#FDF4E8" color={Colors.primaryDark} />
+            <StatTile icon="edit" value={child?.quizzesAttempted ?? 0} label={t('Quizzes')} tint="#F3E8FF" color="#7C3AED" />
+            <StatTile icon="clipboard" value={child?.pendingAssignments ?? 0} label={t('Pending', { ctx: 'assignments waiting to be done' })} tint="#EDFAF4" color={Colors.success} />
           </Entrance>
 
           {/* Lessons progress */}
@@ -135,8 +164,8 @@ export const ParentHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) 
             <Entrance index={2} style={styles.card}>
               <View style={styles.cardHead}>
                 <View>
-                  <Text style={styles.cardTitle}>Lessons progress</Text>
-                  <Text style={styles.cardSub}>{child.lessonsCompleted} of {child.lessonsStarted} started lessons completed</Text>
+                  <Text style={styles.cardTitle}>{t('Lessons progress')}</Text>
+                  <Text style={styles.cardSub}>{t('{done} of {total} started lessons completed', { done: child.lessonsCompleted, total: child.lessonsStarted })}</Text>
                 </View>
               </View>
               <View style={styles.subjectBarRow}>
@@ -154,15 +183,15 @@ export const ParentHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) 
           )}
 
           {!child && (
-            <EmptyState icon="child" title="No child linked" sub="Once your child is linked, their dashboard appears here." />
+            <EmptyState icon="child" title={t('No child linked')} sub={t('Once your child is linked, their dashboard appears here.')} />
           )}
 
           {/* Quick actions */}
           <Entrance index={3}>
-            <Text style={[styles.sectionTitle, { marginTop: 4 }]}>Quick actions</Text>
+            <Text style={[styles.sectionTitle, { marginTop: 4 }]}>{t('Quick actions')}</Text>
           </Entrance>
           <Entrance index={4} style={styles.actionsGrid}>
-            {ACTIONS.map(a => (
+            {actions(t).map(a => (
               <PressableScale
                 key={a.label}
                 style={styles.actionTile}
@@ -249,6 +278,22 @@ const styles = StyleSheet.create({
   subjectBarRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   subjectTrack: { flex: 1, height: 8, borderRadius: 4 },
   subjectPct: { fontSize: 12, fontWeight: '800', color: Colors.text2, width: 40, textAlign: 'right' },
+
+  // Alerts
+  alertCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.dangerLight, borderRadius: Radius.md, borderWidth: 1, borderColor: 'rgba(196,32,32,0.18)', padding: 12 },
+  alertIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: Colors.card, alignItems: 'center', justifyContent: 'center' },
+  alertTitle: { fontSize: 13, fontWeight: '800', color: Colors.text },
+  alertMsg: { fontSize: 12, color: Colors.text2, marginTop: 1 },
+  alertGo: { fontSize: 12, fontWeight: '800', color: Colors.danger },
+
+  // Child switcher
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  childChip: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 6, paddingLeft: 6, paddingRight: 12, borderRadius: Radius.full, backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border2, maxWidth: '100%' },
+  childChipOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  chipAvatar: { width: 26, height: 26, borderRadius: 13, backgroundColor: Colors.bg2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  chipAvatarTxt: { fontSize: 11, fontWeight: '900', color: Colors.text2 },
+  childChipTxt: { fontSize: 12, fontWeight: '700', color: Colors.text, flexShrink: 1 },
+  childChipTxtOn: { color: Colors.brand },
 
   // Quick actions
   actionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

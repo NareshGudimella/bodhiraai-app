@@ -13,9 +13,8 @@ import type { ApiBadge } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { Icon, IconName } from '../../components/common/Icon';
 import { subjectIconName, subjectColor, subjectTint } from '../../utils/ui';
+import { useT } from '../../i18n';
 
-// Deterministic demo mastery per subject (the wire model carries no per-subject %).
-const DEMO_PROGRESS = [82, 64, 91, 48, 73, 58];
 
 /** A single achievement medal — gradient ring when earned, dimmed + lock when not. */
 const BadgeMedal: React.FC<{ badge: ApiBadge; index: number }> = ({ badge, index }) => (
@@ -42,6 +41,7 @@ const BadgeMedal: React.FC<{ badge: ApiBadge; index: number }> = ({ badge, index
 
 export const ProgressScreen: React.FC<{ navigation: any }> = () => {
   const { role } = useAuth();
+  const { t } = useT('student');
   const theme = useTheme();
   const isStudent = role === 'student';
 
@@ -52,17 +52,17 @@ export const ProgressScreen: React.FC<{ navigation: any }> = () => {
   const p = (profile.data ?? {}) as Record<string, number>;
   const avg = Number(p.avg_score ?? 0);
   const overview: { icon: IconName; label: string; value: number }[] = [
-    { icon: 'book', label: 'Lessons done', value: Number(p.lessons_completed ?? 0) },
-    { icon: 'edit', label: 'Quizzes taken', value: Number(p.quizzes_taken ?? 0) },
-    { icon: 'fire', label: 'Day streak', value: Number(p.day_streak ?? 0) },
+    { icon: 'book', label: t('Lessons done'), value: Number(p.lessons_completed ?? 0) },
+    { icon: 'edit', label: t('Quizzes taken'), value: Number(p.quizzes_taken ?? 0) },
+    { icon: 'fire', label: t('Day streak'), value: Number(p.day_streak ?? 0) },
   ];
 
   if (!isStudent) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <StatusBar barStyle="dark-content" backgroundColor={Colors.bg} />
-        <View style={styles.header}><Text style={styles.heading}>Reports</Text></View>
-        <EmptyState icon="chart" title="Reports are coming to mobile" sub="Use the web dashboard for full analytics in v1." />
+        <View style={styles.header}><Text style={styles.heading}>{t('Reports')}</Text></View>
+        <EmptyState icon="chart" title={t('Reports are coming to mobile')} sub={t('Use the web dashboard for full analytics in v1.')} />
       </SafeAreaView>
     );
   }
@@ -78,13 +78,13 @@ export const ProgressScreen: React.FC<{ navigation: any }> = () => {
       <LinearGradient colors={theme.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
         <View style={styles.heroGlow} pointerEvents="none"><GlowBlob size={220} /></View>
         <SafeAreaView edges={['top']}>
-          <Text style={styles.heading}>My Progress</Text>
+          <Text style={styles.heading}>{t('My Progress')}</Text>
           <Entrance index={0} style={styles.heroCard}>
             <Shimmer />
             <CircularProgress size={108} strokeWidth={11} progress={avg} trackColor="rgba(245,232,208,0.14)">
               <View style={styles.ringCenter}>
                 <AnimatedCounter value={`${avg}%`} style={styles.ringPct} />
-                <Text style={styles.ringLbl}>Mastery</Text>
+                <Text style={styles.ringLbl}>{t('Mastery', { ctx: 'label under the average score ring' })}</Text>
               </View>
             </CircularProgress>
             <View style={styles.overviewStats}>
@@ -113,12 +113,13 @@ export const ProgressScreen: React.FC<{ navigation: any }> = () => {
             <RefreshControl refreshing={profile.refreshing || subjects.refreshing || badges.refreshing} onRefresh={() => { profile.refetch(); subjects.refetch(); badges.refetch(); }} tintColor={Colors.primary} />
           }
         >
-          <Text style={styles.sectionTitle}>Subject mastery</Text>
+          <Text style={styles.sectionTitle}>{t('Subject progress')}</Text>
           {subjectList.length === 0 ? (
-            <EmptyState icon="library" title="No subjects yet" />
+            <EmptyState icon="library" title={t('No subjects yet')} />
           ) : (
             subjectList.map((s, i) => {
-              const pct = DEMO_PROGRESS[i % DEMO_PROGRESS.length];
+              // Lessons completed out of the subject's published lessons.
+              const pct = s.completion?.percent ?? 0;
               const ringColor = subjectColor(s.color);
               return (
                 <Entrance key={s.id} index={i}>
@@ -130,7 +131,10 @@ export const ProgressScreen: React.FC<{ navigation: any }> = () => {
                     </CircularProgress>
                     <View style={styles.subjectInfo}>
                       <Text style={styles.subjectName}>{s.name}</Text>
-                      <Text style={styles.subjectMeta}>{s.chapters_count} {s.chapters_count === 1 ? 'chapter' : 'chapters'}</Text>
+                      <Text style={styles.subjectMeta}>
+                        {s.chapters_count === 1 ? t('1 chapter') : t('{n} chapters', { n: s.chapters_count })}
+                        {s.completion ? ` · ${t('{done}/{total} lessons', { done: s.completion.lessons_completed, total: s.completion.lessons_total })}` : ''}
+                      </Text>
                     </View>
                     <Text style={[styles.subjectPct, { color: pct >= 70 ? Colors.success : pct >= 50 ? Colors.warning : Colors.danger }]}>{pct}%</Text>
                   </View>
@@ -142,7 +146,7 @@ export const ProgressScreen: React.FC<{ navigation: any }> = () => {
           {badges.data && badges.data.badges.length > 0 && (
             <>
               <View style={styles.badgeHead}>
-                <Text style={styles.sectionTitle}>Achievements</Text>
+                <Text style={styles.sectionTitle}>{t('Achievements')}</Text>
                 <View style={styles.badgeChips}>
                   <View style={styles.badgeChip}>
                     <Icon name="trophy" size={12} color={Colors.primary} />
@@ -150,7 +154,7 @@ export const ProgressScreen: React.FC<{ navigation: any }> = () => {
                   </View>
                   <View style={styles.badgeChip}>
                     <Icon name="star" size={12} color={Colors.primary} />
-                    <Text style={styles.badgeChipTxt}>{badges.data.total_xp} XP</Text>
+                    <Text style={styles.badgeChipTxt}>{t('{n} XP', { n: badges.data.total_xp })}</Text>
                   </View>
                 </View>
               </View>

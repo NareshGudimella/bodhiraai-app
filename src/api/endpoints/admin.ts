@@ -60,19 +60,54 @@ export interface ApiAdminUsersQuery {
   per_page?: number;
 }
 
+/** Roles an admin can create (`in:student,teacher,parent`). */
+export type ManagedUserRole = 'student' | 'teacher' | 'parent';
+
+/**
+ * `POST /admin/users`. Rules: name required (max 120); email/phone/username
+ * nullable + unique; role required; password required (min 6); grade max 10
+ * (only stored for students); dob a date (YYYY-MM-DD). Students without a
+ * username get one generated server-side.
+ */
 export interface CreateUserInput {
   name: string;
   email?: string;
   phone?: string;
   username?: string;
-  role: 'student' | 'teacher' | 'parent';
+  role: ManagedUserRole;
   gender?: string;
   grade?: string;
   dob?: string;
-  password?: string;
+  password: string;
 }
 
-export type UpdateUserInput = Partial<CreateUserInput>;
+/**
+ * `PATCH /admin/users/:id`. Same rules, but `name` and `role` are still required
+ * (the API validates the full set), the password is optional (blank keeps it),
+ * and `username` is validated but never changed on update.
+ */
+export type UpdateUserInput = Omit<CreateUserInput, 'password' | 'username'> & { password?: string };
+
+/** `GET /admin/users/:id` (one user for the edit form). */
+export interface ApiAdminUserDetail {
+  id: number;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  username: string | null;
+  role: string | null;
+  gender: string | null;
+  grade: string | null;
+  dob: string | null;
+  status: string;
+}
+
+/** `GET /admin/classes/:id/options`: what can still be added to a class. */
+export interface ApiAdminClassOptions {
+  available_students: Array<{ id: number; name: string; grade: string | null }>;
+  available_subjects: Array<{ id: number; name: string; grade: string | null }>;
+  teachers: Array<{ id: number; name: string }>;
+}
 
 export interface ApiAdminClass {
   id: number;
@@ -124,6 +159,7 @@ export interface CreateSubjectInput {
   description?: string;
 }
 
+/** `PATCH /admin/subjects/:id`: `name` is still required; `is_active` is a boolean. */
 export type UpdateSubjectInput = CreateSubjectInput & { is_active?: boolean };
 
 export interface ApiAdminAnalytics {
@@ -156,6 +192,9 @@ export const AdminApi = {
     api
       .get<ApiAdminUser[]>('/admin/users', { query: { ...query }, signal })
       .then((r: ApiResult<ApiAdminUser[]>) => ({ users: r.data, meta: r.meta })),
+  /** New: one user for the edit form (the list rows lack gender, dob, username). */
+  user: (id: number, signal?: AbortSignal) =>
+    api.getData<ApiAdminUserDetail>(`/admin/users/${id}`, { signal }),
   createUser: (body: CreateUserInput) =>
     api.post<{ id: number }>('/admin/users', body).then(r => r.data),
   updateUser: (id: number, body: UpdateUserInput) =>
@@ -167,6 +206,8 @@ export const AdminApi = {
   classes: (signal?: AbortSignal) => api.getData<ApiAdminClass[]>('/admin/classes', { signal }),
   class: (id: number, signal?: AbortSignal) =>
     api.getData<ApiAdminClassDetail>(`/admin/classes/${id}`, { signal }),
+  classOptions: (id: number, signal?: AbortSignal) =>
+    api.getData<ApiAdminClassOptions>(`/admin/classes/${id}/options`, { signal }),
   createClass: (body: CreateClassInput) =>
     api.post<{ id: number }>('/admin/classes', body).then(r => r.data),
   enrollStudent: (classId: number, body: { student_id: number; roll_no?: string }) =>

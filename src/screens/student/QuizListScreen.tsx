@@ -16,22 +16,24 @@ import { LoadingState, ErrorState, EmptyState } from '../../components/common/Sc
 import { Entrance, PressableScale } from '../../components/common/anim';
 import { useApi } from '../../hooks/useApi';
 import { StudentApi, type ApiQuizSummary } from '../../api';
-import { clockTime } from '../../utils/ui';
+import { useT } from '../../i18n';
+import { clockTime, type TFn } from './studentFormat';
 
-function statusChip(status?: string | null): { label: string; variant: 'primary' | 'success' | 'warning' } {
+function statusChip(status: string | null | undefined, t: TFn): { label: string; variant: 'primary' | 'success' | 'warning' } {
   switch ((status ?? '').toLowerCase()) {
     case 'completed':
     case 'attempted':
     case 'graded':
-      return { label: 'Done', variant: 'success' };
+      return { label: t('Done', { ctx: 'quiz status: already taken' }), variant: 'success' };
     case 'in_progress':
-      return { label: 'In progress', variant: 'warning' };
+      return { label: t('In progress', { ctx: 'quiz status: started, not submitted' }), variant: 'warning' };
     default:
-      return { label: 'Available', variant: 'primary' };
+      return { label: t('Available', { ctx: 'quiz status: can be taken' }), variant: 'primary' };
   }
 }
 
 export const QuizListScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+  const { t, locale } = useT('student');
   const { data, loading, error, refetch, refreshing } = useApi(signal => StudentApi.quizzes(signal), []);
   const quizzes = data ?? [];
 
@@ -45,7 +47,7 @@ export const QuizListScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Text style={styles.backIcon}>‹</Text>
         </TouchableOpacity>
-        <Text style={styles.topTitle}>Quizzes</Text>
+        <Text style={styles.topTitle}>{t('Quizzes', { ctx: 'screen title' })}</Text>
         <View style={{ width: 36 }} />
       </View>
 
@@ -60,10 +62,10 @@ export const QuizListScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refetch} tintColor={Colors.primary} />}
         >
           {quizzes.length === 0 ? (
-            <EmptyState icon="edit" title="No quizzes yet" sub="New quizzes from your teachers will show up here." />
+            <EmptyState icon="edit" title={t('No quizzes yet')} sub={t('New quizzes from your teachers will show up here.')} />
           ) : (
             quizzes.map((q, i) => {
-              const chip = statusChip(q.status);
+              const chip = statusChip(q.status, t);
               return (
                 <Entrance key={q.id} index={i}>
                   <PressableScale style={styles.card} onPress={() => open(q)}>
@@ -83,23 +85,23 @@ export const QuizListScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
                       {q.questions_count != null ? (
                         <View style={styles.metaItem}>
                           <Icon name="help" size={13} color={Colors.text3} />
-                          <Text style={styles.meta}>{q.questions_count} Qs</Text>
+                          <Text style={styles.meta}>{t('{n} Qs', { n: q.questions_count, ctx: 'short for questions' })}</Text>
                         </View>
                       ) : null}
                       {q.duration_min != null ? (
                         <View style={styles.metaItem}>
                           <Icon name="clock" size={13} color={Colors.text3} />
-                          <Text style={styles.meta}>{q.duration_min}m</Text>
+                          <Text style={styles.meta}>{t('{n}m', { n: q.duration_min, ctx: 'duration in minutes, short' })}</Text>
                         </View>
                       ) : null}
                       {q.total_marks != null ? (
                         <View style={styles.metaItem}>
                           <Icon name="star" size={13} color={Colors.warning} />
-                          <Text style={styles.meta}>{q.total_marks} marks</Text>
+                          <Text style={styles.meta}>{t('{n} marks', { n: q.total_marks })}</Text>
                         </View>
                       ) : null}
                     </View>
-                    {q.starts_at ? <Text style={styles.starts}>Starts {clockTime(q.starts_at)}</Text> : null}
+                    {q.starts_at ? <Text style={styles.starts}>{t('Starts {time}', { time: clockTime(q.starts_at, locale) })}</Text> : null}
                   </PressableScale>
                 </Entrance>
               );

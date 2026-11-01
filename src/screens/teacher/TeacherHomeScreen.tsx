@@ -1,10 +1,10 @@
 /**
  * Teacher · Dashboard — premium home: a gradient hero with a glass class-average
- * ring + stat strip, a pending-review alert, class cards, quick actions and an AI
- * class insight. Animated throughout. Wired to GET /teacher/home via
+ * ring + stat strip, a pending-review alert, class cards, quick actions and a
+ * grading nudge. Animated throughout. Wired to GET /teacher/home via
  * TeacherApi.home().
  */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, RefreshControl } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,27 +16,49 @@ import { LoadingState, ErrorState, EmptyState } from '../../components/common/Sc
 import { Entrance, PressableScale, AnimatedCounter, Pulse, Shimmer } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { useApi } from '../../hooks/useApi';
-import { TeacherApi } from '../../api';
+import { TeacherApi, NotificationsApi } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { initials } from '../../utils/ui';
+import { untracked, useT } from '../../i18n';
 
-const ACTIONS: { icon: IconName; label: string; tint: string }[] = [
-  { icon: 'edit', label: 'Create quiz', tint: '#F3E8FF' },
-  { icon: 'upload', label: 'Upload', tint: '#EDFAF4' },
-  { icon: 'chart', label: 'Analytics', tint: '#EAF2FF' },
-  { icon: 'megaphone', label: 'Announce', tint: '#FFF8ED' },
-];
+// Where a tile goes. Quiz authoring, lesson upload and announcements have no
+// teacher API (quiz/content authoring is super-admin only; no announcement
+// endpoint exists), so those open the web-only notice.
+type Go = { route: string; params?: object };
+interface ActionDef { icon: IconName; label: string; tint: string; go: Go }
 
-export const TeacherHomeScreen: React.FC<{ navigation: any }> = () => {
+export const TeacherHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user } = useAuth();
+  const { t } = useT('teacher');
   const home = useApi(signal => TeacherApi.home(signal), []);
+  // Bell dot = unread notifications (GET /me/notifications meta), refreshed when the screen regains focus.
+  const notifications = useApi(signal => NotificationsApi.list(1, signal), []);
+  const refetchNotifications = notifications.refetch;
+  useEffect(() => navigation.addListener('focus', () => refetchNotifications()), [navigation, refetchNotifications]);
+  const unread = notifications.data?.meta?.unread_count ?? 0;
+  const [insightDismissed, setInsightDismissed] = useState(false);
   const data = home.data;
 
-  const name = data?.teacher.name ?? user?.name ?? 'Teacher';
+  const greeting = (): string => {
+    const h = new Date().getHours();
+    if (h < 12) return t('GOOD MORNING');
+    if (h < 17) return t('GOOD AFTERNOON');
+    return t('GOOD EVENING');
+  };
+  const ACTIONS: ActionDef[] = [
+    { icon: 'attendance', label: t('Attendance'), tint: '#EDFAF4', go: { route: 'TeacherAttendance' } },
+    { icon: 'clipboard', label: t('Assignment'), tint: '#EAF2FF', go: { route: 'TeacherCreateAssignment' } },
+    { icon: 'video', label: t('Live class'), tint: '#FDF4E8', go: { route: 'TeacherLiveClasses' } },
+    { icon: 'chart', label: t('Analytics'), tint: '#EAF2FF', go: { route: 'Reports' } },
+    { icon: 'edit', label: t('Create quiz'), tint: '#F3E8FF', go: { route: 'TeacherWebOnly', params: { feature: t('Create quiz'), detail: t('Quizzes are built on the web.') } } },
+    { icon: 'upload', label: t('Upload'), tint: '#EDFAF4', go: { route: 'TeacherWebOnly', params: { feature: t('Upload content'), detail: t('Lessons and files are uploaded on the web.') } } },
+    { icon: 'megaphone', label: t('Announce'), tint: '#FFF8ED', go: { route: 'TeacherWebOnly', params: { feature: t('Announcements'), detail: t('Class announcements are sent from the web.') } } },
+  ];
+
+  const name = data?.teacher.name ?? user?.name ?? t('Teacher');
   const stats = data?.stats;
-  // Attendance-today is the closest signal to an aggregate "class average" the
-  // backend exposes; fall back to 0 until home loads.
-  const avg = stats?.attendanceToday ?? 0;
+  // Today's real attendance percentage (present records ÷ students in the teacher's classes).
+  const avg = stats?.attendanceTodayPercent ?? 0;
   const classes = data?.classes ?? [];
   const pending = stats?.pending ?? 0;
   const recent = data?.recentSubmissions ?? [];
@@ -53,13 +75,13 @@ export const TeacherHomeScreen: React.FC<{ navigation: any }> = () => {
             <View style={styles.userRow}>
               <View style={styles.avatar}><Text style={styles.avatarText}>{initials(name)}</Text></View>
               <View>
-                <Text style={styles.helloLabel}>GOOD MORNING</Text>
+                <Text style={[styles.helloLabel, untracked(greeting())]}>{greeting()}</Text>
                 <Text style={styles.helloName} numberOfLines={1}>{name}</Text>
               </View>
             </View>
-            <TouchableOpacity style={styles.bellBtn} activeOpacity={0.8}>
+            <TouchableOpacity style={styles.bellBtn} activeOpacity={0.8} onPress={() => navigation.navigate('Notifications')} accessibilityLabel={t('Notifications')}>
               <Icon name="bell" size={18} color={Colors.primary} />
-              {pending > 0 && <View style={styles.bellDot} />}
+              {unread > 0 && <View style={styles.bellDot} />}
             </TouchableOpacity>
           </View>
 
@@ -68,15 +90,15 @@ export const TeacherHomeScreen: React.FC<{ navigation: any }> = () => {
             <CircularProgress size={92} strokeWidth={9} progress={avg} trackColor="rgba(245,232,208,0.14)">
               <View style={styles.ringCenter}>
                 <AnimatedCounter value={`${avg}%`} style={styles.ringPct} />
-                <Text style={styles.ringLbl}>Attendance</Text>
+                <Text style={styles.ringLbl}>{t('Attendance')}</Text>
               </View>
             </CircularProgress>
             <View style={styles.heroStats}>
-              <HeroStat value={String(stats?.classes ?? 0)} label="Classes" />
+              <HeroStat value={String(stats?.classes ?? 0)} label={t('Classes', { ctx: 'number of classes' })} />
               <View style={styles.statDivider} />
-              <HeroStat value={String(stats?.students ?? 0)} label="Students" />
+              <HeroStat value={String(stats?.students ?? 0)} label={t('Students', { ctx: 'number of students tile' })} />
               <View style={styles.statDivider} />
-              <HeroStat value={String(pending)} label="Pending" warn />
+              <HeroStat value={String(pending)} label={t('Pending', { ctx: 'submissions waiting to be graded' })} warn />
             </View>
           </Entrance>
         </SafeAreaView>
@@ -96,13 +118,13 @@ export const TeacherHomeScreen: React.FC<{ navigation: any }> = () => {
           {/* Pending alert */}
           {pending > 0 && (
             <Entrance index={0}>
-              <PressableScale style={styles.alertCard}>
+              <PressableScale style={styles.alertCard} onPress={() => navigation.navigate('Content')}>
                 <Pulse style={styles.alertIcon}><Icon name="clipboard" size={18} color={Colors.warning} /></Pulse>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.alertTitle}>{pending} {pending === 1 ? 'assignment needs' : 'assignments need'} review</Text>
-                  <Text style={styles.alertSub}>Tap to grade pending submissions</Text>
+                  <Text style={styles.alertTitle}>{pending === 1 ? t('{n} assignment needs review', { n: pending }) : t('{n} assignments need review', { n: pending })}</Text>
+                  <Text style={styles.alertSub}>{t('Tap to grade pending submissions')}</Text>
                 </View>
-                <View style={styles.alertBtn}><Text style={styles.alertBtnTxt}>Review</Text></View>
+                <View style={styles.alertBtn}><Text style={styles.alertBtnTxt}>{t('Review', { ctx: 'button: go and grade pending work' })}</Text></View>
               </PressableScale>
             </Entrance>
           )}
@@ -110,40 +132,42 @@ export const TeacherHomeScreen: React.FC<{ navigation: any }> = () => {
           {/* Recent submissions */}
           {recent.length > 0 && (
             <>
-              <Entrance index={1}><Text style={styles.sectionTitle}>Recent submissions</Text></Entrance>
+              <Entrance index={1}><Text style={styles.sectionTitle}>{t('Recent submissions')}</Text></Entrance>
               <Entrance index={2} style={styles.scheduleCard}>
                 {recent.slice(0, 5).map((r, i) => (
-                  <View key={r.id} style={[styles.periodRow, i < Math.min(recent.length, 5) - 1 && styles.divider]}>
+                  <PressableScale
+                    key={r.id}
+                    style={[styles.periodRow, i < Math.min(recent.length, 5) - 1 && styles.divider]}
+                    disabled={r.assignmentId == null}
+                    onPress={() => navigation.navigate('TeacherAssignmentDetail', { assignmentId: r.assignmentId, title: r.assignmentTitle })}
+                  >
                     <View style={styles.periodBar} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.periodCls} numberOfLines={1}>{r.assignmentTitle}</Text>
                       <Text style={styles.periodRoom} numberOfLines={1}>{r.student} · {r.className}</Text>
                     </View>
-                    {r.graded ? (
-                      <Text style={styles.chevron}>›</Text>
-                    ) : (
-                      <View style={styles.liveBadge}><Text style={styles.liveTxt}>NEW</Text></View>
-                    )}
-                  </View>
+                    {!r.graded && <View style={styles.liveBadge}><Text style={styles.liveTxt}>{t('NEW', { ctx: 'badge on a submission not yet graded' })}</Text></View>}
+                    <Text style={styles.chevron}>›</Text>
+                  </PressableScale>
                 ))}
               </Entrance>
             </>
           )}
 
           {/* Classes */}
-          <Entrance index={3}><Text style={[styles.sectionTitle, { marginTop: 4 }]}>My classes</Text></Entrance>
+          <Entrance index={3}><Text style={[styles.sectionTitle, { marginTop: 4 }]}>{t('My classes')}</Text></Entrance>
           {classes.length === 0 ? (
-            <EmptyState icon="library" title="No classes yet" sub="Classes assigned to you will appear here." />
+            <EmptyState icon="library" title={t('No classes yet')} sub={t('Classes assigned to you will appear here.')} />
           ) : (
             classes.map((c, i) => (
               <Entrance key={c.id} index={4 + i}>
-                <PressableScale style={styles.classCard}>
+                <PressableScale style={styles.classCard} onPress={() => navigation.navigate('TeacherAttendance', { classId: c.id })}>
                   <View style={styles.classIcon}><Icon name="library" size={20} color={Colors.primaryDark} /></View>
                   <View style={{ flex: 1, gap: 6 }}>
                     <View style={styles.classTop}>
                       <Text style={styles.className}>{c.name}</Text>
                     </View>
-                    <Text style={styles.classMeta}>{c.students} students</Text>
+                    <Text style={styles.classMeta}>{t('{n} students · tap to take attendance', { n: c.students })}</Text>
                   </View>
                   <Text style={styles.chevron}>›</Text>
                 </PressableScale>
@@ -152,28 +176,33 @@ export const TeacherHomeScreen: React.FC<{ navigation: any }> = () => {
           )}
 
           {/* Quick actions */}
-          <Entrance index={7}><Text style={[styles.sectionTitle, { marginTop: 4 }]}>Quick actions</Text></Entrance>
+          <Entrance index={7}><Text style={[styles.sectionTitle, { marginTop: 4 }]}>{t('Quick actions')}</Text></Entrance>
           <Entrance index={8} style={styles.actionsGrid}>
             {ACTIONS.map(a => (
-              <PressableScale key={a.label} style={styles.actionTile}>
+              <PressableScale key={a.label} style={styles.actionTile} onPress={() => navigation.navigate(a.go.route, a.go.params)}>
                 <View style={[styles.actionIcon, { backgroundColor: a.tint }]}><Icon name={a.icon} size={22} color={Colors.primaryDark} /></View>
                 <Text style={styles.actionLabel}>{a.label}</Text>
               </PressableScale>
             ))}
           </Entrance>
 
-          {/* AI insight */}
-          <Entrance index={9}>
-            <AIBubble
-              title="Bodhira AI · Class insight"
-              message={
-                ungraded > 0
-                  ? `You have ${ungraded} ungraded submission${ungraded === 1 ? '' : 's'} waiting. Grading them keeps your class analytics fresh.`
-                  : 'Ask Bodhira AI to summarise class performance or draft a revision plan in seconds.'
-              }
-              actions={[{ label: 'Plan revision', variant: 'primary' }, { label: 'Dismiss', variant: 'gray' }]}
-            />
-          </Entrance>
+          {/* Grading nudge (teachers have no AI endpoint, so no AI promise here) */}
+          {ungraded > 0 && !insightDismissed && (
+            <Entrance index={9}>
+              <AIBubble
+                title={t('Class insight')}
+                message={
+                  ungraded === 1
+                    ? t('You have {n} ungraded submission waiting. Grading it keeps your class analytics fresh.', { n: ungraded })
+                    : t('You have {n} ungraded submissions waiting. Grading them keeps your class analytics fresh.', { n: ungraded })
+                }
+                actions={[
+                  { label: t('Review submissions'), variant: 'primary', onPress: () => navigation.navigate('Content') },
+                  { label: t('Dismiss'), variant: 'gray', onPress: () => setInsightDismissed(true) },
+                ]}
+              />
+            </Entrance>
+          )}
         </ScrollView>
       )}
     </View>
@@ -246,8 +275,8 @@ const styles = StyleSheet.create({
   classPct: { fontSize: 12, fontWeight: '800', width: 34, textAlign: 'right' },
   classMeta: { fontSize: 11, color: Colors.text2 },
 
-  actionsGrid: { flexDirection: 'row', gap: 8 },
-  actionTile: { flex: 1, alignItems: 'center', paddingVertical: 14, gap: 7, backgroundColor: Colors.card, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border2, ...Shadow.sm },
+  actionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  actionTile: { width: '23%', flexGrow: 1, alignItems: 'center', paddingVertical: 14, gap: 7, backgroundColor: Colors.card, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border2, ...Shadow.sm },
   actionIcon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   actionLabel: { fontSize: 10, fontWeight: '700', color: Colors.text, textAlign: 'center' },
 });

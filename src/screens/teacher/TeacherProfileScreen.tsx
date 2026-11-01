@@ -4,7 +4,7 @@
  * screens. Sign-out confirms first.
  */
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Alert, Linking, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
@@ -15,15 +15,19 @@ import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { Icon, IconName } from '../../components/common/Icon';
 import { ConfirmDialog } from '../../components/common/PremiumModals';
 import { useApi } from '../../hooks/useApi';
-import { TeacherApi } from '../../api';
+import { TeacherApi, openExternalUrl } from '../../api';
+import { Avatar } from '../../components/common/Avatar';
 import { useAuth } from '../../context/AuthContext';
-import { initials } from '../../utils/ui';
+import { useLanguage } from '../../context/LanguageContext';
 import { Env } from '../../config/env';
+import { useT } from '../../i18n';
 
 export const TeacherProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user, logout } = useAuth();
-  const name = user?.name ?? 'Teacher';
-  const roleLabel = user?.role_label ?? 'Teacher';
+  const { t } = useT('teacher');
+  const { label: languageLabel } = useLanguage();
+  const name = user?.name ?? t('Teacher');
+  const roleLabel = user?.role_label ?? t('Teacher');
   const schoolName = user?.school?.name ?? null;
 
   const classesReq = useApi(signal => TeacherApi.classes(signal), []);
@@ -41,19 +45,19 @@ export const TeacherProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         <SafeAreaView edges={['top']}>
           <View style={styles.heroTop}>
             <View style={{ width: 40 }} />
-            <Text style={styles.heroTitle}>Profile</Text>
+            <Text style={styles.heroTitle}>{t('Profile')}</Text>
             <View style={{ width: 40 }} />
           </View>
           <Entrance index={0} style={styles.heroInner}>
             <TouchableOpacity activeOpacity={0.85} onPress={() => navigation.navigate('TeacherEditProfile')} style={styles.avatarWrap}>
-              <View style={styles.avatar}><Text style={styles.avatarText}>{initials(name)}</Text></View>
+              <Avatar uri={user?.avatar} name={name} style={styles.avatar} textStyle={styles.avatarText} />
               <View style={styles.editDot}><Icon name="edit" size={11} color={Colors.brand} /></View>
             </TouchableOpacity>
             <Text style={styles.name}>{name}</Text>
             <Text style={styles.subtitle}>{schoolName ? `${roleLabel} · ${schoolName}` : roleLabel}</Text>
             <View style={styles.chipRow}>
-              <View style={styles.chip}><Icon name="library" size={11} color={Colors.primary} /><Text style={styles.chipTxt}>{classes.length} {classes.length === 1 ? 'class' : 'classes'}</Text></View>
-              <View style={styles.chip}><Icon name="group" size={11} color={Colors.primary} /><Text style={styles.chipTxt}>{totalStudents} students</Text></View>
+              <View style={styles.chip}><Icon name="library" size={11} color={Colors.primary} /><Text style={styles.chipTxt}>{classes.length === 1 ? t('{n} class', { n: classes.length }) : t('{n} classes', { n: classes.length })}</Text></View>
+              <View style={styles.chip}><Icon name="group" size={11} color={Colors.primary} /><Text style={styles.chipTxt}>{t('{n} students', { n: totalStudents })}</Text></View>
               {user?.email ? <View style={styles.chip}><Icon name="user" size={11} color={Colors.primary} /><Text style={styles.chipTxt} numberOfLines={1}>{user.email}</Text></View> : null}
             </View>
           </Entrance>
@@ -62,25 +66,25 @@ export const TeacherProfileScreen: React.FC<{ navigation: any }> = ({ navigation
 
       <ScrollView style={styles.sheet} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Entrance index={0}>
-          <Button label="Edit profile" variant="outline" icon={<Icon name="user" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('TeacherEditProfile')} />
+          <Button label={t('Edit profile')} variant="outline" icon={<Icon name="user" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('TeacherEditProfile')} />
         </Entrance>
 
         {/* Classes */}
-        <Entrance index={1}><Text style={styles.sectionTitle}>Classes you teach</Text></Entrance>
+        <Entrance index={1}><Text style={styles.sectionTitle}>{t('Classes you teach')}</Text></Entrance>
         <Entrance index={2} style={{ gap: 8 }}>
           {classesReq.loading && !classesReq.data ? (
             <LoadingState />
           ) : classesReq.error && !classesReq.data ? (
             <ErrorState message={classesReq.error} onRetry={classesReq.refetch} />
           ) : classes.length === 0 ? (
-            <EmptyState icon="library" title="No classes yet" sub="Classes assigned to you will appear here." />
+            <EmptyState icon="library" title={t('No classes yet')} sub={t('Classes assigned to you will appear here.')} />
           ) : (
             classes.map(c => (
-              <PressableScale key={c.id} style={styles.classCard} onPress={() => Alert.alert(c.name, `${c.students} students. Full class management arrives in v1.`)}>
+              <PressableScale key={c.id} style={styles.classCard} onPress={() => navigation.navigate('TeacherTabs', { screen: 'Students', params: { classId: c.id } })}>
                 <View style={styles.classIcon}><Icon name="library" size={18} color={Colors.primaryDark} /></View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.className}>{c.name}</Text>
-                  <Text style={styles.classMeta}>{c.students} students</Text>
+                  <Text style={styles.classMeta}>{t('{n} students · roster, attendance, assignments', { n: c.students })}</Text>
                 </View>
                 <Text style={styles.chevron}>›</Text>
               </PressableScale>
@@ -90,31 +94,31 @@ export const TeacherProfileScreen: React.FC<{ navigation: any }> = ({ navigation
 
         {/* Account */}
         <Entrance index={3} style={styles.section}>
-          <Text style={styles.sectionTitle}>Account</Text>
-          <SettingRow icon="user" label="Personal details" sub="Name, email, phone, subject" onPress={() => navigation.navigate('TeacherEditProfile')} />
-          <SettingRow icon="flag" label="Language" sub="English" onPress={() => navigation.navigate('Language')} />
-          <SettingRow icon="bell" label="Notifications" sub="Submissions, reminders" onPress={() => Alert.alert('Notifications', 'Notification preferences arrive in v1.')} />
+          <Text style={styles.sectionTitle}>{t('Account')}</Text>
+          <SettingRow icon="user" label={t('Personal details')} sub={t('Name, phone and photo')} onPress={() => navigation.navigate('TeacherEditProfile')} />
+          <SettingRow icon="flag" label={t('Language', { ctx: 'app display language setting' })} sub={languageLabel} onPress={() => navigation.navigate('Language')} />
+          <SettingRow icon="bell" label={t('Notifications')} sub={t('Submissions, live classes, reminders')} onPress={() => navigation.navigate('Notifications')} />
         </Entrance>
 
         {/* Support */}
         <Entrance index={4} style={styles.section}>
-          <Text style={styles.sectionTitle}>Support</Text>
-          <SettingRow icon="help" label="Help & support" onPress={() => Linking.openURL(`${Env.apiOrigin}/help`)} />
-          <SettingRow icon="document" label="Terms & policies" onPress={() => Linking.openURL(`${Env.apiOrigin}/terms`)} />
+          <Text style={styles.sectionTitle}>{t('Support')}</Text>
+          <SettingRow icon="help" label={t('Help & support')} onPress={() => openExternalUrl(`${Env.webOrigin}/help`)} />
+          <SettingRow icon="document" label={t('Terms & policies')} onPress={() => openExternalUrl(`${Env.webOrigin}/terms`)} />
         </Entrance>
 
-        <Button label="Sign out" variant="outline" onPress={() => setLogoutOpen(true)} style={{ marginTop: 4 }} />
-        <Text style={styles.version}>Bodhira · {Env.isLocal ? 'Dev build' : 'v1'}</Text>
+        <Button label={t('Sign out')} variant="outline" onPress={() => setLogoutOpen(true)} style={{ marginTop: 4 }} />
+        <Text style={styles.version}>Bodhira · {Env.isLocal ? t('Dev build') : 'v1'}</Text>
       </ScrollView>
 
       <ConfirmDialog
         visible={logoutOpen}
         icon="logout"
         tone="danger"
-        title="Sign out?"
-        message="You can sign back in any time."
-        confirmLabel="Sign out"
-        cancelLabel="Cancel"
+        title={t('Sign out?')}
+        message={t('You can sign back in any time.')}
+        confirmLabel={t('Sign out')}
+        cancelLabel={t('Cancel')}
         onConfirm={() => { setLogoutOpen(false); void logout(); }}
         onCancel={() => setLogoutOpen(false)}
       />
@@ -141,7 +145,7 @@ const styles = StyleSheet.create({
   heroTitle: { fontSize: 16, fontWeight: '800', color: '#F5E8D0' },
   heroInner: { alignItems: 'center', marginTop: 8 },
   avatarWrap: { width: 88, height: 88 },
-  avatar: { width: 88, height: 88, borderRadius: 28, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: 'rgba(196,149,96,0.4)' },
+  avatar: { width: 88, height: 88, borderRadius: 28, overflow: 'hidden', backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: 'rgba(196,149,96,0.4)' },
   avatarText: { fontSize: 30, fontWeight: '900', color: Colors.brand },
   editDot: { position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: 14, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#2A0E13' },
   name: { fontSize: 22, fontWeight: '900', color: '#F5E8D0', letterSpacing: -0.5, marginTop: 14 },

@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Colors, Radius, Shadow } from '../../theme';
 import { ProgressBar } from './ProgressBar';
 import { Chip } from './Chip';
+import { useT } from '../../i18n';
 
 interface SubjectRowProps {
   emoji: string;
@@ -16,6 +17,11 @@ interface SubjectRowProps {
   onPress?: () => void;
 }
 
+const countsLabel = (t: ReturnType<typeof useT>['t'], c: number, l: number): string => {
+  if (c === 1) return l === 1 ? t('{c} chapter · {l} lesson', { c, l }) : t('{c} chapter · {l} lessons', { c, l });
+  return l === 1 ? t('{c} chapters · {l} lesson', { c, l }) : t('{c} chapters · {l} lessons', { c, l });
+};
+
 export const SubjectRow: React.FC<SubjectRowProps> = ({
   emoji,
   name,
@@ -26,7 +32,9 @@ export const SubjectRow: React.FC<SubjectRowProps> = ({
   chipVariant = 'primary',
   backgroundColor = '#FDF4E8',
   onPress,
-}) => (
+}) => {
+  const { t } = useT('common');
+  return (
   <TouchableOpacity style={styles.item} onPress={onPress} activeOpacity={0.85}>
     <View style={[styles.icon, { backgroundColor }]}>
       <Text style={styles.emoji}>{emoji}</Text>
@@ -36,11 +44,12 @@ export const SubjectRow: React.FC<SubjectRowProps> = ({
         <Text style={styles.name}>{name}</Text>
         <Chip label={`${progress}%`} variant={chipVariant as any} small />
       </View>
-      <Text style={styles.meta}>{chapters} chapters · {lessons} lessons</Text>
+      <Text style={styles.meta}>{countsLabel(t, chapters, lessons)}</Text>
       <ProgressBar value={progress} variant={progressVariant} height={3} style={styles.bar} />
     </View>
   </TouchableOpacity>
-);
+  );
+};
 
 const styles = StyleSheet.create({
   item: {

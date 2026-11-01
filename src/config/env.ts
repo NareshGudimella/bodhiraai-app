@@ -1,29 +1,52 @@
 import { Platform } from 'react-native';
 
 /**
- * Single source of truth for backend connectivity. Everything below derives
- * from `API_HOST`.
+ * Single source of truth for backend connectivity. Three hosts, which are all
+ * the same in production (https://bodhiraai.com) and differ locally:
+ *   - API_HOST:   the API (`/api/v1`). Locally the NestJS app in
+ *                 `../bodhiraai-api` (`npm run start:dev`, port 4000).
+ *   - WEB_HOST:   web pages the app links to (`/help`, `/terms`, `/privacy`).
+ *                 Locally the Next.js app in `../bodhiraai-ui` (port 3000).
+ *   - MEDIA_HOST: relative media URLs (`/media/...`, `/cloud/...`). These files
+ *                 are still served by the legacy Laravel app until they move to
+ *                 cloud storage; new uploads come back as absolute URLs.
+ * Because the emulator/simulator runs in its own VM, the host loopback is
+ * reached differently per platform:
+ *   - Android emulator → `http://10.0.2.2:<port>`
+ *   - iOS simulator    → `http://127.0.0.1:<port>`
+ *   - Physical device  → your machine's LAN IP, e.g. `http://192.168.1.20:<port>`
+ *     (also allow it in android/app/src/main/res/xml/network_security_config.xml,
+ *     which only permits cleartext HTTP to localhost, 127.0.0.1 and 10.0.2.2).
  *
- * The local Laravel backend lives in the sibling folder `e:\project\_bodhiraai.com`
- * and is started with `php artisan serve --host=127.0.0.1 --port=8000`
- * (see `serve.ps1`). Because the emulator/simulator runs in its own VM, the host
- * loopback is reached differently per platform:
- *   - Android emulator → `http://10.0.2.2:8000`
- *   - iOS simulator    → `http://127.0.0.1:8000`
- *   - Physical device  → your machine's LAN IP, e.g. `http://192.168.1.20:8000`
- *
- * For a release build against the deployed server, set `API_HOST = PROD_HOST`.
+ * For a local build, set API_HOST = devHost(4000) and WEB_HOST = devHost(3000).
  */
 const PROD_HOST = 'https://bodhiraai.com';
 
-const DEV_HOST =
+/** The development machine as seen from the emulator/simulator. */
+export const devHost = (port: number) =>
   Platform.select({
-    android: 'http://10.0.2.2:8000',
-    ios: 'http://127.0.0.1:8000',
-    default: 'http://127.0.0.1:8000',
-  }) ?? 'http://127.0.0.1:8000';
+    android: `http://10.0.2.2:${port}`,
+    ios: `http://127.0.0.1:${port}`,
+    default: `http://127.0.0.1:${port}`,
+  }) ?? `http://127.0.0.1:${port}`;
 
 const API_HOST = PROD_HOST;
+const WEB_HOST = PROD_HOST;
+const MEDIA_HOST = PROD_HOST;
+
+/**
+ * Release builds (`!__DEV__`) may only talk to https://bodhiraai.com. If a dev
+ * host or the mock backend is left in by mistake, fail at startup instead of
+ * shipping an app that sends tokens over plain http or to another server.
+ */
+const RELEASE_HOST = /^https:\/\/(www\.)?bodhiraai\.com$/;
+if (typeof __DEV__ === 'undefined' || !__DEV__) {
+  for (const host of [API_HOST, WEB_HOST, MEDIA_HOST]) {
+    if (!RELEASE_HOST.test(host)) {
+      throw new Error(`Release builds must use https://bodhiraai.com (got "${host}"). Fix src/config/env.ts.`);
+    }
+  }
+}
 
 export const Env = {
   /**
@@ -35,17 +58,20 @@ export const Env = {
    * else needs to change.
    *
    * Wired to the production backend at https://bodhiraai.com (see `API_HOST`
-   * above; switch to `DEV_HOST` for the local Laravel server).
+   * above; switch to `devHost(4000)` for the local API).
    */
   useMock: false,
-  /** Fully-qualified API root, e.g. `http://10.0.2.2:8000/api/v1`. */
+  /** Fully-qualified API root, e.g. `http://10.0.2.2:4000/api/v1`. */
   apiBaseUrl: `${API_HOST}/api/v1`,
-  /**
-   * Origin without the `/api/v1` suffix. Uploaded media (`/media/...`,
-   * `/uploads/...`) is served from the host root, so relative asset URLs are
-   * resolved against this, not `apiBaseUrl`.
-   */
+  /** The API's origin, without the `/api/v1` suffix. */
   apiOrigin: API_HOST,
+  /** Origin of the web pages the app opens (help, terms, privacy). */
+  webOrigin: WEB_HOST,
+  /**
+   * Origin that relative media URLs (`/media/...`, `/cloud/...`) are resolved
+   * against, and the only host the API token is sent to for media.
+   */
+  mediaOrigin: MEDIA_HOST,
   /**
    * True for local/QA builds. The backend echoes the OTP in `local` env and we
    * surface dev-only banners (e.g. the OTP code) when this is on. `__DEV__` is

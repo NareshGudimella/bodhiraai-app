@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated, ActivityIndicator } from 'react-native';
+import { Text, StyleSheet, TouchableOpacity, Animated, ActivityIndicator, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthStackParamList } from '../../types';
 import { Colors, Radius } from '../../theme';
 import { Button } from '../../components/common/Button';
-import { Icon, IconName } from '../../components/common/Icon';
+import { Icon } from '../../components/common/Icon';
 import { AuthScaffold } from '../../components/common/AuthScaffold';
 import { IdentifierField, PasswordField } from '../../components/common/AuthField';
 import { FormBanner } from '../../components/common/FormBanner';
@@ -13,39 +13,24 @@ import { validateLoginIdentifier, validateRequired } from '../../utils/validatio
 import { useAuth } from '../../context/AuthContext';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { ApiError } from '../../api';
-import { Env } from '../../config/env';
+import { useT } from '../../i18n';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
-type LoginRole = 'student' | 'parent' | 'teacher' | 'admin';
-
-interface RoleConfig {
-  key: LoginRole;
-  label: string;
-  icon: IconName;
-  accent: string;
-  accentDark: string;
-  onAccent: string;
-  greeting: string;
-  sub: string;
-  placeholder: string;
-  note?: string;
-}
-
-const ROLES: RoleConfig[] = [
-  { key: 'student', label: 'Student', icon: 'user', accent: '#C49560', accentDark: '#A87840', onAccent: '#1A0A0C', greeting: 'Welcome back', sub: 'Sign in to continue your learning journey', placeholder: 'you@email.com or Roll No.' },
-  { key: 'parent', label: 'Parent', icon: 'child', accent: '#0E7C5A', accentDark: '#0A5E44', onAccent: '#FFFFFF', greeting: 'Hello, Parent', sub: "Track your child's progress & attendance", placeholder: 'Registered email or phone' },
-  { key: 'teacher', label: 'Teacher', icon: 'teacher', accent: '#2F4DA0', accentDark: '#233B7A', onAccent: '#FFFFFF', greeting: 'Welcome, Educator', sub: 'Manage your classes, content & reports', placeholder: 'Staff email or ID' },
-  { key: 'admin', label: 'Admin', icon: 'lock', accent: '#7A1322', accentDark: '#5A0E1A', onAccent: '#FFFFFF', greeting: 'Admin Console', sub: 'Sign in to your school control center', placeholder: 'Admin email', note: 'Admins continue on the secure web dashboard after sign-in.' },
-];
+/**
+ * One sign-in for everyone: the API derives the role (student, teacher, parent)
+ * from the credentials, so there is nothing to pick here.
+ */
+const ACCENT = '#C49560';
+const ACCENT_DARK = '#A87840';
+const ON_ACCENT = '#1A0A0C';
 
 export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const { login } = useAuth();
+  const { t } = useT('auth');
   const { submitting, run } = useAsyncAction();
 
-  const [roleKey, setRoleKey] = useState<LoginRole>('student');
-  const roleIndex = ROLES.findIndex(r => r.key === roleKey);
-  const role = ROLES[roleIndex];
+  const role = { accent: ACCENT, accentDark: ACCENT_DARK, onAccent: ON_ACCENT };
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -57,15 +42,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [cooldown, setCooldown] = useState(0);
   const cooldownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const pillX = useRef(new Animated.Value(0)).current;
   const ctaScale = useRef(new Animated.Value(1)).current;
-  const [trackW, setTrackW] = useState(0);
-  const segW = trackW > 0 ? (trackW - 8) / ROLES.length : 0;
-
-  useEffect(() => {
-    if (segW <= 0) return;
-    Animated.spring(pillX, { toValue: segW * roleIndex, useNativeDriver: true, friction: 9, tension: 90 }).start();
-  }, [roleIndex, segW, pillX]);
 
   useEffect(() => () => { if (cooldownTimer.current) clearInterval(cooldownTimer.current); }, []);
 
@@ -88,53 +65,44 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
     setFormError(null);
     // Client-side validation first — no point hitting the API with bad input.
     const idErr = validateLoginIdentifier(identifier);
-    const pwErr = validateRequired(password, 'your password');
+    const pwErr = validateRequired(password, t('Please enter your password.'));
     setFieldError(idErr);
     setPwError(pwErr);
     if (idErr || pwErr) return;
     await run(async () => {
       try {
-        await login({
-          identifier: identifier.trim(),
-          password,
-          ...(Env.useMock ? { role: roleKey } : {}),
-        });
+        await login({ identifier: identifier.trim(), password });
       } catch (err) {
         if (err instanceof ApiError) {
           if (err.kind === 'validation') setFieldError(err.fieldError('identifier') ?? err.message);
           else if (err.code === 'account_inactive' || err.status === 403) setPaused(true);
           else if (err.kind === 'rate_limited') {
             startCooldown(err.retryAfter ?? 60);
-            setFormError('Too many attempts — please wait before trying again.');
+            setFormError(t('Too many attempts — please wait before trying again.'));
           } else setFormError(err.message);
         } else {
-          setFormError('Something went wrong. Please try again.');
+          setFormError(t('Something went wrong. Please try again.'));
         }
         throw err;
       }
     });
   };
 
-  const onIdentifier = useCallback((t: string) => {
-    setIdentifier(t);
+  const onIdentifier = useCallback((v: string) => {
+    setIdentifier(v);
     setFieldError(prev => (prev ? null : prev));
   }, []);
 
-  const onPassword = useCallback((t: string) => {
-    setPassword(t);
+  const onPassword = useCallback((v: string) => {
+    setPassword(v);
     setPwError(prev => (prev ? null : prev));
-  }, []);
-
-  const selectRole = useCallback((key: LoginRole) => {
-    setRoleKey(key);
-    setFormError(null);
   }, []);
 
   // ── 403: account paused ─────────────────────────────────────────────────────
   if (paused) {
     return (
-      <AuthScaffold title="Account paused" subtitle="Contact your school admin to reactivate your account." badge="pause" accent={Colors.warning} onBack={() => setPaused(false)}>
-        <Button label="Back to sign in" variant="outline" onPress={() => setPaused(false)} />
+      <AuthScaffold title={t('Account paused')} subtitle={t('Contact your school admin to reactivate your account.')} badge="pause" accent={Colors.warning} onBack={() => setPaused(false)}>
+        <Button label={t('Back to sign in')} variant="outline" onPress={() => setPaused(false)} />
       </AuthScaffold>
     );
   }
@@ -142,44 +110,19 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const disabled = submitting || cooldown > 0 || !identifier.trim() || !password;
 
   return (
-    <AuthScaffold title={role.greeting} subtitle={role.sub} badge={role.icon} accent={role.accent}>
-      {/* Role selector */}
-      <Text style={styles.selectorLabel}>SIGN IN AS</Text>
-      <View style={styles.track} onLayout={e => setTrackW(e.nativeEvent.layout.width)}>
-        {segW > 0 && (
-          <Animated.View style={[styles.pill, { width: segW, backgroundColor: role.accent, transform: [{ translateX: pillX }] }]} />
-        )}
-        {ROLES.map(r => {
-          const active = r.key === roleKey;
-          const tint = active ? r.onAccent : Colors.text3;
-          return (
-            <TouchableOpacity key={r.key} style={styles.segment} activeOpacity={0.7} onPress={() => selectRole(r.key)}>
-              <Icon name={r.icon} size={18} color={tint} />
-              <Text style={[styles.segmentLabel, { color: tint, fontWeight: active ? '800' : '600' }]}>{r.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {role.note ? (
-        <View style={[styles.noteBox, { backgroundColor: role.accent + '14', borderColor: role.accent + '33' }]}>
-          <Icon name="warning" size={13} color={role.accent} />
-          <Text style={[styles.noteText, { color: role.accentDark }]}>{role.note}</Text>
-        </View>
-      ) : null}
-
+    <AuthScaffold title={t('Welcome back')} subtitle={t('Sign in to continue')} badge="user" accent={role.accent}>
       <View style={styles.fields}>
         <IdentifierField
-          label="EMAIL, PHONE, OR USERNAME"
+          label={t('EMAIL, PHONE, OR USERNAME')}
           accent={role.accent}
           value={identifier}
           onChangeText={onIdentifier}
           onBlur={() => { if (identifier.trim()) setFieldError(validateLoginIdentifier(identifier)); }}
-          placeholder={role.placeholder}
+          placeholder={t('you@email.com or phone')}
           error={fieldError}
         />
         <PasswordField
-          label="PASSWORD"
+          label={t('PASSWORD')}
           accent={role.accentDark}
           value={password}
           onChangeText={onPassword}
@@ -189,7 +132,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
       </View>
 
       <TouchableOpacity style={styles.forgotWrap} onPress={() => navigation.navigate('ForgotPassword')}>
-        <Text style={[styles.forgot, { color: role.accentDark }]}>Forgot password?</Text>
+        <Text style={[styles.forgot, { color: role.accentDark }]}>{t('Forgot password?')}</Text>
       </TouchableOpacity>
 
       <FormBanner message={formError} tone={cooldown > 0 ? 'info' : 'danger'} />
@@ -209,7 +152,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
             <ActivityIndicator color={role.onAccent} size="small" />
           ) : (
             <Text style={[styles.ctaText, { color: role.onAccent }]}>
-              {cooldown > 0 ? `Try again in ${cooldown}s` : `Sign In as ${role.label} →`}
+              {cooldown > 0 ? t('Try again in {n}s', { n: cooldown }) : t('Sign In →')}
             </Text>
           )}
         </TouchableOpacity>
@@ -217,21 +160,21 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
       <View style={styles.divider}>
         <View style={styles.divLine} />
-        <Text style={styles.divText}>or</Text>
+        <Text style={styles.divText}>{t('or', { ctx: 'divider between sign-in options' })}</Text>
         <View style={styles.divLine} />
       </View>
 
       <Button
-        label="Sign in with Phone OTP"
+        label={t('Sign in with Phone OTP')}
         variant="outline"
         icon={<Icon name="phone" size={16} color={role.accentDark} />}
         onPress={() => navigation.navigate('PhoneLogin')}
       />
 
       <View style={styles.signupRow}>
-        <Text style={styles.signupText}>Don't have an account? </Text>
+        <Text style={styles.signupText}>{t('Don’t have an account?')} </Text>
         <TouchableOpacity onPress={() => navigation.navigate('SignUp')}>
-          <Text style={[styles.signupLink, { color: role.accentDark }]}>Sign up free</Text>
+          <Text style={[styles.signupLink, { color: role.accentDark }]}>{t('Sign up free')}</Text>
         </TouchableOpacity>
       </View>
     </AuthScaffold>

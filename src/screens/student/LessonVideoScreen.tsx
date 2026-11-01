@@ -10,6 +10,7 @@ import {
   PanResponder,
   ScrollView,
   BackHandler,
+  Modal,
   useWindowDimensions,
 } from 'react-native';
 import Video, { type VideoRef, type OnLoadData, type OnProgressData } from 'react-native-video';
@@ -24,11 +25,9 @@ import { Icon } from '../../components/common/Icon';
 import { Entrance, PressableScale } from '../../components/common/anim';
 import { useApi } from '../../hooks/useApi';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n';
 
 type Props = NativeStackScreenProps<StudentStackParamList, 'LessonVideo'>;
-
-// Bundled fallback clip — only used when a lesson has no backend video yet.
-const LOCAL_LESSON_VIDEO = require('../../assets/videos/rexy.mp4');
 
 const fmt = (s: number): string => {
   if (!isFinite(s) || s < 0) return '0:00';
@@ -48,16 +47,19 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
   const playerH = Math.round(winW * (9 / 16));
 
   const { token } = useAuth();
+  const { t } = useT('student');
   const lesson = useApi(signal => StudentApi.lesson(lessonId, signal), [lessonId]);
-  const upNext = (lesson.data?.siblings ?? []).find(s => s.id !== lessonId) ?? null;
+  // The next lesson in the chapter's order (siblings arrive sorted by sort_order).
+  const sibs = lesson.data?.siblings ?? [];
+  const here = sibs.findIndex(s => s.id === lessonId);
+  const upNext = here >= 0 ? sibs[here + 1] ?? null : null;
+  const [notesOpen, setNotesOpen] = useState(false);
 
   // Stream the real lesson video served by the backend (`content_url`). It is
   // auth-protected and supports HTTP 206 Range requests, so we attach the bearer
-  // token for scrubbing. Until the lesson metadata loads we don't yet know the
-  // URL; hold the source back to avoid a load→swap flash, then fall back to the
-  // bundled clip only if the lesson genuinely has no video.
-  const remote = authedVideoSource(lesson.data?.content_url, token);
-  const source = lesson.loading ? null : remote ?? LOCAL_LESSON_VIDEO;
+  // token for scrubbing. A lesson with no video file shows a "no video yet" state.
+  const source = lesson.loading ? null : authedVideoSource(lesson.data?.content_url, token);
+  const resumeAt = useRef<number | null>(null);
 
   const ref = useRef<VideoRef>(null);
   const [paused, setPaused] = useState(false);
@@ -71,6 +73,18 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
   const [controls, setControls] = useState(true);
   const [rate, setRate] = useState(1);
   const [done, setDone] = useState(false);
+
+  // Completed lessons show as done; others resume where the student stopped.
+  const progress = lesson.data?.progress;
+  useEffect(() => {
+    if (!progress) return;
+    if (progress.status === 'completed') {
+      completedPosted.current = true;
+      setDone(true);
+    } else if (progress.watched_seconds > 0) {
+      resumeAt.current = progress.watched_seconds;
+    }
+  }, [progress]);
 
   const lastPostedAt = useRef(0);
   const completedPosted = useRef(false);
@@ -166,6 +180,13 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
   const onLoad = (data: OnLoadData) => {
     durationRef.current = data.duration;
     setDuration(data.duration);
+    const from = resumeAt.current;
+    resumeAt.current = null;
+    if (from && from < data.duration - 5) {
+      ref.current?.seek(from);
+      setCurrent(from);
+      currentRef.current = from;
+    }
     setReady(true);
     setError(null);
   };
@@ -236,22 +257,28 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
             onProgress={onProgress}
             onBuffer={({ isBuffering }) => setBuffering(isBuffering)}
             onEnd={onEnd}
-            onError={() => setError('Could not play this video. Please try again.')}
+            onError={() => setError(t('Could not play this video. Please try again.'))}
             progressUpdateInterval={500}
           />
         ) : lesson.loading ? (
           <View style={styles.center}>
             <ActivityIndicator size="large" color={Colors.primary} />
-            <Text style={styles.loadTxt}>Loading…</Text>
+            <Text style={styles.loadTxt}>{t('Loading…')}</Text>
           </View>
         ) : (
-          <View style={styles.center}><Text style={styles.errTxt}>This video is unavailable.</Text></View>
+          <View style={styles.center}>
+            <Icon name="video" size={30} color={Colors.white} />
+            <Text style={styles.errTxt}>{t("No video yet. This lesson's video hasn't been uploaded.")}</Text>
+            <TouchableOpacity style={styles.retryBtn} onPress={() => navigation.goBack()}>
+              <Text style={styles.retryTxt}>{t('Go back')}</Text>
+            </TouchableOpacity>
+          </View>
         )}
 
         {source && !ready && !error && (
           <View style={styles.center}>
             <ActivityIndicator size="large" color={Colors.primary} />
-            <Text style={styles.loadTxt}>Loading…</Text>
+            <Text style={styles.loadTxt}>{t('Loading…')}</Text>
           </View>
         )}
 
@@ -260,7 +287,7 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
             <Icon name="warning" size={28} color={Colors.white} />
             <Text style={styles.errTxt}>{error}</Text>
             <TouchableOpacity style={styles.retryBtn} onPress={() => { setError(null); setReady(false); ref.current?.seek(currentRef.current); }}>
-              <Text style={styles.retryTxt}>Retry</Text>
+              <Text style={styles.retryTxt}>{t('Retry')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -282,9 +309,8 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
                 </TouchableOpacity>
                 <View style={{ flex: 1 }}>
                   {subjectName ? <Text style={styles.topSub}>{subjectName}</Text> : null}
-                  <Text style={styles.topTitle} numberOfLines={1}>{title ?? 'Lesson'}</Text>
+                  <Text style={styles.topTitle} numberOfLines={1}>{title ?? t('Lesson')}</Text>
                 </View>
-                <View style={styles.hdBadge}><Text style={styles.hdTxt}>1080p</Text></View>
               </View>
             </LinearGradient>
 
@@ -305,7 +331,7 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
               <View style={styles.botRow}>
                 <Text style={styles.time}>{fmt(current)} / {fmt(duration)}</Text>
                 {done && (
-                  <View style={styles.donePill}><Icon name="checkmark" size={9} color={Colors.white} /><Text style={styles.donePillTxt}>Done</Text></View>
+                  <View style={styles.donePill}><Icon name="checkmark" size={9} color={Colors.white} /><Text style={styles.donePillTxt}>{t('Done', { ctx: 'badge: video watched to the end' })}</Text></View>
                 )}
                 <View style={{ flex: 1 }} />
                 <TouchableOpacity onPress={cycleSpeed} hitSlop={hit} style={styles.speedBtn}><Text style={styles.speedTxt}>{rate}×</Text></TouchableOpacity>
@@ -322,46 +348,46 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
         <Entrance index={0}>
           <View style={styles.chipRow}>
             {subjectName ? <View style={styles.chip}><Icon name="book" size={11} color={Colors.primaryDark} /><Text style={styles.chipTxt}>{subjectName}</Text></View> : null}
-            <View style={styles.chip}><Text style={styles.chipTxt}>HD · 1080p</Text></View>
             {duration > 0 ? <View style={styles.chip}><Icon name="clock" size={11} color={Colors.primaryDark} /><Text style={styles.chipTxt}>{fmt(duration)}</Text></View> : null}
           </View>
-          <Text style={styles.lessonTitle}>{title ?? 'Lesson'}</Text>
+          <Text style={styles.lessonTitle}>{title ?? t('Lesson')}</Text>
         </Entrance>
 
         <Entrance index={1}>
           <PressableScale style={[styles.markBtn, done && styles.markBtnDone]} onPress={markComplete} disabled={done}>
             <Icon name="checkmark" size={16} color={done ? Colors.white : Colors.brand} />
-            <Text style={[styles.markTxt, done && { color: Colors.white }]}>{done ? 'Completed' : 'Mark as complete'}</Text>
+            <Text style={[styles.markTxt, done && { color: Colors.white }]}>{done ? t('Completed', { ctx: 'button state: lesson already marked complete' }) : t('Mark as complete')}</Text>
           </PressableScale>
         </Entrance>
 
-        <Entrance index={2}>
-          <Text style={styles.sectionTitle}>About this lesson</Text>
-          <Text style={styles.body}>
-            {lesson.data?.content_body ??
-              'Follow along with the video to master this concept. You can change the playback speed, scrub the timeline, and your progress saves automatically — pick up right where you left off next time.'}
-          </Text>
-        </Entrance>
+        {lesson.data?.content_body ? (
+          <>
+            <Entrance index={2}>
+              <Text style={styles.sectionTitle}>{t('About this lesson')}</Text>
+              <Text style={styles.body} numberOfLines={6}>{lesson.data.content_body.trim()}</Text>
+            </Entrance>
 
-        <Entrance index={3}>
-          <Text style={styles.sectionTitle}>Resources</Text>
-          <PressableScale style={styles.resourceRow}>
-            <View style={styles.resourceIcon}><Icon name="pdf" size={20} color={Colors.danger} /></View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.resourceTitle}>Lesson notes</Text>
-              <Text style={styles.resourceSub}>PDF · Key points & summary</Text>
-            </View>
-            <Icon name="upload" size={18} color={Colors.text3} />
-          </PressableScale>
-        </Entrance>
+            <Entrance index={3}>
+              <Text style={styles.sectionTitle}>{t('Resources')}</Text>
+              <PressableScale style={styles.resourceRow} onPress={() => setNotesOpen(true)}>
+                <View style={styles.resourceIcon}><Icon name="document" size={20} color={Colors.danger} /></View>
+                <View style={styles.resourceFlex}>
+                  <Text style={styles.resourceTitle}>{t('Lesson notes')}</Text>
+                  <Text style={styles.resourceSub}>{t('Read the full notes')}</Text>
+                </View>
+                <Text style={styles.chevron}>›</Text>
+              </PressableScale>
+            </Entrance>
+          </>
+        ) : null}
 
         {upNext && (
           <Entrance index={4}>
-            <Text style={styles.sectionTitle}>Up next</Text>
-            <PressableScale style={styles.upNext} onPress={() => navigation.navigate('LessonDetail', { lessonId: upNext.id, title: upNext.title })}>
+            <Text style={styles.sectionTitle}>{t('Up next')}</Text>
+            <PressableScale style={styles.upNext} onPress={() => navigation.replace('LessonDetail', { lessonId: upNext.id, title: upNext.title })}>
               <View style={styles.upNextIcon}><Icon name={upNext.type === 'video' ? 'video' : upNext.type === 'pdf' ? 'pdf' : upNext.type === 'quiz' ? 'edit' : 'document'} size={20} color={Colors.primary} /></View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.upNextLabel}>NEXT LESSON</Text>
+                <Text style={styles.upNextLabel}>{t('NEXT LESSON')}</Text>
                 <Text style={styles.upNextTitle} numberOfLines={1}>{upNext.title}</Text>
               </View>
               <Text style={styles.chevron}>›</Text>
@@ -369,8 +395,22 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
           </Entrance>
         )}
 
-        <Text style={styles.hint}>Your progress saves automatically as you watch.</Text>
+        <Text style={styles.hint}>{t('Your progress saves automatically as you watch.')}</Text>
       </ScrollView>
+
+      <Modal visible={notesOpen} animationType="slide" onRequestClose={() => setNotesOpen(false)}>
+        <View style={[styles.notesRoot, { paddingTop: insets.top + 8 }]}>
+          <View style={styles.notesHead}>
+            <Text style={styles.notesTitle} numberOfLines={1}>{t('{title} · Notes', { title: title ?? t('Lesson') })}</Text>
+            <TouchableOpacity onPress={() => setNotesOpen(false)} hitSlop={hit}>
+              <Icon name="close" size={18} color={Colors.text} />
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={styles.notesBody}>
+            <Text style={styles.body}>{lesson.data?.content_body?.trim()}</Text>
+          </ScrollView>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -431,5 +471,10 @@ const styles = StyleSheet.create({
   upNextLabel: { fontSize: 9, fontWeight: '800', color: Colors.primaryDark, letterSpacing: 0.6 },
   upNextTitle: { fontSize: 13.5, fontWeight: '700', color: Colors.text, marginTop: 2 },
   chevron: { fontSize: 22, color: Colors.text3 },
+  resourceFlex: { flex: 1 },
+  notesRoot: { flex: 1, backgroundColor: Colors.bg },
+  notesHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: Colors.border2 },
+  notesTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: Colors.text, marginRight: 12 },
+  notesBody: { padding: 18, paddingBottom: 40 },
   hint: { fontSize: 11, color: Colors.text3, textAlign: 'center' },
 });

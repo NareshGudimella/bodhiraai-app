@@ -7,9 +7,12 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { Alert } from 'react-native';
 import {
   ApiError,
   AuthApi,
+  clearDownloadedFiles,
+  getAuthToken,
   setAuthToken,
   setUnauthorizedHandler,
   Storage,
@@ -21,6 +24,9 @@ import {
   type Role,
 } from '../api';
 import { Env } from '../config/env';
+import { useLanguage } from './LanguageContext';
+import type { RegisterStudentInput } from '../api/endpoints/auth';
+import { translate } from '../i18n';
 
 type AuthStatus = 'booting' | 'authenticated' | 'unauthenticated';
 
@@ -32,8 +38,6 @@ type AuthStatus = 'booting' | 'authenticated' | 'unauthenticated';
 const isMobileRole = (role?: Role | null): boolean =>
   role === 'student' || role === 'teacher' || role === 'parent';
 
-const WEB_ONLY_MESSAGE =
-  'This app is for students, teachers and parents. School admins manage Bodhira.ai on the web at bodhira.ai/login.';
 
 interface AuthContextValue {
   status: AuthStatus;
@@ -45,6 +49,8 @@ interface AuthContextValue {
 
   login(input: LoginInput): Promise<void>;
   register(input: RegisterInput): Promise<void>;
+  /** Real B2C student sign-up (starts a trial); signs the new student in. */
+  registerStudent(input: RegisterStudentInput): Promise<void>;
   otpSend(phone: string): Promise<{ phone: string; otp?: string }>;
   otpVerify(input: OtpVerifyInput): Promise<void>;
   logout(): Promise<void>;
@@ -62,6 +68,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUserState] = useState<ApiUser | null>(null);
   const [token, setTokenState] = useState<string | null>(null);
   const mounted = useRef(true);
+  const { applyAccountLocale } = useLanguage();
 
   useEffect(() => {
     mounted.current = true;
@@ -71,7 +78,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   /** Commit a fresh auth payload to memory, the client, and persistent storage. */
-  const applySession = useCallback(async (payload: AuthPayload) => {
+  const applySession = useCallback(async (payload: AuthPayload & { token: string }) => {
     setAuthToken(payload.token);
     await Storage.setToken(payload.token);
     await Storage.setUser(payload.user);
@@ -79,14 +86,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setTokenState(payload.token);
     setUserState(payload.user);
     setStatus('authenticated');
-  }, []);
+    applyAccountLocale(payload.user.locale);
+  }, [applyAccountLocale]);
 
   /** Commit a session only if the role is allowed on mobile; otherwise reject
    *  with a friendly message (and never persist an admin/super-admin session). */
   const commitIfAllowed = useCallback(
-    async (payload: AuthPayload) => {
+    async (received: AuthPayload) => {
+      // Teacher and parent sign-ups wait for school approval: no token yet.
+      if (!received.token) {
+        throw new ApiError(
+          translate('auth', 'Account created. You can sign in once your school approves it.'),
+          { status: 201, kind: 'http', code: 'pending_approval' },
+        );
+      }
+      const payload = { ...received, token: received.token };
       if (!isMobileRole(payload.user?.role)) {
-        throw new ApiError(WEB_ONLY_MESSAGE, { status: 403, kind: 'forbidden', code: 'web_only_role' });
+        // The server already issued a token for this login: revoke it before
+        // refusing, so it isn't left valid. Never persisted, never kept in memory.
+        setAuthToken(payload.token);
+        try {
+          await AuthApi.logout();
+        } catch {
+          /* best-effort: the token is still discarded locally */
+        } finally {
+          setAuthToken(null);
+        }
+        throw new ApiError(
+          translate('auth', 'This app is for students, teachers and parents. School admins manage Bodhira.ai on the web at bodhira.ai/login.'),
+          { status: 403, kind: 'forbidden', code: 'web_only_role' },
+        );
       }
       await applySession(payload);
     },
@@ -97,16 +126,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const clearSession = useCallback(async () => {
     setAuthToken(null);
     await Storage.clear();
+    await clearDownloadedFiles(); // saved reports / invoices must not outlive the session
     if (!mounted.current) return;
     setTokenState(null);
     setUserState(null);
     setStatus('unauthenticated');
   }, []);
 
-  // A 401 mid-session means the token died server-side: clear locally only.
+  // A 401 mid-session means the token expired, was revoked, or the account was
+  // blocked server-side: clear locally and tell the user why they're signed out.
+  // (A 401 with no session, e.g. wrong password at login, shows nothing here.)
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      const hadSession = !!getAuthToken();
       void clearSession();
+      if (hadSession) {
+        Alert.alert(translate('auth', 'Your session has ended. Please sign in again.'));
+      }
     });
     return () => setUnauthorizedHandler(null);
   }, [clearSession]);
@@ -138,6 +174,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUserState(fresh);
         await Storage.setUser(fresh);
         setStatus('authenticated');
+        // The language saved on the account wins over the device's last choice.
+        applyAccountLocale(fresh.locale);
       } catch {
         // Invalid/expired token (or the 401 handler already cleared it).
         await clearSession();
@@ -157,6 +195,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const register = useCallback(
     async (input: RegisterInput) => {
       const payload = await AuthApi.register(input);
+      await commitIfAllowed(payload);
+    },
+    [commitIfAllowed],
+  );
+
+  const registerStudent = useCallback(
+    async (input: RegisterStudentInput) => {
+      const payload = await AuthApi.registerStudent(input);
       await commitIfAllowed(payload);
     },
     [commitIfAllowed],
@@ -211,6 +257,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isB2C: !!user && user.school === null && user.role === 'student',
       login,
       register,
+      registerStudent,
       otpSend,
       otpVerify,
       logout,
@@ -218,7 +265,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       refresh,
       setUser,
     }),
-    [status, user, token, login, register, otpSend, otpVerify, logout, logoutAll, refresh, setUser],
+    [status, user, token, login, register, registerStudent, otpSend, otpVerify, logout, logoutAll, refresh, setUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

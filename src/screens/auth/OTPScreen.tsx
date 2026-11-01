@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
+import { Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
 import { OtpInput, OtpInputRef } from 'react-native-otp-entry';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthStackParamList } from '../../types';
@@ -12,6 +12,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { ApiError } from '../../api';
 import { Env } from '../../config/env';
+import { useT } from '../../i18n';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'OTP'>;
 
@@ -21,6 +22,7 @@ const OTP_TTL = 10 * 60;
 export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
   const { phone, devOtp } = route.params;
   const { otpVerify, otpSend } = useAuth();
+  const { t } = useT('auth');
   const { submitting, run } = useAsyncAction();
 
   const [code, setCode] = useState('');
@@ -60,9 +62,9 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
         if (err instanceof ApiError) {
           if (err.code === 'otp_expired') {
             setExpired(true);
-            setError('This code has expired. Request a new one.');
+            setError(t('This code has expired. Request a new one.'));
           } else if (err.code === 'otp_invalid' || err.kind === 'validation') {
-            setError('Wrong code. Please check and try again.');
+            setError(t('Wrong code. Please check and try again.'));
             triggerShake();
             otpRef.current?.clear();
             setCode('');
@@ -71,7 +73,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
             setError(err.message);
           }
         } else {
-          setError('Could not verify the code. Try again.');
+          setError(t('Could not verify the code. Try again.'));
         }
         throw err;
       }
@@ -85,7 +87,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
         return await otpSend(phone);
       } catch (err) {
         if (err instanceof ApiError) {
-          setError(err.kind === 'rate_limited' ? 'Please wait a minute before requesting again.' : err.message);
+          setError(err.kind === 'rate_limited' ? t('Please wait a minute before requesting again.') : err.message);
         }
         throw err;
       }
@@ -102,10 +104,10 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <AuthScaffold
-      title="Verify your number"
+      title={t('Verify your number')}
       subtitle={
         <Text>
-          Enter the {OTP_LENGTH}-digit code sent to <Text style={styles.phone}>{phone}</Text>
+          {t('Enter the {n}-digit code sent to:', { n: OTP_LENGTH })} <Text style={styles.phone}>{phone}</Text>
         </Text>
       }
       badge="lock"
@@ -125,8 +127,8 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
             type="numeric"
             autoFocus
             focusColor={error ? Colors.danger : Colors.primary}
-            onTextChange={t => {
-              setCode(t);
+            onTextChange={v => {
+              setCode(v);
               if (error) setError(null);
             }}
             onFilled={submit}
@@ -148,13 +150,13 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
       <Entrance index={3} style={styles.timerRow}>
         <Countdown round={round} expired={expired} onExpire={handleExpire} />
         <TouchableOpacity onPress={resend} disabled={submitting || (!canResend && !expired)}>
-          <Text style={[styles.resend, (submitting || (!canResend && !expired)) && styles.resendDisabled]}>Resend</Text>
+          <Text style={[styles.resend, (submitting || (!canResend && !expired)) && styles.resendDisabled]}>{t('Resend', { ctx: 'button: send the code again' })}</Text>
         </TouchableOpacity>
       </Entrance>
 
       <Entrance index={4}>
         <Button
-          label={submitting ? 'Verifying…' : 'Verify & Continue →'}
+          label={submitting ? t('Verifying…') : t('Verify & Continue →')}
           variant="primary"
           onPress={() => submit(code)}
           loading={submitting}
@@ -166,7 +168,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
       <Entrance index={5} style={styles.security}>
         <Icon name="lock" size={14} color={Colors.text2} />
         <Text style={styles.securityTxt}>
-          Secured by <Text style={{ fontWeight: '700', color: Colors.text }}>Bodhira LMS</Text> · code valid for 10 minutes
+          {t('Secured by Bodhira LMS · code valid for 10 minutes')}
         </Text>
       </Entrance>
     </AuthScaffold>
@@ -174,6 +176,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
 };
 
 const Countdown: React.FC<{ round: number; expired: boolean; onExpire: () => void }> = ({ round, expired, onExpire }) => {
+  const { t } = useT('auth');
   const [seconds, setSeconds] = useState(OTP_TTL);
   useEffect(() => {
     setSeconds(OTP_TTL);
@@ -190,12 +193,12 @@ const Countdown: React.FC<{ round: number; expired: boolean; onExpire: () => voi
     return () => clearInterval(id);
   }, [round, onExpire]);
 
-  if (expired || seconds <= 0) return <Text style={styles.expiredTxt}>Code expired</Text>;
+  if (expired || seconds <= 0) return <Text style={styles.expiredTxt}>{t('Code expired')}</Text>;
   const mm = String(Math.floor(seconds / 60)).padStart(2, '0');
   const ss = String(seconds % 60).padStart(2, '0');
   return (
     <Text style={styles.expireTxt}>
-      Expires in <Text style={styles.timerVal}>{`${mm}:${ss}`}</Text>
+      {t('Expires in', { ctx: 'followed by a countdown timer, e.g. Expires in 09:59' })} <Text style={styles.timerVal}>{`${mm}:${ss}`}</Text>
     </Text>
   );
 };

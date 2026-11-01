@@ -9,6 +9,12 @@ import { AdminClassesScreen }     from '../screens/admin/AdminClassesScreen';
 import { AdminAnalyticsScreen }   from '../screens/admin/AdminAnalyticsScreen';
 import { AdminProfileScreen }     from '../screens/admin/AdminProfileScreen';
 import { AdminEditProfileScreen } from '../screens/admin/AdminEditProfileScreen';
+import { AdminUserFormScreen }    from '../screens/admin/AdminUserFormScreen';
+import { AdminClassFormScreen }   from '../screens/admin/AdminClassFormScreen';
+import { AdminClassDetailScreen } from '../screens/admin/AdminClassDetailScreen';
+import { AdminSubjectsScreen }    from '../screens/admin/AdminSubjectsScreen';
+import { AdminSubjectFormScreen } from '../screens/admin/AdminSubjectFormScreen';
+import type { ApiAdminSubject } from '../api/endpoints/admin';
 import { LanguageScreen }         from '../screens/student/LanguageScreen';
 
 // ── Admin tabs ────────────────────────────────────────────────────────────────
@@ -28,12 +34,27 @@ const AdminTabs = () => (
 );
 
 // ── Admin stack (tabs + profile sub-screens) ─────────────────────────────────
-const Stack = createNativeStackNavigator();
+export type AdminStackParamList = {
+  AdminTabs: undefined;
+  AdminEditProfile: undefined;
+  Language: undefined;
+  AdminUserForm: { role: 'student' | 'teacher' | 'parent'; userId?: number };
+  AdminClassForm: undefined;
+  AdminClassDetail: { classId: number };
+  AdminSubjects: undefined;
+  AdminSubjectForm: { subject?: ApiAdminSubject } | undefined;
+};
+const Stack = createNativeStackNavigator<AdminStackParamList>();
 
 export const AdminNavigator = () => (
   <Stack.Navigator screenOptions={{ headerShown: false }}>
     <Stack.Screen name="AdminTabs" component={AdminTabs} />
     <Stack.Screen name="AdminEditProfile" component={AdminEditProfileScreen} />
+    <Stack.Screen name="AdminUserForm" component={AdminUserFormScreen} />
+    <Stack.Screen name="AdminClassForm" component={AdminClassFormScreen} />
+    <Stack.Screen name="AdminClassDetail" component={AdminClassDetailScreen} />
+    <Stack.Screen name="AdminSubjects" component={AdminSubjectsScreen} />
+    <Stack.Screen name="AdminSubjectForm" component={AdminSubjectFormScreen} />
     <Stack.Screen name="Language" component={LanguageScreen} />
   </Stack.Navigator>
 );

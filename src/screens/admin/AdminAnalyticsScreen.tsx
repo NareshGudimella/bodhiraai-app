@@ -4,11 +4,10 @@
  * top/at-risk classes. Wired to GET /admin/analytics.
  */
 import React, { useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl, Animated, Easing, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl, Animated, Easing } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
-import { Button } from '../../components/common/Button';
 import { ProgressBar } from '../../components/common/ProgressBar';
 import { CircularProgress } from '../../components/common/CircularProgress';
 import { LoadingState, ErrorState } from '../../components/common/ScreenStates';
@@ -27,7 +26,7 @@ export const AdminAnalyticsScreen: React.FC<{ navigation: any }> = () => {
 
   const totals = ad?.totals;
   const avg = totals?.avg_quiz_percent ?? 0;
-  const classes = ad?.classes ?? [];
+  const classes = useMemo(() => ad?.classes ?? [], [ad]);
   const trend = ad?.attendance_trend ?? [];
 
   const kpis: { icon: IconName; value: string; label: string; color: string; tint: string }[] = [
@@ -78,10 +77,6 @@ export const AdminAnalyticsScreen: React.FC<{ navigation: any }> = () => {
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={analyticsApi.refreshing} onRefresh={analyticsApi.refetch} tintColor={Colors.primary} />}
         >
-          <Entrance index={0}>
-            <Button label="Export report" variant="outline" icon={<Icon name="upload" size={15} color={Colors.brand} />} onPress={() => Alert.alert('Export', 'A PDF/CSV export will be available soon.')} />
-          </Entrance>
-
           {/* KPIs */}
           <Entrance index={1} style={styles.kpiGrid}>
             {kpis.map(k => (

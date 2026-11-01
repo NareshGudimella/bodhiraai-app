@@ -4,6 +4,7 @@ import { Colors } from '../../theme';
 import { Button } from './Button';
 import { Icon, IconName } from './Icon';
 import { Entrance, SkeletonList } from './anim';
+import { useT } from '../../i18n';
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 10 },
@@ -22,16 +23,19 @@ export const ErrorState: React.FC<{
   onRetry?: () => void;
   icon?: IconName;
   title?: string;
-}> = ({ message, onRetry, icon = 'warning', title = 'Something went wrong' }) => (
-  <Entrance style={styles.center}>
-    <Icon name={icon} size={40} color={Colors.text3} style={styles.icon} />
-    <Text style={styles.title}>{title}</Text>
-    {message ? <Text style={styles.sub}>{message}</Text> : null}
-    {onRetry ? (
-      <Button label="Try again" variant="outline" fullWidth={false} style={styles.retry} onPress={onRetry} />
-    ) : null}
-  </Entrance>
-);
+}> = ({ message, onRetry, icon = 'warning', title }) => {
+  const { t } = useT('common');
+  return (
+    <Entrance style={styles.center}>
+      <Icon name={icon} size={40} color={Colors.text3} style={styles.icon} />
+      <Text style={styles.title}>{title ?? t('Something went wrong')}</Text>
+      {message ? <Text style={styles.sub}>{message}</Text> : null}
+      {onRetry ? (
+        <Button label={t('Try again')} variant="outline" fullWidth={false} style={styles.retry} onPress={onRetry} />
+      ) : null}
+    </Entrance>
+  );
+};
 
 export const EmptyState: React.FC<{
   icon?: IconName;

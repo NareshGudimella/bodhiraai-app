@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, Switch, Alert, Linking } from 'react-native';
+import { openExternalUrl } from '../../api';
+import React from 'react';
+import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, Alert } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
@@ -11,24 +12,18 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { initials } from '../../utils/ui';
 import { Env } from '../../config/env';
+import { useT } from '../../i18n';
 
 export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user, role, logout } = useAuth();
   const { label: languageLabel } = useLanguage();
-
-  const [notifications, setNotifications] = useState(true);
-  const [sounds, setSounds] = useState(true);
-  const [darkMode, setDarkMode] = useState(false);
+  const { t } = useT('student');
 
   const confirmLogout = () =>
-    Alert.alert('Sign out?', 'You can sign back in any time.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => void logout() },
+    Alert.alert(t('Sign out?'), t('You can sign back in any time.'), [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Sign out'), style: 'destructive', onPress: () => void logout() },
     ]);
-
-  const sw = (value: boolean, onChange: (v: boolean) => void) => (
-    <Switch value={value} onValueChange={onChange} trackColor={{ false: Colors.border, true: Colors.primary }} thumbColor={Colors.white} ios_backgroundColor={Colors.border} />
-  );
 
   return (
     <View style={styles.container}>
@@ -41,7 +36,7 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}><Text style={styles.backIcon}>‹</Text></TouchableOpacity>
             <View style={{ width: 40 }} />
           </View>
-          <Text style={styles.title}>Settings</Text>
+          <Text style={styles.title}>{t('Settings')}</Text>
         </SafeAreaView>
       </LinearGradient>
 
@@ -51,42 +46,40 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
           <PressableScale style={styles.profileCard} onPress={() => navigation.navigate('Account')}>
             <View style={styles.avatar}><Text style={styles.avatarTxt}>{initials(user?.name)}</Text></View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.profileName}>{user?.name ?? 'Bodhira user'}</Text>
+              <Text style={styles.profileName}>{user?.name ?? t('Bodhira user')}</Text>
               <Text style={styles.profileSub}>{user?.email ?? user?.phone ?? (user?.role_label ?? role)}</Text>
             </View>
-            <View style={styles.editPill}><Text style={styles.editTxt}>Edit</Text></View>
+            <View style={styles.editPill}><Text style={styles.editTxt}>{t('Edit', { ctx: 'button: edit profile' })}</Text></View>
           </PressableScale>
         </Entrance>
 
         {/* Preferences */}
         <Entrance index={1}>
-          <Text style={styles.sectionTitle}>Preferences</Text>
+          <Text style={styles.sectionTitle}>{t('Preferences')}</Text>
           <View style={styles.group}>
-            <Row icon="flag" label="Language" value={languageLabel} onPress={() => navigation.navigate('Language')} />
+            <Row icon="flag" label={t('Language')} value={languageLabel} onPress={() => navigation.navigate('Language')} />
             <Divider />
-            <Row icon="bell" label="Push notifications" right={sw(notifications, setNotifications)} />
-            <Divider />
-            <Row icon="volume" label="Sounds & haptics" right={sw(sounds, setSounds)} />
-            <Divider />
-            <Row icon="brain" label="Dark mode" value="Soon" right={sw(darkMode, setDarkMode)} />
+            <Row icon="lock" label={t('Change password')} onPress={() => navigation.navigate('ChangePassword')} />
           </View>
         </Entrance>
 
         {/* Support */}
         <Entrance index={2}>
-          <Text style={styles.sectionTitle}>Support & legal</Text>
+          <Text style={styles.sectionTitle}>{t('Support & legal')}</Text>
           <View style={styles.group}>
-            <Row icon="help" label="Help & support" onPress={() => Linking.openURL(`${Env.apiOrigin}/help`)} />
+            <Row icon="help" label={t('Help & FAQ')} onPress={() => openExternalUrl(`${Env.webOrigin}/faq`)} />
             <Divider />
-            <Row icon="lock" label="Privacy & security" onPress={() => Linking.openURL(`${Env.apiOrigin}/privacy`)} />
+            <Row icon="chat" label={t('Contact us')} onPress={() => openExternalUrl(`${Env.webOrigin}/contact`)} />
             <Divider />
-            <Row icon="document" label="Terms & policies" onPress={() => Linking.openURL(`${Env.apiOrigin}/terms`)} />
+            <Row icon="lock" label={t('Privacy & security')} onPress={() => openExternalUrl(`${Env.webOrigin}/privacy`)} />
+            <Divider />
+            <Row icon="document" label={t('Terms & policies')} onPress={() => openExternalUrl(`${Env.webOrigin}/terms`)} />
           </View>
         </Entrance>
 
         <Entrance index={3}>
-          <Button label="Sign out" variant="outline" onPress={confirmLogout} style={{ marginTop: 4 }} />
-          <Text style={styles.version}>Bodhira · {Env.isLocal ? 'Dev build' : 'v1.0.0'}</Text>
+          <Button label={t('Sign out')} variant="outline" onPress={confirmLogout} style={{ marginTop: 4 }} />
+          <Text style={styles.version}>Bodhira · {Env.isLocal ? t('Dev build') : 'v1.0.0'}</Text>
         </Entrance>
       </ScrollView>
     </View>

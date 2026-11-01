@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthStackParamList } from '../../types';
 import { Colors, Radius } from '../../theme';
@@ -10,12 +10,14 @@ import { EmailField } from '../../components/common/AuthField';
 import { Entrance } from '../../components/common/anim';
 import { AuthApi, ApiError } from '../../api';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
+import { useT } from '../../i18n';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'ForgotPassword'>;
 
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
 export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
+  const { t } = useT('auth');
   const { submitting, run } = useAsyncAction();
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +45,7 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
   const send = async () => {
     setError(null);
     if (!isEmail(email)) {
-      setError('Please enter a valid email address.');
+      setError(t('Please enter a valid email address.'));
       return;
     }
     const result = await run(async () => {
@@ -51,9 +53,9 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
         return await AuthApi.forgotPassword(email.trim());
       } catch (err) {
         if (err instanceof ApiError) {
-          setError(err.kind === 'rate_limited' ? 'Please wait a moment before trying again.' : err.message);
+          setError(err.kind === 'rate_limited' ? t('Please wait a moment before trying again.') : err.message);
         } else {
-          setError('Could not send the reset link. Check your connection.');
+          setError(t('Could not send the reset link. Check your connection.'));
         }
         throw err;
       }
@@ -68,10 +70,10 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
   if (sent) {
     return (
       <AuthScaffold
-        title="Check your inbox"
+        title={t('Check your inbox')}
         subtitle={
           <Text>
-            We've sent a password reset link to{'\n'}
+            {t('We’ve sent a password reset link to this email address:')}{'\n'}
             <Text style={styles.emailHi}>{email.trim()}</Text>
           </Text>
         }
@@ -82,19 +84,19 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
         <Entrance index={1} style={styles.infoCard}>
           <Icon name="bell" size={16} color={Colors.success} />
           <Text style={styles.infoTxt}>
-            Open the email and tap the link to set a new password. The link expires in 30 minutes.
+            {t('Open the email and tap the link to set a new password. The link expires in 30 minutes.')}
           </Text>
         </Entrance>
 
         <Entrance index={2}>
-          <Button label="Back to sign in" variant="primary" onPress={() => navigation.navigate('Login')} style={styles.btn} />
+          <Button label={t('Back to sign in')} variant="primary" onPress={() => navigation.navigate('Login')} style={styles.btn} />
         </Entrance>
 
         <Entrance index={3} style={styles.resendRow}>
-          <Text style={styles.resendText}>Didn't get the email? </Text>
+          <Text style={styles.resendText}>{t('Didn’t get the email?')} </Text>
           <TouchableOpacity disabled={cooldown > 0 || submitting} onPress={send}>
             <Text style={[styles.resendLink, (cooldown > 0 || submitting) && styles.resendDisabled]}>
-              {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend link'}
+              {cooldown > 0 ? t('Resend in {n}s', { n: cooldown }) : t('Resend link')}
             </Text>
           </TouchableOpacity>
         </Entrance>
@@ -105,17 +107,17 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
   // ── Request state ───────────────────────────────────────────────────────────
   return (
     <AuthScaffold
-      title="Forgot password?"
-      subtitle="No worries — enter your email and we'll send you a link to reset it."
+      title={t('Forgot password?')}
+      subtitle={t('No worries — enter your email and we’ll send you a link to reset it.')}
       badge="lock"
       onBack={() => navigation.goBack()}
     >
       <Entrance index={1}>
         <EmailField
-          label="EMAIL ADDRESS"
+          label={t('EMAIL ADDRESS')}
           value={email}
-          onChangeText={t => {
-            setEmail(t);
+          onChangeText={v => {
+            setEmail(v);
             if (error) setError(null);
           }}
           placeholder="you@email.com"
@@ -125,7 +127,7 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
 
       <Entrance index={2}>
         <Button
-          label={submitting ? 'Sending…' : 'Send reset link →'}
+          label={submitting ? t('Sending…') : t('Send reset link →')}
           variant="primary"
           onPress={send}
           loading={submitting}
@@ -135,9 +137,9 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
       </Entrance>
 
       <Entrance index={3} style={styles.backRow}>
-        <Text style={styles.backText}>Remembered it? </Text>
+        <Text style={styles.backText}>{t('Remembered it?')} </Text>
         <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-          <Text style={styles.backLink}>Back to sign in</Text>
+          <Text style={styles.backLink}>{t('Back to sign in')}</Text>
         </TouchableOpacity>
       </Entrance>
     </AuthScaffold>

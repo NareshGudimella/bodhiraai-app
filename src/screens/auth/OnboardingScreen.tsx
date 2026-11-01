@@ -19,6 +19,7 @@ import { Icon } from '../../components/common/Icon';
 import { OnboardingArt, OrbitRing, GlowBlob, ReadingArt, AiLogoArt, ArtVariant } from '../../components/illustrations/OnboardingArt';
 import { boyReading } from '../../assets/illustrations';
 import { boyReadingLottie } from '../../assets/lottie';
+import { untracked, useT } from '../../i18n';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Onboarding'>;
 
@@ -32,42 +33,44 @@ interface Slide {
   body: string;
 }
 
-const SLIDES: Slide[] = [
+const buildSlides = (t: ReturnType<typeof useT>['t']): Slide[] => [
   {
     key: 'study',
     art: 'reading',
-    overline: 'LEARN SMARTER',
-    title: 'Read, learn,\ngrow every day',
-    body: 'Thousands of lessons, chapters and notes — beautifully organised so you can just open a book and study.',
+    overline: t('LEARN SMARTER'),
+    title: t('Read, learn,\ngrow every day'),
+    body: t('Thousands of lessons, chapters and notes — beautifully organised so you can just open a book and study.'),
   },
   {
     key: 'ai',
     art: 'ai',
-    overline: 'AI-POWERED',
-    title: 'Your personal\nAI tutor, 24/7',
-    body: 'Stuck on a concept? Ask anything and get a clear, step-by-step answer in seconds.',
+    overline: t('AI-POWERED'),
+    title: t('Your personal\nAI tutor, 24/7'),
+    body: t('Stuck on a concept? Ask anything and get a clear, step-by-step answer in seconds.'),
   },
   {
     key: 'analytics',
     art: 'analytics',
-    overline: 'SMART ANALYTICS',
-    title: 'Track every\nstep of progress',
-    body: 'Real-time insights into your strengths and weak spots, so you always know what to study next.',
+    overline: t('SMART ANALYTICS'),
+    title: t('Track every\nstep of progress'),
+    body: t('Real-time insights into your strengths and weak spots, so you always know what to study next.'),
   },
   {
     key: 'achieve',
     art: 'achieve',
-    overline: 'STAY MOTIVATED',
-    title: 'Learn, earn,\nachieve more',
-    body: 'Streaks, badges and rewards keep you coming back — learning has never felt this good.',
+    overline: t('STAY MOTIVATED'),
+    title: t('Learn, earn,\nachieve more'),
+    body: t('Streaks, badges and rewards keep you coming back — learning has never felt this good.'),
   },
 ];
 
 export const OnboardingScreen: React.FC<Props> = ({ navigation }) => {
+  const { t } = useT('auth');
+  const slides = buildSlides(t);
   const scrollX = useRef(new Animated.Value(0)).current;
   const scrollRef = useRef<any>(null);
   const [index, setIndex] = useState(0);
-  const isLast = index === SLIDES.length - 1;
+  const isLast = index === slides.length - 1;
 
   // Slow orbit-ring rotation + gentle floating of the hero art (native driver).
   const spin = useRef(new Animated.Value(0)).current;
@@ -132,7 +135,7 @@ export const OnboardingScreen: React.FC<Props> = ({ navigation }) => {
           </View>
           {!isLast && (
             <TouchableOpacity onPress={() => navigation.navigate('Login')} hitSlop={10}>
-              <Text style={styles.skip}>Skip</Text>
+              <Text style={styles.skip}>{t('Skip')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -147,7 +150,7 @@ export const OnboardingScreen: React.FC<Props> = ({ navigation }) => {
           scrollEventThrottle={16}
           style={styles.fill}
         >
-          {SLIDES.map((s, i) => {
+          {slides.map((s, i) => {
             const inputRange = [(i - 1) * W, i * W, (i + 1) * W];
             const artScale = scrollX.interpolate({ inputRange, outputRange: [0.72, 1, 0.72], extrapolate: 'clamp' });
             const artTranslate = scrollX.interpolate({ inputRange, outputRange: [W * 0.22, 0, -W * 0.22], extrapolate: 'clamp' });
@@ -175,7 +178,7 @@ export const OnboardingScreen: React.FC<Props> = ({ navigation }) => {
 
                 {/* Copy */}
                 <Animated.View style={[styles.copy, { opacity: textOpacity, transform: [{ translateX: textTranslate }] }]}>
-                  <Text style={styles.overline}>{s.overline}</Text>
+                  <Text style={[styles.overline, untracked(s.overline)]}>{s.overline}</Text>
                   <Text style={styles.title}>{s.title}</Text>
                   <Text style={styles.body}>{s.body}</Text>
                 </Animated.View>
@@ -187,7 +190,7 @@ export const OnboardingScreen: React.FC<Props> = ({ navigation }) => {
         {/* Footer: dots + CTA */}
         <View style={styles.footer}>
           <View style={styles.dots}>
-            {SLIDES.map((_, i) => {
+            {slides.map((_, i) => {
               const inputRange = [(i - 1) * W, i * W, (i + 1) * W];
               // Active page = a gold star; the rest stay circular dots (crossfade).
               const starOpacity = scrollX.interpolate({ inputRange, outputRange: [0, 1, 0], extrapolate: 'clamp' });
@@ -207,14 +210,14 @@ export const OnboardingScreen: React.FC<Props> = ({ navigation }) => {
           </View>
 
           <Button
-            label={isLast ? 'Get Started →' : 'Next'}
+            label={isLast ? t('Get Started →') : t('Next')}
             variant="gold"
             onPress={next}
             style={styles.cta}
           />
           <TouchableOpacity onPress={() => navigation.navigate('Login')} hitSlop={8}>
             <Text style={styles.signin}>
-              I already have an account <Text style={styles.signinBold}>Sign in</Text>
+              {t('I already have an account')} <Text style={styles.signinBold}>{t('Sign in')}</Text>
             </Text>
           </TouchableOpacity>
         </View>

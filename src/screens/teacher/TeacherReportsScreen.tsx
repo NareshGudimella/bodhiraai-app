@@ -1,38 +1,36 @@
 /**
- * Teacher · Reports — class analytics. The hero ring + per-class list and the
- * headline stats are wired to GET /teacher/home via TeacherApi.home(). The
- * weekly-submissions chart and topic-mastery breakdown remain static: no
- * TeacherApi method aggregates submissions-by-day or topic mastery, and the
- * per-quiz analytics endpoint needs a specific quizId this screen doesn't have.
+ * Teacher · Reports — class analytics, all from the API: the hero ring, headline
+ * stats, class list and recent submissions come from GET /teacher/home
+ * (TeacherApi.home()); the quiz results list comes from GET /teacher/quizzes
+ * (TeacherApi.quizzes()) and opens per-quiz analytics. There is no endpoint for
+ * submissions-by-day or topic mastery, so those sections are not shown.
  */
-import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Animated, Easing, Alert, RefreshControl } from 'react-native';
+import React from 'react';
+import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
-import { Button } from '../../components/common/Button';
 import { CircularProgress } from '../../components/common/CircularProgress';
 import { LoadingState, ErrorState, EmptyState } from '../../components/common/ScreenStates';
-import { Entrance, AnimatedCounter, Shimmer } from '../../components/common/anim';
+import { Entrance, PressableScale, AnimatedCounter, Shimmer } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
-import { Icon } from '../../components/common/Icon';
 import { useApi } from '../../hooks/useApi';
 import { TeacherApi } from '../../api';
+import { useT } from '../../i18n';
 
-// Static — no TeacherApi method exposes submissions-by-day or topic mastery yet.
-const SUBMISSIONS = [32, 41, 28, 45, 38, 22, 12]; // this week
-const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const TOPICS_STRONG = ['Kinematics', 'Electrostatics', 'Algebra'];
-const TOPICS_WEAK = ['Wave Optics', 'Organic Chemistry', 'Calculus'];
-
-export const TeacherReportsScreen: React.FC<{ navigation: any }> = () => {
+export const TeacherReportsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+  const { t } = useT('teacher');
   const home = useApi(signal => TeacherApi.home(signal), []);
+  const quizzesReq = useApi(signal => TeacherApi.quizzes(signal), []);
   const data = home.data;
+  const quizzes = quizzesReq.data ?? [];
+  const recent = data?.recentSubmissions ?? [];
+  const onRefresh = () => { home.refetch(); quizzesReq.refetch(); };
 
   const stats = data?.stats;
-  const overall = stats?.attendanceToday ?? 0;
+  // Real percentage: present records today ÷ students in the teacher's classes.
+  const overall = stats?.attendanceTodayPercent ?? 0;
   const classes = data?.classes ?? [];
-  const submissionsTotal = SUBMISSIONS.reduce((a, b) => a + b, 0);
 
   return (
     <View style={styles.container}>
@@ -41,21 +39,27 @@ export const TeacherReportsScreen: React.FC<{ navigation: any }> = () => {
       <LinearGradient colors={['#1A0A0C', '#2A0E13', '#3D1520']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
         <View style={styles.heroGlow} pointerEvents="none"><GlowBlob size={220} /></View>
         <SafeAreaView edges={['top']}>
-          <Text style={styles.heading}>Reports</Text>
+          <Text style={styles.heading}>{t('Reports')}</Text>
           <Entrance index={0} style={styles.heroCard}>
             <Shimmer />
             <CircularProgress size={104} strokeWidth={10} progress={overall} trackColor="rgba(245,232,208,0.14)">
               <View style={styles.ringCenter}>
                 <AnimatedCounter value={`${overall}%`} style={styles.ringPct} />
-                <Text style={styles.ringLbl}>Attendance</Text>
+                <Text style={styles.ringLbl}>{t('Attendance')}</Text>
               </View>
             </CircularProgress>
             <View style={styles.heroInfo}>
-              <Text style={styles.heroInfoTitle}>All classes · today</Text>
+              <Text style={styles.heroInfoTitle}>{t('All classes · today')}</Text>
               <Text style={styles.heroInfoSub}>
                 {stats
-                  ? `${stats.students} students across ${stats.classes} ${stats.classes === 1 ? 'class' : 'classes'}. ${stats.pending} ${stats.pending === 1 ? 'submission' : 'submissions'} pending review.`
-                  : 'Loading class performance…'}
+                  ? (stats.classes === 1
+                      ? t('{students} students across {n} class.', { students: stats.students, n: stats.classes })
+                      : t('{students} students across {n} classes.', { students: stats.students, n: stats.classes })) +
+                    ' ' +
+                    (stats.pending === 1
+                      ? t('{n} submission pending review.', { n: stats.pending })
+                      : t('{n} submissions pending review.', { n: stats.pending }))
+                  : t('Loading class performance…')}
               </Text>
             </View>
           </Entrance>
@@ -71,24 +75,20 @@ export const TeacherReportsScreen: React.FC<{ navigation: any }> = () => {
           style={styles.sheet}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={home.refreshing} onRefresh={home.refetch} tintColor={Colors.primary} />}
+          refreshControl={<RefreshControl refreshing={home.refreshing || quizzesReq.refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
         >
-          <Entrance index={0}>
-            <Button label="Export report" variant="outline" icon={<Icon name="upload" size={15} color={Colors.brand} />} onPress={() => Alert.alert('Export', 'A PDF/CSV export will be available in v1.')} />
-          </Entrance>
-
           {/* Classes overview (live) */}
           <Entrance index={1} style={styles.card}>
-            <Text style={styles.cardTitle}>Classes overview</Text>
+            <Text style={styles.cardTitle}>{t('Classes overview')}</Text>
             {classes.length === 0 ? (
-              <EmptyState icon="library" title="No classes" sub="Classes assigned to you will appear here." />
+              <EmptyState icon="library" title={t('No classes')} sub={t('Classes assigned to you will appear here.')} />
             ) : (
               classes.map((c, i) => (
                 <View key={c.id} style={[styles.classRow, i < classes.length - 1 && styles.divider]}>
                   <View style={{ flex: 1 }}>
                     <View style={styles.classTop}>
                       <Text style={styles.className}>{c.name}</Text>
-                      <Text style={styles.classPct}>{c.students} students</Text>
+                      <Text style={styles.classPct}>{t('{n} students', { n: c.students })}</Text>
                     </View>
                   </View>
                 </View>
@@ -96,53 +96,53 @@ export const TeacherReportsScreen: React.FC<{ navigation: any }> = () => {
             )}
           </Entrance>
 
-          {/* Weekly submissions (static — no daily-aggregate endpoint) */}
+          {/* Quiz results (live) */}
           <Entrance index={2} style={styles.card}>
-            <View style={styles.cardHead}>
-              <Text style={styles.cardTitle}>Submissions this week</Text>
-              <View style={styles.totalChip}><Text style={styles.totalChipTxt}>{submissionsTotal} total</Text></View>
-            </View>
-            <View style={styles.barsRow}>
-              {SUBMISSIONS.map((v, i) => (
-                <Bar key={i} pct={v / Math.max(...SUBMISSIONS)} label={DOW[i]} delay={i * 70} active={i === SUBMISSIONS.length - 1} />
-              ))}
-            </View>
+            <Text style={styles.cardTitle}>{t('Quiz results')}</Text>
+            {quizzesReq.loading && !quizzesReq.data ? (
+              <LoadingState />
+            ) : quizzesReq.error && !quizzesReq.data ? (
+              <ErrorState message={quizzesReq.error} onRetry={quizzesReq.refetch} />
+            ) : quizzes.length === 0 ? (
+              <EmptyState icon="chart" title={t('No quizzes yet')} sub={t('Quizzes you create on the web appear here with their results.')} />
+            ) : (
+              quizzes.map((q, i) => (
+                <PressableScale
+                  key={q.id}
+                  style={[styles.classRow, i < quizzes.length - 1 && styles.divider]}
+                  onPress={() => navigation.navigate('TeacherQuizAnalytics', { quizId: q.id, title: q.title })}
+                >
+                  <View style={styles.classTop}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.className} numberOfLines={1}>{q.title}</Text>
+                      <Text style={styles.subMeta} numberOfLines={1}>{[q.subject, q.questionsCount === 1 ? t('{n} question', { n: q.questionsCount }) : t('{n} questions', { n: q.questionsCount })].filter(Boolean).join(' · ')}</Text>
+                    </View>
+                    <Text style={styles.classPct}>{q.attemptsCount === 1 ? t('{n} attempt', { n: q.attemptsCount }) : t('{n} attempts', { n: q.attemptsCount })} ›</Text>
+                  </View>
+                </PressableScale>
+              ))
+            )}
           </Entrance>
 
-          {/* Topic mastery (static — no topic-mastery endpoint) */}
-          <Entrance index={3} style={styles.card}>
-            <Text style={styles.cardTitle}>Topic mastery</Text>
-            <View style={styles.topicBlock}>
-              <View style={styles.topicLabelRow}><View style={[styles.topicDot, { backgroundColor: Colors.success }]} /><Text style={styles.topicLabel}>Strong</Text></View>
-              <View style={styles.tagWrap}>
-                {TOPICS_STRONG.map(t => <View key={t} style={[styles.topicTag, { backgroundColor: Colors.successLight }]}><Text style={[styles.topicTagTxt, { color: Colors.success }]}>{t}</Text></View>)}
-              </View>
-            </View>
-            <View style={[styles.topicBlock, { marginTop: 14 }]}>
-              <View style={styles.topicLabelRow}><View style={[styles.topicDot, { backgroundColor: Colors.danger }]} /><Text style={styles.topicLabel}>Needs work</Text></View>
-              <View style={styles.tagWrap}>
-                {TOPICS_WEAK.map(t => <View key={t} style={[styles.topicTag, { backgroundColor: Colors.dangerLight }]}><Text style={[styles.topicTagTxt, { color: Colors.danger }]}>{t}</Text></View>)}
-              </View>
-            </View>
-          </Entrance>
+          {/* Recent submissions (live) */}
+          {recent.length > 0 && (
+            <Entrance index={3} style={styles.card}>
+              <Text style={styles.cardTitle}>{t('Recent submissions')}</Text>
+              {recent.map((r, i) => (
+                <View key={r.id} style={[styles.classRow, i < recent.length - 1 && styles.divider]}>
+                  <View style={styles.classTop}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.className} numberOfLines={1}>{r.assignmentTitle}</Text>
+                      <Text style={styles.subMeta} numberOfLines={1}>{r.student} · {r.className}</Text>
+                    </View>
+                    <Text style={[styles.classPct, { color: r.graded ? Colors.success : Colors.warning }]}>{r.graded ? t('Graded', { ctx: 'submission status: marks given' }) : t('To grade', { ctx: 'submission waiting for the teacher to mark it' })}</Text>
+                  </View>
+                </View>
+              ))}
+            </Entrance>
+          )}
         </ScrollView>
       )}
-    </View>
-  );
-};
-
-const Bar: React.FC<{ pct: number; label: string; delay: number; active: boolean }> = ({ pct, label, delay, active }) => {
-  const h = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const a = Animated.timing(h, { toValue: pct, duration: 700, delay, easing: Easing.out(Easing.cubic), useNativeDriver: false });
-    a.start();
-    return () => a.stop();
-  }, [h, pct, delay]);
-  const height = h.interpolate({ inputRange: [0, 1], outputRange: ['8%', '100%'] });
-  return (
-    <View style={styles.barCol}>
-      <View style={styles.barTrack}><Animated.View style={[styles.barFill, { height }, active && styles.barFillActive]} /></View>
-      <Text style={[styles.barLbl, active && styles.barLblActive]}>{label}</Text>
     </View>
   );
 };
@@ -173,20 +173,5 @@ const styles = StyleSheet.create({
   classTop: { flexDirection: 'row', justifyContent: 'space-between' },
   className: { fontSize: 13, fontWeight: '700', color: Colors.text },
   classPct: { fontSize: 13, fontWeight: '800', color: Colors.text2 },
-
-  barsRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 96 },
-  barCol: { flex: 1, alignItems: 'center', gap: 8 },
-  barTrack: { width: 16, height: 74, backgroundColor: Colors.bg2, borderRadius: Radius.full, overflow: 'hidden', justifyContent: 'flex-end' },
-  barFill: { width: '100%', borderRadius: Radius.full, backgroundColor: Colors.primary + '99' },
-  barFillActive: { backgroundColor: Colors.primary },
-  barLbl: { fontSize: 10, fontWeight: '700', color: Colors.text3 },
-  barLblActive: { color: Colors.primaryDark },
-
-  topicBlock: { gap: 8 },
-  topicLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  topicDot: { width: 9, height: 9, borderRadius: 3 },
-  topicLabel: { fontSize: 12, fontWeight: '800', color: Colors.text },
-  tagWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  topicTag: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: Radius.full },
-  topicTagTxt: { fontSize: 11.5, fontWeight: '700' },
+  subMeta: { fontSize: 11, color: Colors.text2, marginTop: 2 },
 });

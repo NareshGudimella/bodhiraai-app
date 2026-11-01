@@ -7,7 +7,7 @@ import {
   StatusBar,
   TouchableOpacity,
   Animated,
-  Easing,
+  Alert,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,6 +16,12 @@ import { Icon, IconName } from '../../components/common/Icon';
 import { Button } from '../../components/common/Button';
 import { Entrance, PressableScale, AnimatedCounter, Pulse } from '../../components/common/anim';
 import { ConfirmDialog, SuccessModal } from '../../components/common/PremiumModals';
+import { LoadingState, ErrorState } from '../../components/common/ScreenStates';
+import { useApi } from '../../hooks/useApi';
+import { useAsyncAction } from '../../hooks/useAsyncAction';
+import { useAuth } from '../../context/AuthContext';
+import { StudentApi, openWebPage } from '../../api';
+import { useT } from '../../i18n';
 
 type Period = 'monthly' | 'yearly';
 
@@ -27,56 +33,43 @@ interface Plan {
   monthly: number;
   yearly: number;
   accent: string;
-  popular?: boolean;
   features: string[];
 }
 
-const PLANS: Plan[] = [
-  {
-    id: 'free',
-    name: 'Starter',
-    icon: 'book',
-    tagline: 'The essentials to get going',
-    monthly: 0,
-    yearly: 0,
-    accent: '#6B4A38',
-    features: ['Access to 2 subjects', 'Basic practice quizzes', 'Community doubt forum', 'Progress tracking'],
-  },
-  {
-    id: 'pro',
-    name: 'Pro Learner',
-    icon: 'rocket',
-    tagline: 'Everything you need to excel',
-    monthly: 299,
-    yearly: 2499,
-    accent: '#C49560',
-    popular: true,
-    features: ['All subjects & chapters', 'Unlimited AI doubt solver', 'Live classes & recordings', 'Full quiz analytics', 'Downloadable notes (PDF)'],
-  },
-  {
-    id: 'premium',
-    name: 'Premium',
-    icon: 'trophy',
-    tagline: 'For toppers who want it all',
-    monthly: 499,
-    yearly: 3999,
-    accent: '#7A1322',
-    features: ['Everything in Pro', '1-on-1 mentor sessions', 'Personalised study plan', 'Priority AI responses', 'Exclusive masterclasses'],
-  },
+// Look only; names, prices and features come from GET /billing/paywall.
+const LOOKS: { icon: IconName; accent: string }[] = [
+  { icon: 'rocket', accent: '#C49560' },
+  { icon: 'trophy', accent: '#7A1322' },
 ];
 
 export const SubscriptionScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const [period, setPeriod] = useState<Period>('yearly');
-  const [selected, setSelected] = useState<string>('pro');
-  const plan = PLANS.find(p => p.id === selected)!;
+  const { refresh } = useAuth();
+  const { t, locale } = useT('student');
+  const paywall = useApi(signal => StudentApi.paywall(signal), []);
+  const PLANS: Plan[] = Object.entries(paywall.data?.plans ?? {}).map(([id, p], i) => ({
+    id,
+    ...p,
+    ...LOOKS[i % LOOKS.length],
+  }));
+  const current = paywall.data?.subscription ?? null;
 
-  // Premium payment flow: confirm dialog → simulated charge → success animation.
+  const [period, setPeriod] = useState<Period>('yearly');
+  const [selected, setSelected] = useState<string | null>(null);
+  const plan = PLANS.find(p => p.id === selected) ?? PLANS[0];
+
+  // Yearly saving vs 12 monthly payments, from the real prices.
+  const yearlySaving = PLANS.reduce(
+    (best, p) => (p.monthly > 0 ? Math.max(best, Math.round((1 - p.yearly / (p.monthly * 12)) * 100)) : best),
+    0,
+  );
+
+  // Payment flow: confirm dialog → POST /billing/paywall/checkout → either the
+  // plan is active (demo mode) or the web checkout opens to take the payment.
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
-  const [paying, setPaying] = useState(false);
+  const [webPayOpen, setWebPayOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
-  const payTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (payTimer.current) clearTimeout(payTimer.current); }, []);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const checkout = useAsyncAction();
 
   // Animated sliding pill for the billing toggle.
   const [trackW, setTrackW] = useState(0);
@@ -93,24 +86,41 @@ export const SubscriptionScreen: React.FC<{ navigation: any }> = ({ navigation }
   }, [period, segW, pillX]);
 
   const priceFor = (p: Plan) => (period === 'monthly' ? p.monthly : p.yearly);
-  const periodLabel = period === 'monthly' ? '/mo' : '/yr';
+  const periodLabel = period === 'monthly' ? t('/mo', { ctx: 'per month, after a price' }) : t('/yr', { ctx: 'per year, after a price' });
 
-  const subscribe = () => {
-    if (plan.monthly === 0) {
-      setInfoOpen(true);
+  const subscribe = () => setConfirmOpen(true);
+
+  const pay = async () => {
+    if (!plan) return;
+    const result = await checkout.run(() => StudentApi.paywallCheckout(plan.id, period));
+    setConfirmOpen(false);
+    if (!result) {
+      Alert.alert(t('Couldn’t start checkout'), checkout.error ?? t('Please try again.'));
       return;
     }
-    setConfirmOpen(true);
+    if (result.kind === 'active') {
+      setSuccessMsg(result.message);
+      setSuccessOpen(true);
+      paywall.refetch();
+      void refresh();
+      return;
+    }
+    // Live billing: the payment itself happens on the web checkout page.
+    // A one-time sign-in link, so the browser doesn't ask for the password again.
+    void openWebPage(`/checkout/${result.subscriptionId}`);
+    setWebPayOpen(true);
   };
 
-  const pay = () => {
-    setPaying(true);
-    payTimer.current = setTimeout(() => {
-      setPaying(false);
-      setConfirmOpen(false);
-      setSuccessOpen(true);
-    }, 1300);
-  };
+  if (paywall.loading && !paywall.data) {
+    return <View style={styles.container}><LoadingState /></View>;
+  }
+  if (paywall.error || !plan) {
+    return (
+      <View style={styles.container}>
+        <ErrorState message={paywall.error ?? t('No plans are available right now.')} onRetry={paywall.refetch} />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -123,7 +133,7 @@ export const SubscriptionScreen: React.FC<{ navigation: any }> = ({ navigation }
             <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
               <Text style={styles.backIcon}>‹</Text>
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Go Premium</Text>
+            <Text style={styles.headerTitle}>{t('Go Premium')}</Text>
             <View style={{ width: 38 }} />
           </View>
 
@@ -131,8 +141,14 @@ export const SubscriptionScreen: React.FC<{ navigation: any }> = ({ navigation }
             <Pulse style={styles.heroIcon}>
               <Icon name="rocket" size={26} color={Colors.primary} />
             </Pulse>
-            <Text style={styles.heroTitle}>Unlock your full potential</Text>
-            <Text style={styles.heroSub}>Pick a plan and learn without limits.</Text>
+            <Text style={styles.heroTitle}>{t('Unlock your full potential')}</Text>
+            <Text style={styles.heroSub}>
+              {current
+                ? current.days_remaining != null
+                  ? t('Current plan: {plan} · {days} days left', { plan: paywall.data?.plans[current.plan]?.name ?? current.plan, days: current.days_remaining })
+                  : t('Current plan: {plan}', { plan: paywall.data?.plans[current.plan]?.name ?? current.plan })
+                : t('Pick a plan and learn without limits.')}
+            </Text>
           </Entrance>
 
           {/* Billing toggle */}
@@ -142,11 +158,11 @@ export const SubscriptionScreen: React.FC<{ navigation: any }> = ({ navigation }
                 <Animated.View style={[styles.togglePill, { width: segW, transform: [{ translateX: pillX }] }]} />
               )}
               <TouchableOpacity style={styles.toggleSeg} activeOpacity={0.8} onPress={() => setPeriod('monthly')}>
-                <Text style={[styles.toggleTxt, period === 'monthly' && styles.toggleTxtActive]}>Monthly</Text>
+                <Text style={[styles.toggleTxt, period === 'monthly' && styles.toggleTxtActive]}>{t('Monthly', { ctx: 'billing period toggle' })}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.toggleSeg} activeOpacity={0.8} onPress={() => setPeriod('yearly')}>
-                <Text style={[styles.toggleTxt, period === 'yearly' && styles.toggleTxtActive]}>Yearly</Text>
-                <View style={styles.saveBadge}><Text style={styles.saveTxt}>SAVE 30%</Text></View>
+                <Text style={[styles.toggleTxt, period === 'yearly' && styles.toggleTxtActive]}>{t('Yearly', { ctx: 'billing period toggle' })}</Text>
+                {yearlySaving > 0 && <View style={styles.saveBadge}><Text style={styles.saveTxt}>{t('SAVE {pct}%', { pct: yearlySaving })}</Text></View>}
               </TouchableOpacity>
             </View>
           </Entrance>
@@ -156,7 +172,7 @@ export const SubscriptionScreen: React.FC<{ navigation: any }> = ({ navigation }
       {/* Plans */}
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {PLANS.map((p, i) => {
-          const isSel = p.id === selected;
+          const isSel = p.id === plan.id;
           return (
             <Entrance key={p.id} index={i + 2}>
               <PressableScale
@@ -168,11 +184,6 @@ export const SubscriptionScreen: React.FC<{ navigation: any }> = ({ navigation }
                 scaleTo={0.98}
                 onPress={() => setSelected(p.id)}
               >
-                {p.popular && (
-                  <View style={[styles.popularBadge, { backgroundColor: p.accent }]}>
-                    <Text style={styles.popularTxt}>★ MOST POPULAR</Text>
-                  </View>
-                )}
                 <View style={styles.planTop}>
                   <View style={[styles.planIcon, { backgroundColor: p.accent + '1A' }]}>
                     <Icon name={p.icon} size={22} color={p.accent} />
@@ -189,7 +200,7 @@ export const SubscriptionScreen: React.FC<{ navigation: any }> = ({ navigation }
                 <View style={styles.priceRow}>
                   <Text style={[styles.currency, { color: p.accent }]}>₹</Text>
                   <AnimatedCounter value={priceFor(p)} style={[styles.price, { color: p.accent }]} />
-                  <Text style={styles.period}>{p.monthly === 0 ? 'Free forever' : periodLabel}</Text>
+                  <Text style={styles.period}>{periodLabel}</Text>
                 </View>
 
                 <View style={styles.divider} />
@@ -210,12 +221,16 @@ export const SubscriptionScreen: React.FC<{ navigation: any }> = ({ navigation }
         <Entrance index={6} style={styles.trustRow}>
           <View style={styles.trustItem}>
             <Icon name="lock" size={14} color={Colors.text3} />
-            <Text style={styles.trustTxt}>Secure payment</Text>
+            <Text style={styles.trustTxt}>{t('Secure payment')}</Text>
           </View>
-          <View style={styles.trustItem}>
-            <Icon name="checkmark" size={14} color={Colors.text3} />
-            <Text style={styles.trustTxt}>Cancel anytime</Text>
-          </View>
+        </Entrance>
+
+        <Entrance index={7}>
+          <PressableScale style={styles.invoicesLink} onPress={() => navigation.navigate('Invoices')}>
+            <Icon name="card" size={18} color={Colors.primary} />
+            <Text style={styles.invoicesTxt}>{t('Invoices', { ctx: 'screen title, payment receipts' })}</Text>
+            <Text style={styles.invoicesChevron}>›</Text>
+          </PressableScale>
         </Entrance>
       </ScrollView>
 
@@ -225,11 +240,11 @@ export const SubscriptionScreen: React.FC<{ navigation: any }> = ({ navigation }
           <View style={styles.footerPrice}>
             <Text style={styles.footerPlan}>{plan.name}</Text>
             <Text style={styles.footerAmt}>
-              {plan.monthly === 0 ? 'Free' : `₹${priceFor(plan).toLocaleString('en-IN')}${periodLabel}`}
+              {`₹${priceFor(plan).toLocaleString(locale)}${periodLabel}`}
             </Text>
           </View>
           <Button
-            label={plan.monthly === 0 ? 'Continue Free' : `Subscribe →`}
+            label={t('Subscribe →')}
             variant="primary"
             fullWidth={false}
             onPress={subscribe}
@@ -242,31 +257,33 @@ export const SubscriptionScreen: React.FC<{ navigation: any }> = ({ navigation }
         visible={confirmOpen}
         icon="card"
         tone="primary"
-        title={`Subscribe to ${plan.name}`}
-        message={`You'll pay ₹${priceFor(plan).toLocaleString('en-IN')} ${period === 'monthly' ? 'per month' : 'per year'}. Cancel anytime.`}
-        confirmLabel={`Pay ₹${priceFor(plan).toLocaleString('en-IN')}`}
-        cancelLabel="Cancel"
-        loading={paying}
+        title={t('Subscribe to {plan}', { plan: plan.name })}
+        message={period === 'monthly'
+          ? t("You'll pay ₹{price} per month.", { price: priceFor(plan).toLocaleString(locale) })
+          : t("You'll pay ₹{price} per year.", { price: priceFor(plan).toLocaleString(locale) })}
+        confirmLabel={t('Pay ₹{price}', { price: priceFor(plan).toLocaleString(locale) })}
+        cancelLabel={t('Cancel')}
+        loading={checkout.submitting}
         onConfirm={pay}
         onCancel={() => setConfirmOpen(false)}
       />
 
       <ConfirmDialog
-        visible={infoOpen}
-        icon="book"
+        visible={webPayOpen}
+        icon="card"
         tone="primary"
-        title="You’re on Starter"
-        message="The free plan is already active. Upgrade any time for more."
-        confirmLabel="Got it"
-        onConfirm={() => setInfoOpen(false)}
-        onCancel={() => setInfoOpen(false)}
+        title={t('Finish paying in your browser')}
+        message={t('The checkout page has opened in your browser. Complete the payment there; your plan activates as soon as the payment is confirmed.')}
+        confirmLabel={t('Done', { ctx: 'button: I have finished paying' })}
+        onConfirm={() => { setWebPayOpen(false); paywall.refetch(); void refresh(); }}
+        onCancel={() => setWebPayOpen(false)}
       />
 
       <SuccessModal
         visible={successOpen}
-        title="Payment successful"
-        message={`Welcome to Bodhira ${plan.name}! Enjoy your new features.`}
-        buttonLabel="Start learning"
+        title={t('Plan active')}
+        message={successMsg ?? t('{plan} is now active.', { plan: plan.name })}
+        buttonLabel={t('Start learning')}
         onClose={() => setSuccessOpen(false)}
       />
     </View>
@@ -308,8 +325,6 @@ const styles = StyleSheet.create({
   // Plans
   scroll: { padding: 16, gap: 14, paddingBottom: 24 },
   planCard: { backgroundColor: Colors.white, borderRadius: Radius.xl, padding: 16, ...Shadow.sm },
-  popularBadge: { position: 'absolute', top: 0, right: 16, paddingHorizontal: 10, paddingVertical: 4, borderBottomLeftRadius: Radius.md, borderBottomRightRadius: Radius.md },
-  popularTxt: { fontSize: 9, fontWeight: '900', color: Colors.brand, letterSpacing: 0.4 },
   planTop: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14, marginTop: 4 },
   planIcon: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   planName: { fontSize: 16, fontWeight: '800', color: Colors.text },
@@ -327,6 +342,9 @@ const styles = StyleSheet.create({
 
   trustRow: { flexDirection: 'row', justifyContent: 'center', gap: 22, paddingTop: 6 },
   trustItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  invoicesLink: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.white, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border2, padding: 14, ...Shadow.sm },
+  invoicesTxt: { flex: 1, fontSize: 14, fontWeight: '700', color: Colors.text },
+  invoicesChevron: { fontSize: 22, color: Colors.text3 },
   trustTxt: { fontSize: 11, color: Colors.text3, fontWeight: '600' },
 
   // Sticky CTA

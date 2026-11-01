@@ -7,9 +7,11 @@ import { Icon } from '../../components/common/Icon';
 import { Entrance, PressableScale } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { useLanguage, LANGUAGES } from '../../context/LanguageContext';
+import { useT } from '../../i18n';
 
 export const LanguageScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { language, setLanguage } = useLanguage();
+  const { t } = useT('student');
 
   return (
     <View style={styles.container}>
@@ -22,8 +24,8 @@ export const LanguageScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}><Text style={styles.backIcon}>‹</Text></TouchableOpacity>
             <View style={{ width: 40 }} />
           </View>
-          <Text style={styles.title}>Language</Text>
-          <Text style={styles.subtitle}>Choose your preferred language</Text>
+          <Text style={styles.title}>{t('Language')}</Text>
+          <Text style={styles.subtitle}>{t('Choose your preferred language')}</Text>
         </SafeAreaView>
       </LinearGradient>
 
@@ -50,7 +52,7 @@ export const LanguageScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
 
         <View style={styles.note}>
           <Icon name="warning" size={14} color={Colors.text3} />
-          <Text style={styles.noteTxt}>More languages are on the way. Your choice is saved on this device.</Text>
+          <Text style={styles.noteTxt}>{t('More languages are on the way. Your choice is saved on your account and this device.')}</Text>
         </View>
       </ScrollView>
     </View>

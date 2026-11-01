@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '../../theme';
 import { Icon } from '../../components/common/Icon';
 import { OrbitRing, GlowBlob } from '../../components/illustrations/OnboardingArt';
+import { untracked, useT } from '../../i18n';
 
 /**
  * Animated splash shown while the app restores the stored token. A rotating
@@ -12,6 +13,7 @@ import { OrbitRing, GlowBlob } from '../../components/illustrations/OnboardingAr
  * indeterminate gold bar tracks the load.
  */
 export const BootScreen: React.FC = () => {
+  const { t } = useT('auth');
   const spin = useRef(new Animated.Value(0)).current;
   const pulse = useRef(new Animated.Value(0)).current;
   const intro = useRef(new Animated.Value(0)).current;
@@ -60,7 +62,7 @@ export const BootScreen: React.FC = () => {
 
           <Animated.View style={{ opacity: intro, transform: [{ translateY: introY }], alignItems: 'center' }}>
             <Text style={styles.brand}>Bodhira</Text>
-            <Text style={styles.tagline}>AI-POWERED LEARNING</Text>
+            <Text style={[styles.tagline, untracked(t('AI-POWERED LEARNING'))]}>{t('AI-POWERED LEARNING')}</Text>
           </Animated.View>
 
           <View style={styles.barTrack}>

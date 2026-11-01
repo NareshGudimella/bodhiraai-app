@@ -4,7 +4,7 @@
  * Wired to GET /teacher/classes (selector) and GET /teacher/classes/{id}
  * (roster + summary) via TeacherApi.classes() / TeacherApi.klass().
  */
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,17 +14,37 @@ import { LoadingState, ErrorState, EmptyState } from '../../components/common/Sc
 import { Entrance, PressableScale, AnimatedCounter, Shimmer } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { Icon, IconName } from '../../components/common/Icon';
+import { Button } from '../../components/common/Button';
 import { useApi } from '../../hooks/useApi';
 import { TeacherApi } from '../../api';
+import { Avatar } from '../../components/common/Avatar';
+import { dateTimeLoc } from './teacherKit';
+import { useT } from '../../i18n';
 
-const ini = (n: string) => n.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
+/** Dot colour for today's attendance mark. */
+const MARK_COLOR: Record<string, string> = { present: Colors.success, absent: Colors.danger, late: Colors.warning, excused: '#2F4DA0' };
 
-export const TeacherStudentsScreen: React.FC<{ navigation: any }> = () => {
+/** Account status pill colours: active / on hold / blocked. */
+const ACCOUNT: Record<string, { fg: string; bg: string }> = {
+  active: { fg: Colors.success, bg: Colors.successLight },
+  on_hold: { fg: Colors.warning, bg: Colors.warningLight },
+  blocked: { fg: Colors.danger, bg: Colors.dangerLight },
+};
+
+export const TeacherStudentsScreen: React.FC<{ navigation: any; route?: any }> = ({ navigation, route }) => {
   const theme = useTheme();
+  const { t, locale } = useT('teacher');
   const [clsIdx, setClsIdx] = useState(0);
 
   const classesReq = useApi(signal => TeacherApi.classes(signal), []);
-  const classes = classesReq.data ?? [];
+  const classes = useMemo(() => classesReq.data ?? [], [classesReq.data]);
+  // Opened from the Profile tab with { classId }: jump to that class.
+  const wantedClass: number | undefined = route?.params?.classId;
+  useEffect(() => {
+    if (wantedClass == null) return;
+    const i = classes.findIndex(c => c.id === wantedClass);
+    if (i >= 0) setClsIdx(i);
+  }, [wantedClass, classes]);
   const selected = classes[clsIdx] ?? null;
   const selectedId = selected?.id ?? null;
 
@@ -37,15 +57,46 @@ export const TeacherStudentsScreen: React.FC<{ navigation: any }> = () => {
     [selectedId],
   );
 
+  // Back from the add / edit form: reload the roster (skip the first focus, the screen just loaded).
+  const firstFocus = useRef(true);
+  const refetchRoster = detail.refetch;
+  useEffect(() => {
+    const unsub = navigation.addListener('focus', () => {
+      if (firstFocus.current) { firstFocus.current = false; return; }
+      refetchRoster();
+    });
+    return unsub;
+  }, [navigation, refetchRoster]);
+
+  const markLabel = (st: string): string => {
+    switch (st) {
+      case 'present': return t('Present', { ctx: 'attendance mark' });
+      case 'absent': return t('Absent', { ctx: 'attendance mark' });
+      case 'late': return t('Late', { ctx: 'attendance mark' });
+      case 'excused': return t('Excused', { ctx: 'attendance mark' });
+      default: return st;
+    }
+  };
+  const accountLabel = (st: string): string => {
+    switch (st) {
+      case 'active': return t('Active', { ctx: 'student account status' });
+      case 'on_hold': return t('On hold', { ctx: 'student account status' });
+      case 'blocked': return t('Blocked', { ctx: 'student account status' });
+      default: return st;
+    }
+  };
+  const dueLabel = (iso: string | null) => (iso ? t('Due {date}', { date: dateTimeLoc(iso, locale) }) : t('No due date'));
+
   const d = detail.data;
   const students = d?.students ?? [];
   const attendancePct = d?.summary.attendancePercent ?? 0;
   const presentCount = students.filter(s => s.present === true).length;
+  const markedCount = students.filter(s => s.attendanceStatus !== null).length;
 
   const summary: { icon: IconName; value: string; label: string; color: string; tint: string }[] = [
-    { icon: 'group', value: String(d?.summary.students ?? selected?.students ?? 0), label: 'Students', color: Colors.primaryDark, tint: '#FDF4E8' },
-    { icon: 'chart', value: `${attendancePct}%`, label: 'Attendance', color: Colors.success, tint: '#EDFAF4' },
-    { icon: 'library', value: String(d?.summary.subjects ?? 0), label: 'Subjects', color: '#2F4DA0', tint: '#EAF2FF' },
+    { icon: 'group', value: String(d?.summary.students ?? selected?.students ?? 0), label: t('Students', { ctx: 'number of students tile' }), color: Colors.primaryDark, tint: '#FDF4E8' },
+    { icon: 'chart', value: `${attendancePct}%`, label: t('Attendance'), color: Colors.success, tint: '#EDFAF4' },
+    { icon: 'library', value: String(d?.summary.subjects ?? 0), label: t('Subjects'), color: '#2F4DA0', tint: '#EAF2FF' },
   ];
 
   const onRefresh = () => { classesReq.refetch(); detail.refetch(); };
@@ -57,7 +108,7 @@ export const TeacherStudentsScreen: React.FC<{ navigation: any }> = () => {
       <LinearGradient colors={theme.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
         <View style={styles.heroGlow} pointerEvents="none"><GlowBlob size={220} color={theme.accent} /></View>
         <SafeAreaView edges={['top']}>
-          <Text style={styles.heading}>Students</Text>
+          <Text style={styles.heading}>{t('Students', { ctx: 'screen title: class roster' })}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
             {classes.map((c, i) => {
               const active = i === clsIdx;
@@ -74,15 +125,17 @@ export const TeacherStudentsScreen: React.FC<{ navigation: any }> = () => {
             <CircularProgress size={84} strokeWidth={8} progress={attendancePct} trackColor="rgba(245,232,208,0.14)">
               <View style={styles.ringCenter}>
                 <AnimatedCounter value={`${attendancePct}%`} style={styles.ringPct} />
-                <Text style={styles.ringLbl}>Present</Text>
+                <Text style={styles.ringLbl}>{t('Present', { ctx: 'attendance mark' })}</Text>
               </View>
             </CircularProgress>
             <View style={styles.heroInfo}>
-              <Text style={styles.heroInfoTitle}>{selected?.name ?? 'Your classes'}</Text>
+              <Text style={styles.heroInfoTitle}>{selected?.name ?? t('Your classes')}</Text>
               <Text style={styles.heroInfoSub}>
                 {students.length > 0
-                  ? `${students.length} students · ${presentCount} marked present.`
-                  : 'Select a class to view its roster.'}
+                  ? markedCount > 0
+                    ? t('{n} students · {present} present today ({marked} marked).', { n: students.length, present: presentCount, marked: markedCount })
+                    : t('{n} students · attendance not taken today.', { n: students.length })
+                  : t('Select a class to view its roster.')}
               </Text>
             </View>
           </Entrance>
@@ -100,7 +153,7 @@ export const TeacherStudentsScreen: React.FC<{ navigation: any }> = () => {
         ) : classesReq.error && !classesReq.data ? (
           <ErrorState message={classesReq.error} onRetry={classesReq.refetch} />
         ) : classes.length === 0 ? (
-          <EmptyState icon="library" title="No classes yet" sub="Classes assigned to you will appear here." />
+          <EmptyState icon="library" title={t('No classes yet')} sub={t('Classes assigned to you will appear here.')} />
         ) : (
           <>
             <Entrance index={0} style={styles.summaryGrid}>
@@ -113,8 +166,28 @@ export const TeacherStudentsScreen: React.FC<{ navigation: any }> = () => {
               ))}
             </Entrance>
 
+            {selectedId != null && (
+              <Entrance index={1}>
+                <Button
+                  label={t('Take attendance · {class}', { class: selected?.name ?? '' })}
+                  variant="primary"
+                  icon={<Icon name="attendance" size={16} color={Colors.brand} />}
+                  onPress={() => navigation.navigate('TeacherAttendance', { classId: selectedId })}
+                />
+              </Entrance>
+            )}
+
             <Entrance index={2} style={styles.listHeaderRow}>
-              <Text style={styles.sectionTitle}>Roster</Text>
+              <Text style={styles.sectionTitle}>{t('Roster')}</Text>
+              {selectedId != null && (
+                <PressableScale
+                  style={styles.addBtn}
+                  accessibilityLabel={t('Add student')}
+                  onPress={() => navigation.navigate('TeacherStudentForm', { classId: selectedId, className: selected?.name ?? '' })}
+                >
+                  <Text style={styles.addBtnTxt}>{t('+ Add student')}</Text>
+                </PressableScale>
+              )}
             </Entrance>
 
             {detail.loading && !detail.data ? (
@@ -122,31 +195,89 @@ export const TeacherStudentsScreen: React.FC<{ navigation: any }> = () => {
             ) : detail.error && !detail.data ? (
               <ErrorState message={detail.error} onRetry={detail.refetch} />
             ) : students.length === 0 ? (
-              <EmptyState icon="group" title="No students" sub="This class has no enrolled students yet." />
+              <EmptyState icon="group" title={t('No students')} sub={t('This class has no enrolled students yet.')} />
             ) : (
               students.map((s, i) => (
                 <Entrance key={s.id} index={3 + i}>
-                  <PressableScale style={styles.studentRow}>
-                    <View style={styles.studentAvatar}><Text style={styles.studentInitials}>{ini(s.name)}</Text></View>
+                  <PressableScale
+                    style={styles.studentRow}
+                    onPress={() => navigation.navigate('TeacherStudentDetail', { studentId: s.id, name: s.name })}
+                  >
+                    <Avatar uri={s.avatar} name={s.name} style={styles.studentAvatar} textStyle={styles.studentInitials} />
                     <View style={{ flex: 1 }}>
                       <View style={styles.studentTop}>
                         <Text style={styles.studentName}>{s.name}</Text>
-                        {s.present !== null && (
-                          <View style={[styles.presentDot, { backgroundColor: s.present ? Colors.success : Colors.danger }]} />
+                        {s.attendanceStatus !== null && (
+                          <View style={[styles.presentDot, { backgroundColor: MARK_COLOR[s.attendanceStatus] ?? Colors.text3 }]} />
                         )}
                       </View>
                       <Text style={styles.studentRoll}>
-                        {s.roll ? `${s.roll} · ` : ''}{s.present === null ? 'Not marked' : s.present ? 'Present' : 'Absent'}
+                        {s.roll ? `${s.roll} · ` : ''}{s.attendanceStatus === null ? t('Not marked today') : markLabel(s.attendanceStatus)}
                       </Text>
                     </View>
-                    <View style={[styles.statusPill, { backgroundColor: s.status === 'active' ? Colors.successLight : Colors.bg2 }]}>
-                      <Text style={[styles.statusTxt, { color: s.status === 'active' ? Colors.success : Colors.text2 }]}>
-                        {s.status === 'active' ? 'Active' : 'Inactive'}
+                    <View style={[styles.statusPill, { backgroundColor: (ACCOUNT[s.status] ?? ACCOUNT.active).bg }]}>
+                      <Text style={[styles.statusTxt, { color: (ACCOUNT[s.status] ?? ACCOUNT.active).fg }]}>
+                        {accountLabel(s.status)}
                       </Text>
                     </View>
+                    <PressableScale
+                      style={styles.manageBtn}
+                      accessibilityLabel={t('Manage {name}', { name: s.name })}
+                      onPress={() =>
+                        navigation.navigate('TeacherStudentForm', {
+                          classId: selectedId,
+                          className: selected?.name ?? '',
+                          studentId: s.id,
+                          name: s.name,
+                          roll: s.roll,
+                          status: s.status,
+                        })
+                      }
+                    >
+                      <Text style={styles.manageTxt}>{t('Manage')}</Text>
+                    </PressableScale>
+                    <Text style={styles.chevron}>›</Text>
                   </PressableScale>
                 </Entrance>
               ))
+            )}
+
+            {d && d.assignments.length > 0 && (
+              <>
+                <Entrance index={3} style={styles.listHeaderRow}>
+                  <Text style={styles.sectionTitle}>{t('Latest assignments')}</Text>
+                </Entrance>
+                {d.assignments.map(a => (
+                  <PressableScale
+                    key={a.id}
+                    style={styles.studentRow}
+                    onPress={() => navigation.navigate('TeacherAssignmentDetail', { assignmentId: a.id, title: a.title })}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.studentName} numberOfLines={1}>{a.title}</Text>
+                      <Text style={styles.studentRoll}>{dueLabel(a.dueDate)} · {t('{n} marks', { n: a.maxMarks })}</Text>
+                    </View>
+                    <Text style={styles.chevron}>›</Text>
+                  </PressableScale>
+                ))}
+              </>
+            )}
+
+            {d && d.recentScores.length > 0 && (
+              <>
+                <Entrance index={4} style={styles.listHeaderRow}>
+                  <Text style={styles.sectionTitle}>{t('Recent quiz scores')}</Text>
+                </Entrance>
+                {d.recentScores.map((r, i) => (
+                  <View key={i} style={styles.studentRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.studentName} numberOfLines={1}>{r.student ?? t('Student')}</Text>
+                      <Text style={styles.studentRoll}>{r.submittedAt ?? ''}</Text>
+                    </View>
+                    <Text style={[styles.statusTxt, { color: r.percent >= 50 ? Colors.success : Colors.danger }]}>{r.score}/{r.total} · {r.percent}%</Text>
+                  </View>
+                ))}
+              </>
             )}
           </>
         )}
@@ -183,7 +314,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 15, fontWeight: '800', color: Colors.text },
 
   studentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.card, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border2, padding: 11, ...Shadow.sm },
-  studentAvatar: { width: 42, height: 42, borderRadius: 13, backgroundColor: Colors.bg2, alignItems: 'center', justifyContent: 'center' },
+  studentAvatar: { width: 42, height: 42, borderRadius: 13, backgroundColor: Colors.bg2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   studentInitials: { fontSize: 14, fontWeight: '900', color: Colors.text2 },
   studentTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   studentName: { fontSize: 13.5, fontWeight: '700', color: Colors.text },
@@ -191,4 +322,9 @@ const styles = StyleSheet.create({
   studentRoll: { fontSize: 11, color: Colors.text2, marginTop: 2 },
   statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.full },
   statusTxt: { fontSize: 10.5, fontWeight: '800' },
+  addBtn: { backgroundColor: Colors.primary, borderRadius: Radius.full, paddingHorizontal: 12, paddingVertical: 6 },
+  addBtnTxt: { fontSize: 11.5, fontWeight: '800', color: Colors.brand },
+  manageBtn: { borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.full, paddingHorizontal: 9, paddingVertical: 4 },
+  manageTxt: { fontSize: 10.5, fontWeight: '800', color: Colors.text2 },
+  chevron: { fontSize: 22, color: Colors.text3 },
 });

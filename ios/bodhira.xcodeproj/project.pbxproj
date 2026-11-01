@@ -112,6 +112,7 @@
 				00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */,
 				00EEFC60759A1932668264C0 /* [CP] Embed Pods Frameworks */,
 				E235C05ADACE081382539298 /* [CP] Copy Pods Resources */,
+				A1B2C3D4E5F60718293A4B5C /* Debug-only local networking (ATS) */,
 			);
 			buildRules = (
 			);
@@ -198,6 +199,22 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-bodhira/Pods-bodhira-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		A1B2C3D4E5F60718293A4B5C /* Debug-only local networking (ATS) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Debug-only local networking (ATS)";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# NSAllowsLocalNetworking lets Debug builds reach Metro / a local API over http.\n# It must never ship in Release, so it is added to the built Info.plist here, not kept in the source plist.\nPLIST=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nBUDDY=/usr/libexec/PlistBuddy\n$BUDDY -c \"Delete :NSAppTransportSecurity:NSAllowsLocalNetworking\" \"$PLIST\" 2>/dev/null || true\nif [ \"$CONFIGURATION\" = \"Debug\" ]; then\n  $BUDDY -c \"Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true\" \"$PLIST\"\nfi\n";
 			showEnvVarsInLog = 0;
 		};
 		C38B50BA6285516D6DCD4F65 /* [CP] Check Pods Manifest.lock */ = {

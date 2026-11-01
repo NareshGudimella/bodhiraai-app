@@ -38,44 +38,7 @@ export function subjectIconName(raw?: string | null): IconName {
   return 'book';
 }
 
-/**
- * Render an ISO-8601 timestamp as a local time like "10:00 AM". Returns '' if
- * the value can't be parsed.
- */
-export function clockTime(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-}
-
-/** "Jun 6, 2026 · 10:00 AM" from an ISO timestamp. */
-export function dateTimeLabel(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '';
-  const date = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-  return `${date} · ${clockTime(iso)}`;
-}
-
-/**
- * Human "time until" an upcoming timestamp: "in 2h 15m", "in 45m", "Starting
- * now". Returns '' for past times.
- */
-export function relativeUntil(iso?: string | null, now: number = Date.now()): string {
-  if (!iso) return '';
-  const target = new Date(iso).getTime();
-  if (isNaN(target)) return '';
-  const diffMs = target - now;
-  if (diffMs <= 0) return 'Starting now';
-  const mins = Math.round(diffMs / 60000);
-  if (mins < 60) return `in ${mins}m`;
-  const hours = Math.floor(mins / 60);
-  const rem = mins % 60;
-  if (hours < 24) return rem ? `in ${hours}h ${rem}m` : `in ${hours}h`;
-  const days = Math.floor(hours / 24);
-  return `in ${days}d`;
-}
+// Dates and times: use the locale-aware helpers in src/screens/student/studentFormat.ts.
 
 /** "9m", "45s" passthrough or derive from seconds. */
 export function durationLabel(label?: string | null, seconds?: number | null): string {

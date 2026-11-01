@@ -1,48 +1,69 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius } from '../../theme';
-import { Icon } from '../../components/common/Icon';
+import { Colors } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { AuthField } from '../../components/common/AuthField';
 import { Entrance } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../../components/common/Avatar';
-import type { ApiUser } from '../../api';
+import { FormBanner } from '../../components/common/FormBanner';
+import { useProfileSave } from '../../hooks/useProfileSave';
+import { useAvatarPicker } from '../../hooks/useAvatarPicker';
+import { ApiError, downloadStudentReport } from '../../api';
+import { useT } from '../../i18n';
+
+const GENDERS = ['male', 'female', 'other'] as const;
+const DOB_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const AccountScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const { user, setUser } = useAuth();
+  const { user } = useAuth();
+  const { t } = useT('student');
+  const { changePhoto, uploading } = useAvatarPicker();
+  const { save: saveProfile, saving, fieldError, bannerError } = useProfileSave(() => navigation.goBack());
+
+  const [reportBusy, setReportBusy] = useState(false);
+  const openReport = async () => {
+    if (reportBusy) return;
+    setReportBusy(true);
+    try {
+      await downloadStudentReport();
+    } catch (err) {
+      Alert.alert(t('Couldn’t get your report'), err instanceof ApiError ? err.message : t('Please try again.'));
+    } finally {
+      setReportBusy(false);
+    }
+  };
 
   const [name, setName] = useState(user?.name ?? '');
-  const [email, setEmail] = useState(user?.email ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
-  const [grade, setGrade] = useState(user?.grade ?? '');
+  const [dob, setDob] = useState(user?.dob ?? '');
+  const [gender, setGender] = useState<(typeof GENDERS)[number] | null>(
+    GENDERS.find(g => g === user?.gender) ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
+  const [dobError, setDobError] = useState<string | null>(null);
 
   const dirty =
     name.trim() !== (user?.name ?? '') ||
-    email.trim() !== (user?.email ?? '') ||
     phone.trim() !== (user?.phone ?? '') ||
-    grade.trim() !== (user?.grade ?? '');
+    dob.trim() !== (user?.dob ?? '') ||
+    gender !== (GENDERS.find(g => g === user?.gender) ?? null);
 
+  // Email and grade are shown but not editable: POST /me/profile doesn't change them.
   const save = () => {
     if (!name.trim()) {
-      setError('Please enter your name.');
+      setError(t('Please enter your name.'));
       return;
     }
-    if (user) {
-      const updated: ApiUser = {
-        ...user,
-        name: name.trim(),
-        email: email.trim() || null,
-        phone: phone.trim() || null,
-        grade: grade.trim() || null,
-      };
-      setUser(updated);
+    if (dob.trim() && !DOB_RE.test(dob.trim())) {
+      setDobError(t('Use the format YYYY-MM-DD, e.g. 2011-04-15.'));
+      return;
     }
-    Alert.alert('Profile updated', 'Your changes have been saved.', [{ text: 'OK', onPress: () => navigation.goBack() }]);
+    setDobError(null);
+    saveProfile({ name: name.trim(), phone: phone.trim() || null, dob: dob.trim() || null, gender });
   };
 
   return (
@@ -54,17 +75,22 @@ export const AccountScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
         <SafeAreaView edges={['top']}>
           <View style={styles.topbar}>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}><Text style={styles.backIcon}>‹</Text></TouchableOpacity>
-            <Text style={styles.headerTitle}>Edit Account</Text>
+            <Text style={styles.headerTitle}>{t('Edit Account')}</Text>
             <View style={{ width: 40 }} />
           </View>
 
           <Entrance index={0} style={styles.avatarWrap}>
-            <Avatar uri={user?.avatar} name={name || user?.name} style={styles.avatar} textStyle={styles.avatarText} />
-            <TouchableOpacity style={styles.camBtn} onPress={() => Alert.alert('Coming soon', 'Photo upload will be available shortly.')}>
-              <Icon name="edit" size={13} color={Colors.brand} />
+            <View>
+              <Avatar uri={user?.avatar} name={name || user?.name} style={styles.avatar} textStyle={styles.avatarText} />
+              {uploading && (
+                <View style={styles.avatarBusy}><ActivityIndicator color={Colors.white} /></View>
+              )}
+            </View>
+            <TouchableOpacity style={styles.editAvatar} activeOpacity={0.8} onPress={changePhoto} disabled={uploading}>
+              <Text style={styles.editAvatarTxt}>{uploading ? t('Uploading…') : user?.avatar ? t('Change photo') : t('Add photo')}</Text>
             </TouchableOpacity>
           </Entrance>
-          <Text style={styles.roleLine}>{user?.role_label ?? 'Student'}{user?.school?.name ? ` · ${user.school.name}` : ''}</Text>
+          <Text style={styles.roleLine}>{user?.role_label ?? t('Student')}{user?.school?.name ? ` · ${user.school.name}` : ''}</Text>
         </SafeAreaView>
       </LinearGradient>
 
@@ -76,22 +102,49 @@ export const AccountScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
       >
+        {bannerError ? <FormBanner message={bannerError} /> : null}
         <Entrance index={1}>
-          <AuthField label="FULL NAME" icon="user" value={name} onChangeText={t => { setName(t); if (error) setError(null); }} placeholder="Your name" error={error} />
+          <AuthField label={t('FULL NAME')} icon="user" value={name} onChangeText={v => { setName(v); if (error) setError(null); }} placeholder={t('Your name')} error={error ?? fieldError('name')} />
         </Entrance>
         <Entrance index={2}>
-          <AuthField label="EMAIL ADDRESS" icon="user" value={email} onChangeText={setEmail} placeholder="you@email.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
+          <AuthField label={t('EMAIL ADDRESS')} icon="user" value={user?.email ?? ''} editable={false} placeholder="you@email.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
         </Entrance>
         <Entrance index={3}>
-          <AuthField label="MOBILE NUMBER" icon="phone" value={phone} onChangeText={setPhone} placeholder="+91 98765 43210" keyboardType="phone-pad" />
+          <AuthField label={t('MOBILE NUMBER')} icon="phone" value={phone} onChangeText={setPhone} placeholder="+91 98765 43210" keyboardType="phone-pad" error={fieldError('phone')} />
         </Entrance>
         <Entrance index={4}>
-          <AuthField label="CLASS / GRADE" icon="school" value={grade} onChangeText={setGrade} placeholder="e.g. 11" />
+          <AuthField label={t('CLASS / GRADE')} icon="school" value={user?.grade ?? ''} editable={false} placeholder={t('e.g. 11')} />
+        </Entrance>
+
+        <Entrance index={4}>
+          <AuthField label={t('DATE OF BIRTH (YYYY-MM-DD)')} icon="calendar" value={dob} onChangeText={v => { setDob(v); setDobError(null); }} placeholder="2011-04-15" keyboardType="numbers-and-punctuation" maxLength={10} error={dobError ?? fieldError('dob')} />
+        </Entrance>
+        <Entrance index={4}>
+          <Text style={styles.genderLabel}>{t('GENDER')}</Text>
+          <View style={styles.genderRow}>
+            {GENDERS.map(g => (
+              <TouchableOpacity key={g} style={[styles.genderPill, gender === g && styles.genderOn]} onPress={() => setGender(gender === g ? null : g)}>
+                <Text style={[styles.genderTxt, gender === g && styles.genderTxtOn]}>{g === 'male' ? t('Male') : g === 'female' ? t('Female') : t('Other', { ctx: 'gender option' })}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {fieldError('gender') ? <Text style={styles.genderErr}>{fieldError('gender')}</Text> : null}
         </Entrance>
 
         <Entrance index={5}>
-          <Button label="Save changes" variant="primary" onPress={save} disabled={!dirty} style={styles.saveBtn} />
-          <Text style={styles.hint}>Your profile is visible to your teachers and school.</Text>
+          <Button label={saving ? t('Saving…') : t('Save changes')} variant="primary" onPress={save} loading={saving} disabled={!dirty} style={styles.saveBtn} />
+          <Text style={styles.hint}>{t('Your profile is visible to your teachers and school.')}</Text>
+        </Entrance>
+
+        <Entrance index={6}>
+          <Button label={t('Change password')} variant="outline" onPress={() => navigation.navigate('ChangePassword')} style={styles.saveBtn} />
+          <Button
+            label={reportBusy ? t('Preparing report…') : t('Download progress report (PDF)')}
+            variant="outline"
+            loading={reportBusy}
+            onPress={openReport}
+            style={styles.saveBtn}
+          />
         </Entrance>
       </ScrollView>
     </View>
@@ -110,11 +163,20 @@ const styles = StyleSheet.create({
   avatarWrap: { alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   avatar: { width: 88, height: 88, borderRadius: 30, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: 'rgba(196,149,96,0.4)' },
   avatarText: { fontSize: 32, fontWeight: '900', color: Colors.brand },
-  camBtn: { position: 'absolute', bottom: -4, right: '34%', width: 30, height: 30, borderRadius: 15, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#2A0E13' },
+  editAvatar: { marginTop: 10, backgroundColor: 'rgba(245,232,208,0.08)', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
+  editAvatarTxt: { fontSize: 11, fontWeight: '700', color: Colors.primary },
+  avatarBusy: { ...StyleSheet.absoluteFill, borderRadius: 30, backgroundColor: 'rgba(26,10,12,0.55)', alignItems: 'center', justifyContent: 'center' },
   roleLine: { fontSize: 12, color: 'rgba(245,232,208,0.65)', marginTop: 14, textTransform: 'capitalize' },
 
   sheet: { flex: 1, backgroundColor: Colors.bg, marginTop: -14, borderTopLeftRadius: 26, borderTopRightRadius: 26 },
   content: { padding: 20, paddingTop: 24, paddingBottom: 36 },
   saveBtn: { marginTop: 8 },
+  genderLabel: { fontSize: 11, color: Colors.text3, fontWeight: '700', letterSpacing: 0.6, marginBottom: 8 },
+  genderRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  genderPill: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.white },
+  genderOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  genderTxt: { fontSize: 13, fontWeight: '700', color: Colors.text2, textTransform: 'capitalize' },
+  genderTxtOn: { color: Colors.brand },
+  genderErr: { fontSize: 12, color: Colors.danger, marginTop: -8, marginBottom: 10 },
   hint: { fontSize: 11, color: Colors.text3, textAlign: 'center', marginTop: 14, lineHeight: 16 },
 });

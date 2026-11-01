@@ -11,11 +11,13 @@ import { LoadingState, ErrorState } from '../../components/common/ScreenStates';
 import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { StudentApi } from '../../api';
+import { untracked, useT } from '../../i18n';
 
 type Props = NativeStackScreenProps<StudentStackParamList, 'QuizDetail'>;
 
 export const QuizDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const { quizId, title } = route.params;
+  const { t } = useT('student');
   const { data, loading, error, refetch } = useApi(signal => StudentApi.quiz(quizId, signal), [quizId]);
   const start = useAsyncAction();
 
@@ -49,11 +51,11 @@ export const QuizDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
               <Text style={styles.backIcon}>‹</Text>
             </TouchableOpacity>
-            <Text style={styles.topLabel}>QUIZ</Text>
+            <Text style={[styles.topLabel, untracked(t('QUIZ', { ctx: 'screen label above the quiz title' }))]}>{t('QUIZ', { ctx: 'screen label above the quiz title' })}</Text>
             <View style={{ width: 36 }} />
           </View>
           <View style={styles.heroBody}>
-            <Text style={styles.heroTitle}>{data?.title ?? title ?? 'Quiz'}</Text>
+            <Text style={styles.heroTitle}>{data?.title ?? title ?? t('Quiz')}</Text>
             {data?.subject ? <Text style={styles.heroSub}>{data.subject}</Text> : null}
           </View>
         </SafeAreaView>
@@ -68,24 +70,24 @@ export const QuizDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           <>
             <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
               <View style={styles.statsRow}>
-                {stat('help', data?.questions?.length ?? data?.questions_count ?? 0, 'Questions')}
-                {stat('star', data?.total_marks ?? 0, 'Marks')}
-                {stat('clock', data?.duration_min ? `${data.duration_min}m` : '—', 'Duration')}
+                {stat('help', data?.questions?.length ?? data?.questions_count ?? 0, t('Questions'))}
+                {stat('star', data?.total_marks ?? 0, t('Marks', { ctx: 'score points, plural noun' }))}
+                {stat('clock', data?.duration_min ? t('{n}m', { n: data.duration_min, ctx: 'duration in minutes, short' }) : '—', t('Duration'))}
               </View>
 
               {data?.description ? (
                 <View style={styles.descCard}>
-                  <Text style={styles.descTitle}>About this quiz</Text>
+                  <Text style={styles.descTitle}>{t('About this quiz')}</Text>
                   <Text style={styles.descText}>{data.description}</Text>
                 </View>
               ) : null}
 
               <View style={styles.rulesCard}>
-                <Text style={styles.descTitle}>Before you start</Text>
+                <Text style={styles.descTitle}>{t('Before you start')}</Text>
                 {[
-                  'Answers save automatically as you go.',
-                  data?.duration_min ? `You have ${data.duration_min} minutes once you begin.` : 'Take your time — there is no timer.',
-                  'You can flag questions and review before submitting.',
+                  t('Answers save automatically as you go.'),
+                  data?.duration_min ? t('You have {n} minutes once you begin.', { n: data.duration_min }) : t('Take your time — there is no timer.'),
+                  t('You can flag questions and review before submitting.'),
                 ].map((r, i) => (
                   <View key={i} style={styles.ruleRow}>
                     <Text style={styles.ruleDot}>•</Text>
@@ -98,7 +100,7 @@ export const QuizDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             <View style={styles.cta}>
               {start.error ? <Text style={styles.ctaError}>{start.error}</Text> : null}
               <Button
-                label={start.submitting ? 'Starting…' : 'Start quiz →'}
+                label={start.submitting ? t('Starting…') : t('Start quiz →')}
                 variant="primary"
                 loading={start.submitting}
                 disabled={start.submitting}

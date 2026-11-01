@@ -28,3 +28,63 @@ jest.mock('react-native-safe-area-context', () => {
 // Pure-JS stand-ins for view-only native components.
 jest.mock('react-native-linear-gradient', () => 'LinearGradient');
 jest.mock('react-native-video', () => 'Video');
+
+// Native file modules (assignment upload picker, authenticated report download).
+jest.mock('react-native-blob-util', () => ({
+  __esModule: true,
+  default: { fs: { dirs: { CacheDir: '/cache', DocumentDir: '/docs' } }, config: jest.fn(), android: {}, ios: {} },
+}));
+jest.mock('@react-native-documents/picker', () => ({
+  pick: jest.fn(),
+  isErrorWithCode: jest.fn(() => false),
+  errorCodes: { OPERATION_CANCELED: 'OPERATION_CANCELED', IN_PROGRESS: 'ASYNC_OP_IN_PROGRESS' },
+  types: {},
+}));
+
+// Screen-orientation lock (video player). The real module builds a NativeEventEmitter
+// on import, which needs the native side.
+jest.mock('react-native-orientation-locker', () => {
+  const noop = jest.fn();
+  return {
+    __esModule: true,
+    default: {
+      lockToPortrait: noop,
+      lockToLandscape: noop,
+      lockToLandscapeLeft: noop,
+      lockToLandscapeRight: noop,
+      unlockAllOrientations: noop,
+      getOrientation: jest.fn(cb => cb && cb('PORTRAIT')),
+      addOrientationListener: noop,
+      removeOrientationListener: noop,
+      addDeviceOrientationListener: noop,
+      removeDeviceOrientationListener: noop,
+    },
+  };
+});
+
+// Avatar picker / cropper (TurboModule, no JS fallback).
+jest.mock('react-native-image-crop-picker', () => ({
+  __esModule: true,
+  default: { openPicker: jest.fn(), openCamera: jest.fn(), openCropper: jest.fn(), clean: jest.fn() },
+}));
+
+// Keychain / Keystore token storage: in-memory stand-in.
+jest.mock('react-native-keychain', () => {
+  const items = new Map();
+  return {
+    __esModule: true,
+    ACCESSIBLE: { WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'AccessibleWhenUnlockedThisDeviceOnly' },
+    setGenericPassword: jest.fn(async (username, password, o) => {
+      items.set((o && o.service) || '', { username, password });
+      return { service: (o && o.service) || '', storage: 'mock' };
+    }),
+    getGenericPassword: jest.fn(async o => {
+      const v = items.get((o && o.service) || '');
+      return v ? { ...v, service: (o && o.service) || '', storage: 'mock' } : false;
+    }),
+    resetGenericPassword: jest.fn(async o => {
+      items.delete((o && o.service) || '');
+      return true;
+    }),
+  };
+});

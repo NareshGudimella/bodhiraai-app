@@ -2,8 +2,8 @@
  * Admin · Classes — every class in the school with its class teacher, headcount
  * and subject count. Grade filter chips + add-class CTA. Wired to GET /admin/classes.
  */
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl, Alert } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
@@ -18,10 +18,15 @@ import { AdminApi, type ApiAdminClass } from '../../api/endpoints/admin';
 
 const avgColor = (a: number) => (a >= 75 ? Colors.success : a >= 60 ? Colors.warning : Colors.danger);
 
-export const AdminClassesScreen: React.FC<{ navigation: any }> = () => {
+export const AdminClassesScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [grade, setGrade] = useState('All');
   const classesApi = useApi(signal => AdminApi.classes(signal), []);
-  const all: ApiAdminClass[] = classesApi.data ?? [];
+  const { refetch } = classesApi;
+
+  // Refresh after returning from class detail / add class.
+  useEffect(() => navigation.addListener('focus', () => refetch()), [navigation, refetch]);
+
+  const all: ApiAdminClass[] = useMemo(() => classesApi.data ?? [], [classesApi.data]);
 
   const grades = useMemo(() => ['All', ...Array.from(new Set(all.map(c => `Grade ${c.grade}`)))], [all]);
   const list = all.filter(c => grade === 'All' || `Grade ${c.grade}` === grade);
@@ -55,7 +60,8 @@ export const AdminClassesScreen: React.FC<{ navigation: any }> = () => {
         refreshControl={<RefreshControl refreshing={classesApi.refreshing} onRefresh={classesApi.refetch} tintColor={Colors.primary} />}
       >
         <Entrance index={0}>
-          <Button label="Add class" variant="primary" icon={<Icon name="school" size={15} color={Colors.brand} />} onPress={() => Alert.alert('Add class', 'Create a new class — coming soon.')} />
+          <Button label="Add class" variant="primary" icon={<Icon name="school" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminClassForm')} />
+          <Button label="Manage subjects" variant="outline" icon={<Icon name="book" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminSubjects')} style={{ marginTop: 10 }} />
         </Entrance>
 
         {grades.length > 1 && (
@@ -82,7 +88,7 @@ export const AdminClassesScreen: React.FC<{ navigation: any }> = () => {
         ) : (
           list.map((c, i) => (
             <Entrance key={c.id} index={2 + i}>
-              <PressableScale style={styles.classCard}>
+              <PressableScale style={styles.classCard} onPress={() => navigation.navigate('AdminClassDetail', { classId: c.id })}>
                 <View style={styles.classIcon}><Icon name="library" size={20} color={Colors.primaryDark} /></View>
                 <View style={{ flex: 1, gap: 6 }}>
                   <View style={styles.classTop}>

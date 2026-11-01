@@ -82,6 +82,8 @@ export interface ApiUser {
   school: School | null;
   plan: UserPlan | null;
   visibility: Visibility;
+  /** App language chosen on the account (`en`, `hi`, `te`). */
+  locale?: string | null;
   email_verified: boolean;
   phone_verified: boolean;
   created_at: string;
@@ -89,8 +91,10 @@ export interface ApiUser {
 
 export interface AuthPayload {
   user: ApiUser;
-  token: string;
+  /** Null for a teacher/parent sign-up awaiting school approval. */
+  token: string | null;
   token_type: 'Bearer';
+  pending_approval?: boolean;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -120,6 +124,14 @@ export interface ApiSubject {
   color: string | null;
   grade: string | null;
   chapters_count: number;
+  /** From `GET /student/subjects` only: published lessons and how many are done. */
+  completion?: ApiCompletion;
+}
+
+export interface ApiCompletion {
+  lessons_total: number;
+  lessons_completed: number;
+  percent: number;
 }
 
 export interface ApiChapter {
@@ -128,6 +140,8 @@ export interface ApiChapter {
   subject_id: number;
   sort_order?: number;
   lessons_count?: number;
+  /** From `GET /student/subjects/:id`: this chapter's lessons the student completed. */
+  completion?: ApiCompletion;
 }
 
 export interface ApiSubjectDetail {
@@ -158,14 +172,30 @@ export interface ApiLesson {
   /** Only on the single-lesson endpoint. */
   content_body?: string | null;
   progress?: ApiLessonProgress | null;
-  siblings?: Array<Pick<ApiLesson, 'id' | 'title' | 'type'>>;
+  siblings?: Array<Pick<ApiLesson, 'id' | 'title' | 'type'> & { sort_order?: number; duration_sec?: number }>;
   /** Quiz-type lessons may link a quiz to attempt. */
   quiz_id?: number | null;
+}
+
+/** Chapter completion and quiz unlock state (`GET /student/chapters/:id/lessons`). */
+export interface ApiChapterQuizState {
+  completed_ids: number[];
+  all_completed: boolean;
+  quiz: {
+    id: number;
+    title: string;
+    duration_min: number;
+    total_marks: number;
+    pass_marks: number;
+    questions_count: number;
+  } | null;
+  attempt: { id: number; score: number; total_marks: number; passed: boolean } | null;
 }
 
 export interface ApiChapterLessons {
   chapter: ApiChapter;
   lessons: ApiLesson[];
+  quiz_state?: ApiChapterQuizState;
 }
 
 export interface ProgressInput {
@@ -190,20 +220,27 @@ export interface ApiQuizSummary {
 }
 
 export interface ApiQuizOption {
+  /** Screen-side id (position + 1). */
   id: number;
+  /** The API's option key ("A", "B"…): what an answer sends. */
+  key?: string;
   text: string;
 }
 
 export interface ApiQuizQuestion {
   id: number;
   text: string;
-  type: 'mcq' | 'multi' | 'boolean' | 'fill' | string;
+  /** The API's types: `mcq`, `tf`, `short`. */
+  type: 'mcq' | 'tf' | 'short' | string;
   marks?: number | null;
   options?: ApiQuizOption[];
+  /** An mcq with several correct letters (not in legacy). */
+  multiple?: boolean;
 }
 
 export interface ApiQuizDetail extends ApiQuizSummary {
   description?: string | null;
+  pass_marks?: number | null;
   questions: ApiQuizQuestion[];
 }
 
@@ -217,6 +254,8 @@ export interface ApiAttempt {
 /** The answer shape varies by question type — kept generic on purpose. */
 export interface AnswerValue {
   selected_option_ids?: number[];
+  /** The chosen options' API keys, sent as the answer. */
+  selected_keys?: string[];
   text?: string;
   boolean?: boolean;
 }
@@ -226,12 +265,56 @@ export interface AnswerInput {
   answer: AnswerValue;
 }
 
+export interface ApiBadgeAward {
+  key: string;
+  title: string;
+  icon: string;
+  tier: string;
+  xp: number;
+  desc: string;
+}
+
+/** Badges and XP from passing a quiz (not in legacy); null when nothing new was earned. */
+export interface ApiCelebration {
+  headline: ApiBadgeAward;
+  badges: ApiBadgeAward[];
+  xp: number;
+  score_percent: number;
+  progress: { level: number; from: number; to: number };
+}
+
 export interface ApiAttemptResult {
   attempt_id: number;
   score: number;
   total_marks: number;
   percent: number;
   submitted_at: string;
+  celebration?: ApiCelebration | null;
+}
+
+/** `GET /student/attempts/:id`: the result with its answer review. */
+export interface ApiAttemptDetail {
+  id: number;
+  status: string;
+  score: number;
+  total_marks: number;
+  percent: number;
+  passed: boolean;
+  quiz: { id: number; title: string; pass_marks: number; subject?: { id: number; name: string } | null };
+  answers: Array<{
+    question_id: number;
+    body: string;
+    type: string;
+    marks: number;
+    options: Array<{ key?: string; value?: string; text?: string }> | null;
+    /** A list, or (old rows) `{ selected_option_ids: [...] }`. */
+    answer: unknown;
+    correct_answer: string[] | null;
+    explanation: string | null;
+    /** null while the attempt is in progress. */
+    is_correct: boolean | null;
+    marks_awarded: number | null;
+  }>;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -257,9 +340,17 @@ export interface ApiAiSessionDetail extends ApiAiSessionSummary {
   messages: ApiAiMessage[];
 }
 
+export interface ApiAiTokens {
+  limit: number;
+  used: number;
+  remaining: number;
+  percent: number;
+}
+
 export interface ApiAiReply {
   user: ApiAiMessage;
   assistant: ApiAiMessage;
+  tokens?: ApiAiTokens;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -316,8 +407,66 @@ export interface ApiStudentHome {
   [key: string]: unknown;
 }
 
-/** Profile aggregate stats — treat as free-form. */
-export type ApiStudentProfile = Record<string, unknown>;
+/** Profile aggregate stats, as `StudentApi.profile` maps them. */
+export interface ApiStudentProfile {
+  lessons_completed: number;
+  quizzes_taken: number;
+  day_streak: number;
+  avg_score: number;
+  xp_points: number;
+  /** The API's level: 70 XP per level. */
+  level: number;
+  /** Percent of the way to the next level. */
+  level_progress: number;
+  xp_to_next?: number;
+  [key: string]: unknown;
+}
+
+export interface ApiStudentAssignment {
+  id: number;
+  title: string;
+  subject: string | null;
+  class: string;
+  due_date: string | null;
+  max_marks: number;
+  /** `pending`, `submitted`, `graded` or `missed`. */
+  status: string;
+  submission: ApiAssignmentSubmission | null;
+}
+
+export interface ApiAssignmentSubmission {
+  id: number;
+  status: string;
+  note: string | null;
+  file_url: string | null;
+  score: number | null;
+  feedback: string | null;
+  submitted_at: string | null;
+  graded_at: string | null;
+}
+
+export interface ApiAssignmentDetail {
+  assignment: {
+    id: number;
+    title: string;
+    description: string | null;
+    attachment_url: string | null;
+    subject: string | null;
+    class: string;
+    teacher: string | null;
+    due_date: string | null;
+    max_marks: number;
+  };
+  status: string;
+  submission: ApiAssignmentSubmission | null;
+}
+
+/** `GET /auth/register/student`. */
+export interface ApiSignupOptions {
+  syllabi: Array<{ board: string; syllabi: Array<{ id: number; board: string; grade: string; name: string }> }>;
+  plan: { key: string; name: string } | null;
+  cycle: 'monthly' | 'yearly';
+}
 
 /** A single achievement badge (earned or locked) — mirrors the web "My Badges". */
 export interface ApiBadge {
@@ -388,4 +537,52 @@ export interface ApiChatContact {
 export interface ApiChatStartResult {
   id: number;
   partner: ApiChatPartner | null;
+}
+
+// ── Paywall ──────────────────────────────────────────────────────────────────
+export interface ApiPaywallPlan {
+  name: string;
+  tagline: string;
+  features: string[];
+  monthly: number;
+  yearly: number;
+}
+
+export interface ApiPaywall {
+  subscription: {
+    id: number;
+    plan: string;
+    status: string;
+    in_trial: boolean;
+    days_remaining: number | null;
+    current_period_end: string | null;
+  } | null;
+  /** Keyed by plan key, e.g. `individual_basic`. */
+  plans: Record<string, ApiPaywallPlan>;
+}
+
+export type ApiPaywallCheckout =
+  | { kind: 'pay'; subscriptionId: number; message: string | null }
+  | { kind: 'active'; message: string | null };
+
+// ── Invoices ─────────────────────────────────────────────────────────────────
+/** An invoice (`GET /billing/invoices/:id`); money is in paise. */
+export interface ApiInvoice {
+  id: number;
+  number: string;
+  plan_name: string;
+  cycle: string;
+  amount_paise: number;
+  tax_rate_bps: number;
+  tax_paise: number;
+  total_paise: number;
+  currency: string;
+  /** `paid`, `pending`, ... */
+  status: string;
+  issued_at: string;
+  paid_at: string | null;
+  billing_name: string | null;
+  billing_email: string | null;
+  billing_address: string | null;
+  billing_gstin: string | null;
 }

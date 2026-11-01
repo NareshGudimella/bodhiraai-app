@@ -14,14 +14,14 @@ import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { useApi } from '../../hooks/useApi';
 import { StudentApi } from '../../api';
 import { subjectIconName, subjectColor } from '../../utils/ui';
+import { useT } from '../../i18n';
 
 type Props = NativeStackScreenProps<StudentStackParamList, 'ChapterList'>;
 
-// Deterministic demo progress per chapter (the wire model has no per-chapter %).
-const DEMO_PROGRESS = [100, 60, 25, 0, 0, 0, 0, 0, 0, 0];
 
 export const ChapterListScreen: React.FC<Props> = ({ navigation, route }) => {
   const { subjectId, subjectName, icon, color } = route.params;
+  const { t } = useT('student');
   const { data, loading, error, refetch, refreshing } = useApi(signal => StudentApi.subject(subjectId, signal), [subjectId]);
 
   const chapters = data?.chapters ?? [];
@@ -29,8 +29,11 @@ export const ChapterListScreen: React.FC<Props> = ({ navigation, route }) => {
   const accent = subjectColor(heroColor);
   const heroIcon = subjectIconName(icon ?? data?.subject?.icon);
 
-  const withPct = chapters.map((ch, i) => ({ ch, pct: DEMO_PROGRESS[i % DEMO_PROGRESS.length] }));
-  const subjectPct = withPct.length ? Math.round(withPct.reduce((a, b) => a + b.pct, 0) / withPct.length) : 0;
+  const withPct = chapters.map(ch => ({ ch, pct: ch.completion?.percent ?? 0 }));
+  // Weighted by lessons, so a long chapter counts for more than a short one.
+  const lessonsTotal = chapters.reduce((a, c) => a + (c.completion?.lessons_total ?? 0), 0);
+  const lessonsDone = chapters.reduce((a, c) => a + (c.completion?.lessons_completed ?? 0), 0);
+  const subjectPct = lessonsTotal ? Math.round((lessonsDone / lessonsTotal) * 100) : 0;
   const doneChapters = withPct.filter(c => c.pct >= 100).length;
 
   return (
@@ -58,14 +61,14 @@ export const ChapterListScreen: React.FC<Props> = ({ navigation, route }) => {
               </Entrance>
               <Text style={styles.subjectName}>{data?.subject?.name ?? subjectName}</Text>
               <Text style={styles.subjectMeta}>
-                {chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'}
-                {data?.subject?.grade ? ` · Grade ${data.subject.grade}` : ''}
+                {chapters.length === 1 ? t('1 chapter') : t('{n} chapters', { n: chapters.length })}
+                {data?.subject?.grade ? ` · ${t('Grade {grade}', { grade: data.subject.grade, ctx: 'school year, e.g. Grade 10' })}` : ''}
               </Text>
 
               <Entrance index={1} style={styles.progressPill}>
                 <Shimmer />
                 <ProgressBar value={subjectPct} color={accent} height={6} style={styles.pillBar} />
-                <Text style={styles.pillTxt}>{subjectPct}% · {doneChapters}/{chapters.length} done</Text>
+                <Text style={styles.pillTxt}>{t('{pct}% · {done}/{total} done', { pct: subjectPct, done: doneChapters, total: chapters.length })}</Text>
               </Entrance>
             </View>
           </SafeAreaView>
@@ -84,10 +87,10 @@ export const ChapterListScreen: React.FC<Props> = ({ navigation, route }) => {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refetch} tintColor={Colors.primary} />}
         >
           {chapters.length === 0 ? (
-            <EmptyState icon="book" title="No chapters yet" sub="Content for this subject is on the way." />
+            <EmptyState icon="book" title={t('No chapters yet')} sub={t('Content for this subject is on the way.')} />
           ) : (
             <>
-              <Text style={styles.pathTitle}>Chapters</Text>
+              <Text style={styles.pathTitle}>{t('Chapters')}</Text>
               {withPct.map(({ ch, pct }, i) => {
                 const done = pct >= 100;
                 const started = pct > 0 && pct < 100;
@@ -104,7 +107,13 @@ export const ChapterListScreen: React.FC<Props> = ({ navigation, route }) => {
                       <View style={styles.info}>
                         <Text style={styles.chTitle} numberOfLines={2}>{ch.title}</Text>
                         {ch.lessons_count != null && (
-                          <Text style={styles.chSub}>{ch.lessons_count} {ch.lessons_count === 1 ? 'lesson' : 'lessons'}{done ? ' · Completed' : started ? ' · In progress' : ''}</Text>
+                          <Text style={styles.chSub}>
+                            {done
+                              ? ch.lessons_count === 1 ? t('1 lesson · Completed') : t('{n} lessons · Completed', { n: ch.lessons_count })
+                              : started
+                                ? ch.lessons_count === 1 ? t('1 lesson · In progress') : t('{n} lessons · In progress', { n: ch.lessons_count })
+                                : ch.lessons_count === 1 ? t('1 lesson') : t('{n} lessons', { n: ch.lessons_count })}
+                          </Text>
                         )}
                         {started && <ProgressBar value={pct} color={accent} height={5} style={styles.chBar} />}
                       </View>

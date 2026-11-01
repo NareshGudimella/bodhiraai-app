@@ -12,20 +12,20 @@ import { useApi } from '../../hooks/useApi';
 import { StudentApi, type ApiSubject } from '../../api';
 import { Icon } from '../../components/common/Icon';
 import { subjectIconName, subjectColor, subjectTint } from '../../utils/ui';
+import { useT } from '../../i18n';
 
-// Deterministic demo progress per subject (the wire model has no per-subject %).
-const DEMO_PROGRESS = [100, 72, 45, 88, 60, 30];
 const FILTERS = ['All', 'In Progress', 'Completed'] as const;
 type Filter = (typeof FILTERS)[number];
 
 export const CoursesScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const theme = useTheme();
+  const { t } = useT('student');
   const { data, loading, error, refetch, refreshing } = useApi(signal => StudentApi.subjects(signal), []);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('All');
 
-  const all = data ?? [];
-  const withProgress = useMemo(() => all.map((s, i) => ({ s, pct: DEMO_PROGRESS[i % DEMO_PROGRESS.length] })), [data]);
+  const all = useMemo(() => data ?? [], [data]);
+  const withProgress = useMemo(() => all.map(s => ({ s, pct: s.completion?.percent ?? 0 })), [all]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -50,16 +50,16 @@ export const CoursesScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
       <LinearGradient colors={theme.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
           <View style={styles.heroGlow} pointerEvents="none"><GlowBlob size={230} color={theme.accent} /></View>
           <SafeAreaView edges={['top']}>
-              <Text style={styles.title}>My Courses</Text>
-              <Text style={styles.subtitle}>Keep going — you're making great progress</Text>
+              <Text style={styles.title}>{t('My Courses')}</Text>
+              <Text style={styles.subtitle}>{t("Keep going — you're making great progress")}</Text>
 
               <Entrance index={0} style={styles.summaryCard}>
                 <Shimmer />
-                <Summary value={String(all.length)} label="Subjects" />
+                <Summary value={String(all.length)} label={t('Subjects')} />
                 <View style={styles.sumSep} />
-                <Summary value={String(totalChapters)} label="Chapters" />
+                <Summary value={String(totalChapters)} label={t('Chapters')} />
                 <View style={styles.sumSep} />
-                <Summary value={`${avg}%`} label="Avg progress" />
+                <Summary value={`${avg}%`} label={t('Avg progress')} />
               </Entrance>
           </SafeAreaView>
         </LinearGradient>
@@ -73,14 +73,14 @@ export const CoursesScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
         keyboardDismissMode="on-drag"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refetch} tintColor={Colors.primary} />}
       >
-        <SearchBar placeholder="Search subjects…" value={query} onChangeText={setQuery} style={styles.search} />
+        <SearchBar placeholder={t('Search subjects…')} value={query} onChangeText={setQuery} style={styles.search} />
 
         <View style={styles.chips}>
           {FILTERS.map(f => {
             const active = filter === f;
             return (
               <PressableScale key={f} style={[styles.chip, active && styles.chipActive]} onPress={() => setFilter(f)}>
-                <Text style={[styles.chipTxt, active && styles.chipTxtActive]}>{f}</Text>
+                <Text style={[styles.chipTxt, active && styles.chipTxtActive]}>{f === 'All' ? t('All', { ctx: 'filter chip: all subjects' }) : f === 'In Progress' ? t('In Progress', { ctx: 'filter chip: subjects being studied' }) : t('Completed', { ctx: 'filter chip: finished subjects' })}</Text>
               </PressableScale>
             );
           })}
@@ -93,8 +93,8 @@ export const CoursesScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
         ) : filtered.length === 0 ? (
           <EmptyState
             icon="library"
-            title={query ? 'No matches' : 'Nothing here yet'}
-            sub={query ? 'Try a different search term.' : 'Subjects will appear here once assigned.'}
+            title={query ? t('No matches') : t('Nothing here yet')}
+            sub={query ? t('Try a different search term.') : t('Subjects will appear here once assigned.')}
           />
         ) : (
           filtered.map(({ s, pct }, i) => {
@@ -113,12 +113,13 @@ export const CoursesScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
                       {done && (
                         <View style={styles.doneBadge}>
                           <Icon name="checkmark" size={10} color={Colors.white} />
-                          <Text style={styles.doneTxt}>Done</Text>
+                          <Text style={styles.doneTxt}>{t('Done', { ctx: 'badge on a finished subject' })}</Text>
                         </View>
                       )}
                     </View>
                     <Text style={styles.cardMeta}>
-                      {s.chapters_count} {s.chapters_count === 1 ? 'chapter' : 'chapters'}{s.grade ? ` · Grade ${s.grade}` : ''}
+                      {s.chapters_count === 1 ? t('1 chapter') : t('{n} chapters', { n: s.chapters_count })}
+                      {s.grade ? ` · ${t('Grade {grade}', { grade: s.grade, ctx: 'school year, e.g. Grade 10' })}` : ''}
                     </Text>
                     <View style={styles.progressRow}>
                       <ProgressBar value={pct} color={accent} height={6} style={styles.progressBar} />

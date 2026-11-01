@@ -30,5 +30,16 @@ target 'bodhira' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+    # Current Xcode refuses targets below iOS 15, and some pods' resource
+    # bundles (TOCropViewController, AsyncStorage, Lottie, RNSVG) still ask for
+    # 8–13. Raise those to the app's own minimum.
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |config|
+        current = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+        if current.nil? || Gem::Version.new(current) < Gem::Version.new(min_ios_version_supported)
+          config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = min_ios_version_supported
+        end
+      end
+    end
   end
 end

@@ -1,5 +1,7 @@
 import { Env } from '../config/env';
 import { resolveMock } from './mock';
+import { translate } from '../i18n';
+import { isTrustedForAuth } from './urls';
 import type { ApiEnvelope, ApiMeta } from './types';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -9,6 +11,7 @@ import type { ApiEnvelope, ApiMeta } from './types';
 export type ApiErrorKind =
   | 'network' // could not reach the server (DNS/TCP/timeout)
   | 'auth' // 401 — token missing/expired
+  | 'subscription_inactive' // 402 + code subscription_inactive — trial/plan lapsed
   | 'forbidden' // 403
   | 'not_found' // 404
   | 'gone' // 410 — resource cancelled
@@ -77,10 +80,21 @@ function kindForStatus(status: number): ApiErrorKind {
 
 let authToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
+let onSubscriptionInactive: (() => void) | null = null;
 
 /** Set (or clear) the bearer token sent on every authenticated request. */
 export function setAuthToken(token: string | null): void {
   authToken = token;
+}
+
+/** The current bearer token, for native downloads that bypass `fetch`. */
+export function getAuthToken(): string | null {
+  return authToken;
+}
+
+/** Register a callback invoked when a gated route answers 402 `subscription_inactive`. */
+export function setSubscriptionInactiveHandler(handler: (() => void) | null): void {
+  onSubscriptionInactive = handler;
 }
 
 /** Register a callback invoked once when a 401 is seen mid-session. */
@@ -124,7 +138,7 @@ function buildUrl(path: string, query?: Query): string {
  * honours caller cancellation so it behaves like `request()` to every consumer.
  */
 async function mockFetch<T>(
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   ctx: { body?: unknown; query?: Query; token: string | null; signal?: AbortSignal },
 ): Promise<ApiResult<T>> {
@@ -157,7 +171,7 @@ async function mockFetch<T>(
 }
 
 async function request<T>(
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   options: RequestOptions = {},
 ): Promise<ApiResult<T>> {
@@ -172,8 +186,13 @@ async function request<T>(
     Accept: 'application/json',
     'X-Device': Env.device,
   };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (auth && authToken) headers.Authorization = `Bearer ${authToken}`;
+  // FormData goes as multipart: fetch sets the Content-Type with its boundary.
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
+  const requestUrl = buildUrl(path, query);
+  // Defence in depth: the URL is always built on the API origin, but only ever
+  // attach the token after an exact origin check.
+  if (auth && authToken && isTrustedForAuth(requestUrl)) headers.Authorization = `Bearer ${authToken}`;
 
   // Compose the caller's signal with an internal timeout.
   const controller = new AbortController();
@@ -186,10 +205,10 @@ async function request<T>(
 
   let response: Response;
   try {
-    response = await fetch(buildUrl(path, query), {
+    response = await fetch(requestUrl, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
       signal: controller.signal,
     });
   } catch (err: unknown) {
@@ -225,6 +244,15 @@ async function request<T>(
       onUnauthorized?.();
     }
     const failure = (parsed && parsed.success === false ? parsed : null) ?? null;
+    if (response.status === 402 && failure?.code === 'subscription_inactive') {
+      // Lapsed trial/plan: one translated message everywhere, and send the
+      // student to the subscription screen (wired in AppNavigator).
+      onSubscriptionInactive?.();
+      throw new ApiError(
+        translate('student', 'Your subscription has ended. Complete checkout to continue.'),
+        { status: 402, kind: 'subscription_inactive', code: failure.code },
+      );
+    }
     const retryAfterHeader = response.headers.get('Retry-After');
     throw new ApiError(failure?.message || defaultMessage(response.status), {
       status: response.status,
@@ -277,6 +305,8 @@ export const api = {
   get: <T>(path: string, opts?: Omit<RequestOptions, 'body'>) => request<T>('GET', path, opts),
   post: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, 'body'>) =>
     request<T>('POST', path, { ...opts, body }),
+  put: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, 'body'>) =>
+    request<T>('PUT', path, { ...opts, body }),
   patch: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, 'body'>) =>
     request<T>('PATCH', path, { ...opts, body }),
   del: <T>(path: string, opts?: Omit<RequestOptions, 'body'>) => request<T>('DELETE', path, opts),

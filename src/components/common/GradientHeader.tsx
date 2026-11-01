@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, ViewStyle } from 'react-nativ
 import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../theme';
+import { useT } from '../../i18n';
 
 interface GradientHeaderProps {
   title?: string;
@@ -23,6 +24,7 @@ export const GradientHeader: React.FC<GradientHeaderProps> = ({
   children,
   style,
 }) => {
+  const { t } = useT('common');
   const insets = useSafeAreaInsets();
 
   return (
@@ -38,7 +40,7 @@ export const GradientHeader: React.FC<GradientHeaderProps> = ({
       {title || showBack ? (
         <View style={styles.row}>
           {showBack && (
-            <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.7}>
+            <TouchableOpacity onPress={onBack} style={styles.backBtn} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={t('Back')}>
               <Text style={styles.backIcon}>‹</Text>
             </TouchableOpacity>
           )}

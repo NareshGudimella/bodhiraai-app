@@ -34,11 +34,14 @@ interface RawHome {
     name: string;
     grade: string | null;
     avatar_letter: string | null;
+    /** Not in legacy: the child's photo. */
+    avatar?: string | null;
     relation: string | null;
     school: string | null;
     stats: RawChildStats;
   }>;
-  alerts: Array<{ type: string; child: string; message: string }>;
+  /** `child_id` is not in legacy. */
+  alerts: Array<{ type: string; child: string; child_id?: number; message: string }>;
 }
 
 interface RawChildListItem {
@@ -46,6 +49,7 @@ interface RawChildListItem {
   name: string;
   grade: string | null;
   relation: string | null;
+  avatar?: string | null;
 }
 
 interface RawStudent {
@@ -54,7 +58,7 @@ interface RawStudent {
   grade: string | null;
   avatar: string | null;
   gender: string | null;
-  school?: { id: number; name: string } | null;
+  school?: { id: number; name: string; phone?: string | null } | null;
 }
 
 interface RawChildOverview {
@@ -133,6 +137,8 @@ export interface ParentChildSummary {
   grade: string | null;
   relation: string | null;
   avatarLetter: string;
+  /** Relative or absolute photo URL; null shows the initial. */
+  avatar: string | null;
   avgScore: number;
   attendance: number;
   lessonsStarted: number;
@@ -144,6 +150,8 @@ export interface ParentChildSummary {
 export interface ParentAlert {
   type: string;
   child: string;
+  /** Which child the alert is about (null from an API without `child_id`). */
+  childId: number | null;
   message: string;
 }
 
@@ -163,13 +171,28 @@ export interface ParentChildRow {
   name: string;
   meta: string;
   relation: string | null;
+  avatar: string | null;
 }
 
+/** The API's rating bands: >= 75 strong, >= 50 fair, else weak. */
+export type ParentRating = 'strong' | 'fair' | 'weak';
+
+/** One subject's quiz results (`/performance` `by_subject`). */
 export interface ParentSubjectMastery {
   subjectId: number;
   name: string;
+  /** Average quiz percent. */
   pct: number;
-  rating: string;
+  rating: ParentRating;
+  attempts: number;
+  /** Highest raw quiz score (marks, not a percent). */
+  highest: number;
+}
+
+export interface ParentLessonProgress {
+  subject: string;
+  started: number;
+  completed: number;
 }
 
 export interface ParentActivityItem {
@@ -186,11 +209,14 @@ export interface ParentChildDetail {
   avg: number;
   attendance: number;
   pendingAssignments: number;
+  /** The school's phone from `student.school.phone`, when it has one. */
+  schoolPhone: string | null;
+  /** Full `/performance` `by_subject` (weakest first, as the API sorts it). */
   subjects: ParentSubjectMastery[];
   activity: ParentActivityItem[];
 }
 
-export type ParentDayStatus = 'present' | 'absent' | 'late' | 'off' | 'future';
+export type ParentDayStatus = 'present' | 'absent' | 'late' | 'excused';
 
 export interface ParentAttendanceDay {
   /** 1-indexed day of month. */
@@ -198,6 +224,7 @@ export interface ParentAttendanceDay {
   date: string;
   dateLabel: string;
   status: ParentDayStatus;
+  remarks: string | null;
 }
 
 export interface ParentRecentDay {
@@ -207,27 +234,26 @@ export interface ParentRecentDay {
 
 /** ParentAttendanceScreen. */
 export interface ParentAttendance {
+  /** "YYYY-MM". */
   month: string;
   monthLabel: string;
+  /** Weekday of the 1st, 0 = Sunday (the calendar's leading offset). */
+  firstWeekday: number;
+  daysInMonth: number;
   presentRate: number;
   summary: { present: number; absent: number; late: number; excused: number; total: number };
-  /** Day-of-month indexed statuses for the calendar heatmap. */
+  /** Only the days that have a record. */
   days: ParentAttendanceDay[];
   recent: ParentRecentDay[];
-}
-
-export interface ParentSubjectGrade {
-  subjectId: number;
-  name: string;
-  pct: number;
-  /** Letter grade derived from pct (A+/A/B/C…). */
-  grade: string;
 }
 
 /** ParentReportsScreen. */
 export interface ParentPerformance {
   overallAvg: number;
-  subjects: ParentSubjectGrade[];
+  /** Quizzes taken, summed over the subjects. */
+  quizzesTotal: number;
+  subjects: ParentSubjectMastery[];
+  progress: ParentLessonProgress[];
 }
 
 export interface ParentAssignment {
@@ -270,6 +296,7 @@ function summariseChild(c: RawHome['children'][number]): ParentChildSummary {
     relation: c.relation,
     // Backend gives `avatar_letter`; fall back to the first letter of the name.
     avatarLetter: c.avatar_letter || c.name.charAt(0).toUpperCase(),
+    avatar: c.avatar ?? null,
     avgScore: c.stats.avg_quiz_percent,
     attendance: c.stats.attendance_percent,
     lessonsStarted: c.stats.lessons_started,
@@ -279,19 +306,15 @@ function summariseChild(c: RawHome['children'][number]): ParentChildSummary {
   };
 }
 
-/** Calendar/recent-day status — the screen has no `excused`, fold it into `off`. */
-function mapDayStatus(s: RawAttendanceStatus): ParentDayStatus {
-  return s === 'excused' ? 'off' : s;
-}
-
-/** Letter grade from a percentage, matching the screen's gradeColor bands. */
-function letterGrade(pct: number): string {
-  if (pct >= 90) return 'A+';
-  if (pct >= 80) return 'A';
-  if (pct >= 70) return 'B+';
-  if (pct >= 60) return 'B';
-  if (pct >= 50) return 'C';
-  return 'D';
+function mapSubjects(by: RawPerformance['by_subject']): ParentSubjectMastery[] {
+  return (by ?? []).map((s) => ({
+    subjectId: s.subject_id,
+    name: s.subject,
+    pct: s.avg_percent,
+    rating: s.rating === 'strong' || s.rating === 'fair' ? s.rating : 'weak',
+    attempts: s.attempts,
+    highest: s.highest,
+  }));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -308,7 +331,12 @@ export const ParentApi = {
       childrenCount: raw.parent?.children_count ?? children.length,
       child: children[0] ?? null,
       children,
-      alerts: raw.alerts ?? [],
+      alerts: (raw.alerts ?? []).map((a) => ({
+        type: a.type,
+        child: a.child,
+        childId: a.child_id ?? null,
+        message: a.message,
+      })),
     };
   },
 
@@ -321,31 +349,29 @@ export const ParentApi = {
       // This list endpoint omits school; meta is just the class here.
       meta: childMeta(c.grade, null),
       relation: c.relation,
+      avatar: c.avatar ?? null,
     }));
   },
 
+  /** The school's phone for "Contact school" (`student.school.phone`). */
+  schoolContact: async (
+    studentId: number,
+    signal?: AbortSignal,
+  ): Promise<{ name: string | null; phone: string | null }> => {
+    const raw = await api.getData<RawChildOverview>(`/parent/children/${studentId}`, { signal });
+    return { name: raw.student.school?.name ?? null, phone: raw.student.school?.phone?.trim() || null };
+  },
+
   /**
-   * Single child overview. Real shape nests { student, stats, recent_lessons,
-   * recent_quizzes }; the screen wants flat avg/attendance plus subject mastery
-   * (derived from quizzes) and a recent-activity timeline.
+   * Single child overview. `/parent/children/:id` for the profile, stats and
+   * recent activity, plus the full `/performance` `by_subject` for the subject
+   * mastery (the overview only has the last 5 quizzes).
    */
   child: async (studentId: number, signal?: AbortSignal): Promise<ParentChildDetail> => {
-    const raw = await api.getData<RawChildOverview>(`/parent/children/${studentId}`, { signal });
-
-    // Subject mastery: collapse recent quizzes by subject → average percent.
-    const bySubject = new Map<string, { sum: number; n: number }>();
-    for (const q of raw.recent_quizzes ?? []) {
-      const e = bySubject.get(q.subject) ?? { sum: 0, n: 0 };
-      e.sum += q.percent;
-      e.n += 1;
-      bySubject.set(q.subject, e);
-    }
-    const subjects: ParentSubjectMastery[] = [...bySubject.entries()].map(([name, e], i) => ({
-      subjectId: i,
-      name,
-      pct: Math.round(e.sum / e.n),
-      rating: e.sum / e.n >= 75 ? 'strong' : e.sum / e.n >= 50 ? 'average' : 'weak',
-    }));
+    const [raw, perf] = await Promise.all([
+      api.getData<RawChildOverview>(`/parent/children/${studentId}`, { signal }),
+      api.getData<RawPerformance>(`/parent/children/${studentId}/performance`, { signal }),
+    ]);
 
     // Recent activity timeline: merge lessons + quizzes into "title · meta" rows.
     const activity: ParentActivityItem[] = [
@@ -367,7 +393,8 @@ export const ParentApi = {
       avg: raw.stats.avg_quiz_percent,
       attendance: raw.stats.attendance_percent,
       pendingAssignments: raw.stats.pending_assignments,
-      subjects,
+      schoolPhone: raw.student.school?.phone?.trim() || null,
+      subjects: mapSubjects(perf.by_subject),
       activity,
     };
   },
@@ -392,18 +419,23 @@ export const ParentApi = {
       day: Number(r.date.slice(8, 10)),
       date: r.date,
       dateLabel: r.date_label,
-      status: mapDayStatus(r.status),
+      status: r.status,
+      remarks: r.remarks,
     }));
 
     // Recent days = last 5 records, newest first.
     const recent: ParentRecentDay[] = [...(raw.records ?? [])]
       .slice(-5)
       .reverse()
-      .map((r) => ({ date: r.date_label, status: mapDayStatus(r.status) }));
+      .map((r) => ({ date: r.date_label, status: r.status }));
+
+    const [y, m] = raw.month.split('-').map(Number);
 
     return {
       month: raw.month,
       monthLabel: raw.month_label,
+      firstWeekday: new Date(Date.UTC(y, m - 1, 1)).getUTCDay(),
+      daysInMonth: new Date(Date.UTC(y, m, 0)).getUTCDate(),
       presentRate: raw.totals?.percent ?? 0,
       summary: {
         present: raw.totals?.present ?? 0,
@@ -418,22 +450,19 @@ export const ParentApi = {
   },
 
   /**
-   * Subject performance / grades. Real shape: { by_subject, progress,
-   * overall_avg }. The reports screen wants per-subject pct + a letter grade.
+   * Subject performance. Real shape: { by_subject, progress, overall_avg }.
+   * Ratings (strong / fair / weak) come from the API as sent.
    */
   performance: async (studentId: number, signal?: AbortSignal): Promise<ParentPerformance> => {
     const raw = await api.getData<RawPerformance>(`/parent/children/${studentId}/performance`, {
       signal,
     });
+    const subjects = mapSubjects(raw.by_subject);
     return {
       overallAvg: raw.overall_avg ?? 0,
-      subjects: (raw.by_subject ?? []).map((s) => ({
-        subjectId: s.subject_id,
-        name: s.subject,
-        pct: s.avg_percent,
-        // Backend gives a `rating` (strong/weak); the screen shows a letter grade.
-        grade: letterGrade(s.avg_percent),
-      })),
+      quizzesTotal: subjects.reduce((n, s) => n + s.attempts, 0),
+      subjects,
+      progress: raw.progress ?? [],
     };
   },
 

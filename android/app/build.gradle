@@ -57,7 +57,23 @@ react {
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = true
+
+/**
+ * Release signing. The upload key is NEVER in the repo: supply these as Gradle
+ * properties in ~/.gradle/gradle.properties (or as CI environment variables
+ * named ORG_GRADLE_PROJECT_<NAME>). See DEPLOY.md. A release build fails
+ * if any is missing - there is deliberately no fallback to the debug keystore.
+ */
+def releaseSigningProps = [
+    'BODHIRA_UPLOAD_STORE_FILE',
+    'BODHIRA_UPLOAD_STORE_PASSWORD',
+    'BODHIRA_UPLOAD_KEY_ALIAS',
+    'BODHIRA_UPLOAD_KEY_PASSWORD',
+]
+def releaseSigningMissing = releaseSigningProps.findAll {
+    !project.hasProperty(it) || project.property(it).toString().trim().isEmpty()
+}
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -92,15 +108,22 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            if (releaseSigningMissing.isEmpty()) {
+                storeFile file(project.property('BODHIRA_UPLOAD_STORE_FILE'))
+                storePassword project.property('BODHIRA_UPLOAD_STORE_PASSWORD')
+                keyAlias project.property('BODHIRA_UPLOAD_KEY_ALIAS')
+                keyPassword project.property('BODHIRA_UPLOAD_KEY_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Upload key from Gradle properties (see above); never the debug keystore.
+            signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
@@ -116,4 +139,22 @@ dependencies {
     } else {
         implementation jscFlavor
     }
+}
+
+// Fail any release APK/AAB build that would be signed without the upload key.
+// (Tasks like minifyReleaseWithR8 don't sign, so they still run without it.)
+tasks.register('verifyReleaseSigning') {
+    def missing = releaseSigningMissing
+    doFirst {
+        if (!missing.isEmpty()) {
+            throw new GradleException(
+                "Release signing is not configured. Missing Gradle properties: ${missing.join(', ')}.\n" +
+                "Set BODHIRA_UPLOAD_STORE_FILE, BODHIRA_UPLOAD_STORE_PASSWORD, BODHIRA_UPLOAD_KEY_ALIAS and " +
+                "BODHIRA_UPLOAD_KEY_PASSWORD in ~/.gradle/gradle.properties (or as ORG_GRADLE_PROJECT_* env vars in CI). " +
+                "Release builds never fall back to the debug keystore. See DEPLOY.md.")
+        }
+    }
+}
+tasks.matching { it.name in ['validateSigningRelease', 'packageRelease', 'signReleaseBundle', 'packageReleaseBundle'] }.configureEach {
+    dependsOn 'verifyReleaseSigning'
 }

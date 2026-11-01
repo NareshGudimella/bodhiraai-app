@@ -11,6 +11,7 @@ import { LoadingState, ErrorState, EmptyState } from '../../components/common/Sc
 import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { StudentApi, type AnswerValue, type ApiQuizQuestion } from '../../api';
+import { useT } from '../../i18n';
 
 type Props = NativeStackScreenProps<StudentStackParamList, 'QuizActive'>;
 
@@ -26,6 +27,7 @@ function isAnswered(value?: AnswerValue): boolean {
 
 export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
   const { attemptId, quizId, title, durationMin } = route.params;
+  const { t } = useT('student');
   const { data, loading, error, refetch } = useApi(signal => StudentApi.quiz(quizId, signal), [quizId]);
   const submitAction = useAsyncAction();
 
@@ -41,13 +43,19 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
   const doSubmit = useCallback(async () => {
     if (submittedRef.current) return;
     submittedRef.current = true;
+    // Short answers are saved when the field loses focus; flush any still being typed.
+    await Promise.all(
+      questions
+        .filter(x => x.type === 'short' && answers[x.id]?.text?.trim())
+        .map(x => StudentApi.answer(attemptId, { question_id: x.id, answer: answers[x.id] }).catch(() => undefined)),
+    );
     const result = await submitAction.run(() => StudentApi.submit(attemptId));
     if (result) {
       navigation.replace('QuizResult', { result, quizTitle: data?.title ?? title });
     } else {
       submittedRef.current = false; // allow retry on failure
     }
-  }, [attemptId, data?.title, navigation, submitAction, title]);
+  }, [attemptId, answers, questions, data?.title, navigation, submitAction, title]);
 
   // Countdown timer → auto-submit at zero.
   useEffect(() => {
@@ -86,25 +94,27 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
     const remaining = questions.length - answeredCount;
     if (remaining > 0) {
       Alert.alert(
-        'Submit quiz?',
-        `You have ${remaining} unanswered question${remaining === 1 ? '' : 's'}. Submit anyway?`,
+        t('Submit quiz?'),
+        remaining === 1
+          ? t('You have 1 unanswered question. Submit anyway?')
+          : t('You have {n} unanswered questions. Submit anyway?', { n: remaining }),
         [
-          { text: 'Keep going', style: 'cancel' },
-          { text: 'Submit', style: 'destructive', onPress: () => void doSubmit() },
+          { text: t('Keep going'), style: 'cancel' },
+          { text: t('Submit', { ctx: 'button: hand in the quiz' }), style: 'destructive', onPress: () => void doSubmit() },
         ],
       );
     } else {
-      Alert.alert('Submit quiz?', 'You can’t change answers after submitting.', [
-        { text: 'Review', style: 'cancel' },
-        { text: 'Submit', onPress: () => void doSubmit() },
+      Alert.alert(t('Submit quiz?'), t('You can’t change answers after submitting.'), [
+        { text: t('Review', { ctx: 'button: go back and check answers' }), style: 'cancel' },
+        { text: t('Submit', { ctx: 'button: hand in the quiz' }), onPress: () => void doSubmit() },
       ]);
     }
   };
 
   const confirmExit = () => {
-    Alert.alert('Leave quiz?', 'Your answers are saved, but the attempt stays in progress.', [
-      { text: 'Stay', style: 'cancel' },
-      { text: 'Leave', style: 'destructive', onPress: () => navigation.goBack() },
+    Alert.alert(t('Leave quiz?'), t('Your answers are saved, but the attempt stays in progress.'), [
+      { text: t('Stay'), style: 'cancel' },
+      { text: t('Leave'), style: 'destructive', onPress: () => navigation.goBack() },
     ]);
   };
 
@@ -114,7 +124,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
   if (loading && !data) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-        <LoadingState label="Loading questions…" />
+        <LoadingState label={t('Loading questions…')} />
       </SafeAreaView>
     );
   }
@@ -128,7 +138,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
   if (questions.length === 0) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-        <EmptyState icon="edit" title="No questions" sub="This quiz has no questions to attempt." />
+        <EmptyState icon="edit" title={t('No questions')} sub={t('This quiz has no questions to attempt.')} />
       </SafeAreaView>
     );
   }
@@ -139,54 +149,42 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
   const lowTime = seconds != null && seconds <= 60;
 
   const renderOptions = () => {
-    const type = q.type;
-    if (type === 'boolean') {
-      return [
-        { id: 1, label: 'True', val: true },
-        { id: 0, label: 'False', val: false },
-      ].map(opt => {
-        const selected = value?.boolean === opt.val;
-        return (
-          <TouchableOpacity
-            key={opt.label}
-            style={[styles.option, selected && styles.optionSelected]}
-            activeOpacity={0.85}
-            onPress={() => saveAnswer(q, { boolean: opt.val })}
-          >
-            <View style={[styles.optCircle, selected && styles.optCircleSelected]}>
-              <Text style={[styles.optLetter, selected && { color: Colors.brand }]}>{opt.label[0]}</Text>
-            </View>
-            <Text style={styles.optText}>{opt.label}</Text>
-          </TouchableOpacity>
-        );
-      });
-    }
+    const options = q.options ?? [];
 
-    if (type === 'fill') {
+    // Short answer: free text, sent as the typed answer.
+    if (q.type === 'short') {
       return (
         <TextInput
           style={styles.fillInput}
-          placeholder="Type your answer…"
+          placeholder={t('Type your answer…')}
           placeholderTextColor={Colors.text3}
-          defaultValue={value?.text ?? ''}
+          value={value?.text ?? ''}
+          onChangeText={v => setAnswers(prev => ({ ...prev, [q.id]: { text: v } }))}
           onEndEditing={e => saveAnswer(q, { text: e.nativeEvent.text })}
           multiline
         />
       );
     }
 
-    // mcq (single) or multi (multiple)
-    const multi = type === 'multi';
+    // True/false with no stored options: the two fixed choices.
+    const choices = options.length
+      ? options
+      : [
+          { id: 1, key: 'True', text: t('True') },
+          { id: 2, key: 'False', text: t('False') },
+        ];
+
+    // An mcq with several correct letters takes several selections.
+    const multi = q.multiple === true;
     const selectedIds = value?.selected_option_ids ?? [];
-    return (q.options ?? []).map((opt, i) => {
+    return choices.map((opt, i) => {
       const selected = selectedIds.includes(opt.id);
       const onPress = () => {
-        if (multi) {
-          const next = selected ? selectedIds.filter(id => id !== opt.id) : [...selectedIds, opt.id];
-          saveAnswer(q, { selected_option_ids: next });
-        } else {
-          saveAnswer(q, { selected_option_ids: [opt.id] });
-        }
+        const ids = multi ? (selected ? selectedIds.filter(id => id !== opt.id) : [...selectedIds, opt.id]) : [opt.id];
+        saveAnswer(q, {
+          selected_option_ids: ids,
+          selected_keys: choices.filter(c => ids.includes(c.id)).map(c => c.key ?? String(c.id)),
+        });
       };
       return (
         <TouchableOpacity
@@ -196,7 +194,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
           onPress={onPress}
         >
           <View style={[styles.optCircle, selected && styles.optCircleSelected, multi && styles.optSquare]}>
-            <Text style={[styles.optLetter, selected && { color: Colors.brand }]}>{LETTERS[i] ?? '•'}</Text>
+            <Text style={[styles.optLetter, selected && { color: Colors.brand }]}>{opt.key && opt.key.length === 1 ? opt.key : LETTERS[i] ?? '•'}</Text>
           </View>
           <Text style={styles.optText}>{opt.text}</Text>
         </TouchableOpacity>
@@ -215,7 +213,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
         </TouchableOpacity>
         <View style={styles.topCenter}>
           <Text style={styles.quizLabel} numberOfLines={1}>
-            {data?.title ?? title ?? 'Quiz'}
+            {data?.title ?? title ?? t('Quiz')}
           </Text>
           <ProgressBar
             value={Math.round(((index + 1) / questions.length) * 100)}
@@ -244,18 +242,18 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
         <View style={styles.questionCard}>
           <View style={styles.qHeader}>
             <Text style={styles.qBadge}>
-              Question {index + 1} of {questions.length}
-              {q.marks ? ` · ${q.marks} mark${q.marks === 1 ? '' : 's'}` : ''}
+              {t('Question {n} of {total}', { n: index + 1, total: questions.length })}
+              {q.marks ? ` · ${q.marks === 1 ? t('1 mark') : t('{n} marks', { n: q.marks })}` : ''}
             </Text>
             <TouchableOpacity onPress={() => toggleFlag(q.id)} hitSlop={hit} style={styles.flagBtn}>
               <Icon name="flag" size={12} color={flagged.has(q.id) ? Colors.warning : Colors.text3} />
               <Text style={[styles.flag, flagged.has(q.id) && styles.flagOn]}>
-                {flagged.has(q.id) ? 'Flagged' : 'Flag'}
+                {flagged.has(q.id) ? t('Flagged') : t('Flag', { ctx: 'button: mark a question for review' })}
               </Text>
             </TouchableOpacity>
           </View>
           <Text style={styles.question}>{q.text}</Text>
-          {q.type === 'multi' ? <Text style={styles.hint}>Select all that apply.</Text> : null}
+          {q.multiple ? <Text style={styles.hint}>{t('Select all that apply.')}</Text> : null}
         </View>
 
         {renderOptions()}
@@ -268,7 +266,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
           disabled={index === 0}
           onPress={() => setIndex(i => Math.max(0, i - 1))}
         >
-          <Text style={styles.navTxt}>‹ Prev</Text>
+          <Text style={styles.navTxt}>{t('‹ Prev')}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.padBtn} onPress={() => setPadOpen(true)}>
@@ -280,7 +278,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
         {isLast ? (
           <View style={styles.submitWrap}>
             <Button
-              label={submitAction.submitting ? 'Submitting…' : 'Submit'}
+              label={submitAction.submitting ? t('Submitting…') : t('Submit', { ctx: 'button: hand in the quiz' })}
               variant="primary"
               size="sm"
               fullWidth={false}
@@ -291,7 +289,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
         ) : (
           <TouchableOpacity style={styles.navBtn} onPress={() => setIndex(i => Math.min(questions.length - 1, i + 1))}>
-            <Text style={styles.navTxt}>Next ›</Text>
+            <Text style={styles.navTxt}>{t('Next ›')}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -300,7 +298,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
       <Modal visible={padOpen} transparent animationType="fade" onRequestClose={() => setPadOpen(false)}>
         <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setPadOpen(false)}>
           <View style={styles.padSheet}>
-            <Text style={styles.padTitle}>Questions</Text>
+            <Text style={styles.padTitle}>{t('Questions')}</Text>
             <View style={styles.padGrid}>
               {questions.map((qq, i) => {
                 const ans = isAnswered(answers[qq.id]);
@@ -322,18 +320,18 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
             <View style={styles.legendRow}>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: Colors.success }]} />
-                <Text style={styles.legendTxt}>Answered</Text>
+                <Text style={styles.legendTxt}>{t('Answered')}</Text>
               </View>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: Colors.warning }]} />
-                <Text style={styles.legendTxt}>Flagged</Text>
+                <Text style={styles.legendTxt}>{t('Flagged')}</Text>
               </View>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: Colors.border }]} />
-                <Text style={styles.legendTxt}>Unanswered</Text>
+                <Text style={styles.legendTxt}>{t('Unanswered')}</Text>
               </View>
             </View>
-            <Button label="Submit quiz" variant="primary" onPress={() => { setPadOpen(false); confirmSubmit(); }} />
+            <Button label={t('Submit quiz')} variant="primary" onPress={() => { setPadOpen(false); confirmSubmit(); }} />
           </View>
         </TouchableOpacity>
       </Modal>

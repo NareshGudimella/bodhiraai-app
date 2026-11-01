@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api';
+import { translate } from '../i18n';
 
 interface AsyncActionState {
   submitting: boolean;
@@ -42,7 +43,7 @@ export function useAsyncAction(): AsyncActionState & {
       const result = await action();
       return result;
     } catch (err: unknown) {
-      const e = err instanceof Error ? err : new Error('Something went wrong.');
+      const e = err instanceof Error ? err : new Error(translate('common', 'Something went wrong.'));
       if (mounted.current) {
         setError(e.message);
         setErrorObject(e);

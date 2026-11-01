@@ -6,11 +6,13 @@ import { Colors, Radius, useTheme } from '../../theme';
 import { Icon } from '../../components/common/Icon';
 import { AIMark } from '../../components/common/AIMark';
 import { useKeyboard } from '../../hooks/useKeyboard';
-import { StudentApi, ApiError, type ApiAiMessage, type ApiAiSessionSummary } from '../../api';
+import { StudentApi, ApiError, type ApiAiMessage, type ApiAiSessionSummary, type ApiAiTokens } from '../../api';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n';
 
 export const AITutorScreen: React.FC<{ navigation: any }> = () => {
   const { user } = useAuth();
+  const { t, locale } = useT('student');
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboard();
@@ -26,6 +28,9 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
   const [recommendations, setRecommendations] = useState<string[]>([]);
   const [sessions, setSessions] = useState<ApiAiSessionSummary[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [tokens, setTokens] = useState<ApiAiTokens | null>(null);
+  // Set when the daily allowance is spent: a different case from the per-minute rate limit.
+  const [limitMsg, setLimitMsg] = useState<string | null>(null);
 
   const tempId = useRef(-1);
   const scrollRef = useRef<ScrollView>(null);
@@ -49,6 +54,15 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
     let active = true;
     (async () => {
       try {
+        const tok = await StudentApi.aiTokens();
+        if (active) {
+          setTokens(tok);
+          if (tok.remaining <= 0) setLimitMsg(t('Daily AI token limit reached. Resets tomorrow.'));
+        }
+      } catch {
+        /* the meter is optional */
+      }
+      try {
         const list = await StudentApi.aiSessions();
         if (!active) return;
         setSessions(list);
@@ -67,11 +81,11 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
       active = false;
       if (cooldownTimer.current) clearInterval(cooldownTimer.current);
     };
-  }, [openSession]);
+  }, [openSession, t]);
 
   useEffect(() => {
-    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
+    return () => clearTimeout(timer);
   }, [messages]);
 
   const startCooldown = (seconds: number) => {
@@ -91,7 +105,7 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
 
   const send = async (text: string) => {
     const body = text.trim();
-    if (!body || sending || cooldown > 0) return;
+    if (!body || sending || cooldown > 0 || limitMsg) return;
     setInput('');
     setSending(true);
 
@@ -109,6 +123,10 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
         if (Array.isArray(seeded)) setMessages([...seeded, optimistic]);
       }
       const reply = await StudentApi.aiSend(id, body);
+      if (reply.tokens) {
+        setTokens(reply.tokens);
+        if (reply.tokens.remaining <= 0) setLimitMsg(t('Daily AI token limit reached. Resets tomorrow.'));
+      }
       setMessages(prev => {
         const withoutTemp = prev.filter(m => m.id !== optimistic.id);
         return [...withoutTemp, reply.user, reply.assistant];
@@ -116,7 +134,15 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
     } catch (err) {
       setMessages(prev => prev.filter(m => m.id !== optimistic.id));
       setInput(body);
-      if (err instanceof ApiError && err.kind === 'rate_limited') startCooldown(err.retryAfter ?? 30);
+      if (err instanceof ApiError && err.kind === 'rate_limited') {
+        // The daily token allowance is a 429 too, but it resets tomorrow: no countdown.
+        if (/token limit/i.test(err.message)) {
+          setLimitMsg(err.message);
+          StudentApi.aiTokens().then(setTokens).catch(() => undefined);
+        } else {
+          startCooldown(err.retryAfter ?? 30);
+        }
+      }
     } finally {
       setSending(false);
     }
@@ -140,13 +166,13 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
             <View style={styles.aiInfo}>
               <AIMark size={40} glow />
               <View>
-                <Text style={styles.aiName}>Bodhira AI</Text>
-                <Text style={styles.aiStatus}>● Online · Doubt Solver</Text>
+                <Text style={styles.aiName}>{t('Bodhira AI')}</Text>
+                <Text style={styles.aiStatus}>{t('● Online · Doubt Solver')}</Text>
               </View>
             </View>
             <View style={styles.headerActions}>
               <TouchableOpacity style={styles.headerBtn} onPress={newChat}>
-                <Text style={styles.headerBtnTxt}>＋ New</Text>
+                <Text style={styles.headerBtnTxt}>{t('＋ New', { ctx: 'button: start a new chat' })}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.headerIconBtn} onPress={() => setHistoryOpen(true)}>
                 <Icon name="clock" size={16} color={Colors.primary} />
@@ -172,8 +198,9 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
               <AIMark size={36} />
               <View style={styles.aiBubble}>
                 <Text style={styles.aiBubbleText}>
-                  Hi {user?.name?.split(' ')[0] ?? 'there'}! I'm your AI tutor. Ask me any doubt — Chemistry,
-                  Maths, Physics, or any topic.
+                  {user?.name
+                    ? t("Hi {name}! I'm your AI tutor. Ask me any doubt — Chemistry, Maths, Physics, or any topic.", { name: user.name.split(' ')[0] })
+                    : t("Hi there! I'm your AI tutor. Ask me any doubt — Chemistry, Maths, Physics, or any topic.")}
                 </Text>
               </View>
             </View>
@@ -210,23 +237,29 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
       </ScrollView>
 
       <View style={[styles.inputSafeArea, { paddingBottom: composerPad }]}>
-        {cooldown > 0 && <Text style={styles.cooldown}>Slow down — you've been busy. Try again in {cooldown}s.</Text>}
+        {tokens ? (
+          <Text style={styles.cooldown}>
+            {t('{used} / {limit} AI tokens used today', { used: tokens.used.toLocaleString(locale), limit: tokens.limit.toLocaleString(locale) })}
+          </Text>
+        ) : null}
+        {limitMsg ? <Text style={styles.limit}>{limitMsg}</Text> : null}
+        {cooldown > 0 && <Text style={styles.cooldown}>{t("Slow down — you've been busy. Try again in {s}s.", { s: cooldown })}</Text>}
         <View style={styles.inputBar}>
           <View style={styles.inputWrap}>
             <TextInput
               style={styles.input}
-              placeholder="Ask any doubt…"
+              placeholder={t('Ask any doubt…')}
               placeholderTextColor={Colors.text3}
               value={input}
               onChangeText={setInput}
               multiline
-              editable={cooldown === 0}
+              editable={cooldown === 0 && !limitMsg}
             />
           </View>
           <TouchableOpacity
-            style={[styles.sendBtn, (sending || cooldown > 0 || !input.trim()) && styles.sendBtnDisabled]}
+            style={[styles.sendBtn, (sending || cooldown > 0 || !!limitMsg || !input.trim()) && styles.sendBtnDisabled]}
             onPress={() => send(input)}
-            disabled={sending || cooldown > 0 || !input.trim()}
+            disabled={sending || cooldown > 0 || !!limitMsg || !input.trim()}
           >
             <Icon name="send" size={18} color={Colors.primary} />
           </TouchableOpacity>
@@ -236,9 +269,9 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
       <Modal visible={historyOpen} transparent animationType="slide" onRequestClose={() => setHistoryOpen(false)}>
         <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setHistoryOpen(false)}>
           <View style={styles.historySheet}>
-            <Text style={styles.historyTitle}>Recent chats</Text>
+            <Text style={styles.historyTitle}>{t('Recent chats')}</Text>
             {sessions.length === 0 ? (
-              <Text style={styles.historyEmpty}>No previous chats yet.</Text>
+              <Text style={styles.historyEmpty}>{t('No previous chats yet.')}</Text>
             ) : (
               <ScrollView style={{ maxHeight: 380 }}>
                 {sessions.map(s => (
@@ -251,9 +284,9 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
                     }}
                   >
                     <Text style={styles.historyRowTitle} numberOfLines={1}>
-                      {s.title ?? 'Untitled chat'}
+                      {s.title ?? t('Untitled chat')}
                     </Text>
-                    {s.messages_count != null ? <Text style={styles.historyRowMeta}>{s.messages_count} messages</Text> : null}
+                    {s.messages_count != null ? <Text style={styles.historyRowMeta}>{s.messages_count === 1 ? t('{n} message', { n: s.messages_count }) : t('{n} messages', { n: s.messages_count })}</Text> : null}
                   </TouchableOpacity>
                 ))}
               </ScrollView>
@@ -294,6 +327,7 @@ const styles = StyleSheet.create({
   typingBubble: { paddingVertical: 12 },
   typingDots: { color: Colors.primary, fontSize: 10, letterSpacing: 3 },
   inputSafeArea: { backgroundColor: Colors.white, borderTopWidth: 1, borderTopColor: 'rgba(42,14,19,0.05)' },
+  limit: { fontSize: 12, color: Colors.danger, textAlign: 'center', paddingTop: 6, fontWeight: '700' },
   cooldown: { fontSize: 11, color: Colors.warning, textAlign: 'center', paddingTop: 8, fontWeight: '600' },
   inputBar: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 10, paddingHorizontal: 12 },
   inputWrap: { flex: 1, backgroundColor: Colors.bg2, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10 },

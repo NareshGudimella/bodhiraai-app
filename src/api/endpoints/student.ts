@@ -1,14 +1,23 @@
-import { api } from '../client';
+import { api, ApiError } from '../client';
 import type {
   AnswerInput,
   ApiAiMessage,
   ApiAiReply,
   ApiAiSessionDetail,
   ApiAiSessionSummary,
+  ApiAiTokens,
+  ApiAssignmentDetail,
+  ApiAssignmentSubmission,
   ApiAttempt,
+  ApiAttemptDetail,
   ApiAttemptResult,
+  ApiLiveClass,
+  ApiStudentAssignment,
   ApiBadgeCollection,
   ApiChapterLessons,
+  ApiPaywall,
+  ApiPaywallCheckout,
+  ApiInvoice,
   ApiJoinResult,
   ApiLesson,
   ApiLessonProgress,
@@ -67,6 +76,8 @@ interface RealStudentHome {
     lessons_total?: number;
     completion_percent?: number;
     subjects_count?: number;
+    /** Lessons finished today (UTC day); not in the legacy API. */
+    lessons_today?: number;
   };
   continue_learning?: RealContinueLearning[];
   subjects?: RealHomeSubject[];
@@ -74,6 +85,7 @@ interface RealStudentHome {
 }
 
 interface RealProfile {
+  xp_to_next?: number;
   lessons_completed?: number;
   quizzes_attempted?: number;
   avg_score_percent?: number;
@@ -93,6 +105,7 @@ interface RealQuizQuestion {
   type: string;
   marks?: number | null;
   options?: RealQuizOption[];
+  multiple?: boolean;
   sort_order?: number;
 }
 
@@ -102,6 +115,7 @@ interface RealQuizDetail {
   description?: string | null;
   duration_min?: number | null;
   total_marks?: number | null;
+  pass_marks?: number | null;
   starts_at?: string | null;
   subject?: { id: number; name: string; icon?: string | null } | null;
   questions?: RealQuizQuestion[];
@@ -128,19 +142,16 @@ interface RealAiRecommendations {
 
 // ── Mapping helpers ──────────────────────────────────────────────────────────
 
-/** Options carry a letter key ("A".."D"); the screen works with numeric option
- *  ids. Map key→stable number (A=1, B=2, …) and back so the screen never sees
- *  the keys, while answer() can reconstruct them. */
-const keyToId = (key: string): number => (key ? key.toUpperCase().charCodeAt(0) - 64 : 0);
-const idToKey = (id: number): string => String.fromCharCode(64 + id);
-
+/** Options carry a key ("A".."D", or anything the author typed); the screen
+ *  selects by position + 1 and the key travels back in `selected_keys`. */
 function mapQuizDetail(d: RealQuizDetail): ApiQuizDetail {
   const questions: ApiQuizQuestion[] = (d.questions ?? []).map(q => ({
     id: q.id,
     text: q.body, // screen reads `text`
     type: q.type,
     marks: q.marks ?? null,
-    options: (q.options ?? []).map<ApiQuizOption>(o => ({ id: keyToId(o.key), text: o.text })),
+    multiple: q.multiple === true,
+    options: (q.options ?? []).map<ApiQuizOption>((o, i) => ({ id: i + 1, key: String(o.key), text: o.text })),
   }));
   return {
     id: d.id,
@@ -148,11 +159,29 @@ function mapQuizDetail(d: RealQuizDetail): ApiQuizDetail {
     description: d.description ?? null,
     duration_min: d.duration_min ?? null,
     total_marks: d.total_marks ?? null,
+    pass_marks: d.pass_marks ?? null,
     questions_count: questions.length,
     starts_at: d.starts_at ?? null,
     subject: d.subject?.name ?? null, // screen reads subject as a string
     questions,
   };
+}
+
+/** True when a live class starts on today's date (device-local), or is live now. */
+function isToday(c: ApiLiveClass): boolean {
+  if (c.live_status === 'live') return true;
+  const d = new Date(c.scheduled_at);
+  const now = new Date();
+  return (
+    d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+  );
+}
+
+/** A document from the picker, as React Native's FormData takes files. */
+export interface PickedFile {
+  uri: string;
+  type: string;
+  name: string;
 }
 
 export const StudentApi = {
@@ -164,7 +193,11 @@ export const StudentApi = {
    * chapters_count, next_quiz). Flatten + reshape here.
    */
   home: async (signal?: AbortSignal): Promise<ApiStudentHome> => {
-    const r = await api.getData<RealStudentHome>('/student/home', { signal });
+    const [r, live] = await Promise.all([
+      api.getData<RealStudentHome>('/student/home', { signal }),
+      // Today's classes come from the live-class list; a failure just hides the section.
+      api.getData<ApiLiveClassBuckets>('/student/live-classes', { signal }).catch(() => null),
+    ]);
     const stats = r.stats ?? {};
     const subjects: ApiSubject[] = (r.subjects ?? []).map(s => ({
       id: s.id,
@@ -172,7 +205,7 @@ export const StudentApi = {
       icon: s.icon ?? null,
       color: s.color ?? null,
       grade: s.grade ?? null,
-      chapters_count: s.chapters_count ?? 0, // not present on home; default 0
+      chapters_count: s.chapters_count ?? 0,
     }));
 
     // First "continue learning" item → continue_lesson; look up its subject in
@@ -182,8 +215,10 @@ export const StudentApi = {
     const continue_lesson = first
       ? {
           lesson_id: first.lesson_id,
+          title: first.title,
           subject_name: first.subject,
           chapter: first.chapter,
+          type: first.type ?? 'video',
           progress_percent: first.progress_percent,
           icon: subjectOf?.icon ?? '',
           color: subjectOf?.color ?? '',
@@ -195,16 +230,20 @@ export const StudentApi = {
       ? { id: q.id, title: q.title, starts_at: q.starts_at ?? null }
       : null;
 
+    const todays_classes = live ? [...live.live_now, ...live.upcoming.filter(isToday)] : [];
+
     return {
       greeting: '',
       streak_days: stats.streak_days ?? 0,
-      daily_goal_percent: stats.completion_percent ?? 0,
+      // Overall progress across every lesson (not a daily goal).
+      overall_percent: stats.completion_percent ?? 0,
       xp_points: stats.xp ?? 0,
-      lessons_today: stats.lessons_completed ?? 0,
-      lessons_goal: stats.lessons_total ?? 0,
+      lessons_completed: stats.lessons_completed ?? 0,
+      lessons_total: stats.lessons_total ?? 0,
+      lessons_today: stats.lessons_today ?? 0,
       continue_lesson,
       subjects,
-      todays_classes: [], // not provided by the real home endpoint
+      todays_classes,
       pending_assignments: 0,
       next_quiz,
     } as ApiStudentHome;
@@ -212,33 +251,50 @@ export const StudentApi = {
 
   /**
    * Real profile returns { student, lessons_completed, quizzes_attempted,
-   * avg_score_percent, streak_days, xp, achievements }. Profile/Progress
-   * screens read lessons_completed, quizzes_taken, day_streak, avg_score,
-   * xp_points, plus level/level_progress/rank. Rename fields and derive level
-   * from xp (the backend has no level/rank concept).
+   * avg_score_percent, streak_days, xp, level, … }. Profile/Progress screens
+   * read lessons_completed, quizzes_taken, day_streak, avg_score, xp_points and
+   * the level, which is the API's: 70 XP per level (student.service.ts).
    */
   profile: async (signal?: AbortSignal): Promise<ApiStudentProfile> => {
     const r = await api.getData<RealProfile>('/student/profile', { signal });
     const xp = r.xp ?? 0;
-    // Simple, deterministic levelling: 500 XP per level.
-    const XP_PER_LEVEL = 500;
-    const level = Math.floor(xp / XP_PER_LEVEL) + 1;
-    const level_progress = Math.round(((xp % XP_PER_LEVEL) / XP_PER_LEVEL) * 100);
+    const XP_PER_LEVEL = 70;
     return {
       lessons_completed: r.lessons_completed ?? 0,
       quizzes_taken: r.quizzes_attempted ?? 0,
       day_streak: r.streak_days ?? 0,
       avg_score: r.avg_score_percent ?? 0,
       xp_points: xp,
-      level,
-      level_progress,
-      // rank has no backend source; screen falls back to "#—" when absent.
-    } as ApiStudentProfile;
+      level: typeof r.level === 'number' ? r.level : Math.floor(xp / XP_PER_LEVEL),
+      level_progress: Math.round(((xp % XP_PER_LEVEL) / XP_PER_LEVEL) * 100),
+      xp_to_next: XP_PER_LEVEL - (xp % XP_PER_LEVEL),
+    };
   },
 
   /** Full achievement-badge collection (earned + locked) with tier visuals. */
   badges: (signal?: AbortSignal) =>
     api.getData<ApiBadgeCollection>('/student/badges', { signal }),
+
+  // ── Paywall (individual plans) ──────────────────────────────────────────────
+  /** `GET /billing/paywall`: the B2C plans (₹ per cycle) and the latest subscription. */
+  paywall: (signal?: AbortSignal) => api.getData<ApiPaywall>('/billing/paywall', { signal }),
+
+  /**
+   * `POST /billing/paywall/checkout`. With live billing the API records the
+   * choice and returns `checkout.subscription_id`, to pay on the web checkout
+   * page; in demo mode (no gateway keys) it activates the plan at once and
+   * returns the subscription.
+   */
+  paywallCheckout: async (plan: string, cycle: 'monthly' | 'yearly'): Promise<ApiPaywallCheckout> => {
+    const res = await api.post<{ checkout?: { subscription_id: number; cycle: string } }>(
+      '/billing/paywall/checkout',
+      { plan, cycle },
+    );
+    const sub = res.data?.checkout?.subscription_id;
+    return sub != null
+      ? { kind: 'pay', subscriptionId: sub, message: res.message }
+      : { kind: 'active', message: res.message };
+  },
 
   // ── Subjects → chapters → lessons ───────────────────────────────────────────
   // subjects / subject already match the wire types — pass through.
@@ -281,20 +337,17 @@ export const StudentApi = {
       return (d.attempt ?? (d as ApiAttempt));
     }),
   /**
-   * The backend grades by comparing the submitted `answer` array against the
-   * question's correct_answer (an array of option letters, e.g. ["B"]). The
-   * screen sends AnswerInput with numeric `selected_option_ids` (our synthetic
-   * ids) / text / boolean — translate to the letter-key array the backend wants.
+   * The backend grades by comparing the submitted `answer` array with the
+   * question's correct_answer (option keys such as ["B"], or ["A","C"] for a
+   * multi-answer mcq; text for a short answer). Send the option keys, or the text.
    */
   answer: (attemptId: number, body: AnswerInput) => {
     const a = body.answer ?? {};
     let answer: unknown;
-    if (a.selected_option_ids && a.selected_option_ids.length > 0) {
-      answer = a.selected_option_ids.map(idToKey);
-    } else if (typeof a.boolean === 'boolean') {
-      answer = [a.boolean ? 'True' : 'False'];
-    } else if (typeof a.text === 'string') {
-      answer = [a.text];
+    if (a.selected_keys && a.selected_keys.length > 0) {
+      answer = a.selected_keys;
+    } else if (typeof a.text === 'string' && a.text.trim() !== '') {
+      answer = [a.text.trim()];
     } else {
       answer = [];
     }
@@ -302,6 +355,9 @@ export const StudentApi = {
   },
   submit: (attemptId: number) =>
     api.post<ApiAttemptResult>(`/student/attempts/${attemptId}/submit`).then(r => r.data),
+  /** The result with the answer review (`GET /student/attempts/:id`, not in legacy). */
+  attempt: (attemptId: number, signal?: AbortSignal) =>
+    api.getData<ApiAttemptDetail>(`/student/attempts/${attemptId}`, { signal }),
 
   // ── AI doubt solver (throttle:ai — 30/min) ──────────────────────────────────
   /** Real session summaries carry `updated_at` instead of `created_at`; alias it
@@ -344,6 +400,8 @@ export const StudentApi = {
   },
   aiSend: (sessionId: number, body: string) =>
     api.post<ApiAiReply>(`/student/ai/sessions/${sessionId}/messages`, { body }).then(r => r.data),
+  /** Today's AI allowance (`GET /student/ai/tokens`, not in legacy). */
+  aiTokens: (signal?: AbortSignal) => api.getData<ApiAiTokens>('/student/ai/tokens', { signal }),
   /** Real returns { weak_areas[], next_lesson }; the screen renders a list of
    *  string suggestion chips. Flatten to suggestion strings. */
   aiRecommendations: async (signal?: AbortSignal): Promise<string[]> => {
@@ -364,4 +422,38 @@ export const StudentApi = {
     api.getData<ApiLiveClassDetail>(`/student/live-classes/${id}`, { signal }),
   joinLiveClass: (id: number) =>
     api.post<ApiJoinResult>(`/student/live-classes/${id}/join`).then(r => r.data),
+
+  // ── Assignments (not in the legacy API; same data as the web) ──────────────
+  assignments: (signal?: AbortSignal) =>
+    api.getData<ApiStudentAssignment[]>('/student/assignments', { signal }),
+  assignment: (id: number, signal?: AbortSignal) =>
+    api.getData<ApiAssignmentDetail>(`/student/assignments/${id}`, { signal }),
+  /**
+   * Multipart submit: `note` (max 2000) and an optional `file` (pdf, doc, docx,
+   * xls, xlsx, ppt, pptx, txt, zip; max 50 MB). Resubmitting updates the same
+   * row and keeps an earlier file when none is sent.
+   */
+  submitAssignment: (id: number, note: string, file?: PickedFile) => {
+    const form = new FormData();
+    form.append('note', note);
+    if (file) form.append('file', file as unknown as Blob);
+    return api.post<ApiAssignmentSubmission>(`/student/assignments/${id}/submit`, form).then(r => r.data);
+  },
+
+  /**
+   * `GET /billing/invoices`: the student's invoices, newest first. NOTE: the API
+   * has no list route yet (only `GET /billing/invoices/:id`); a 404 is treated
+   * as an empty list until it is added.
+   */
+  invoices: async (signal?: AbortSignal): Promise<ApiInvoice[]> => {
+    try {
+      return await api.getData<ApiInvoice[]>('/billing/invoices', { signal });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return [];
+      throw e;
+    }
+  },
+
+  /** `GET /billing/invoices/:id`. */
+  invoice: (id: number, signal?: AbortSignal) => api.getData<ApiInvoice>(`/billing/invoices/${id}`, { signal }),
 };

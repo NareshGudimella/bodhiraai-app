@@ -10,6 +10,8 @@ import { Icon } from '../../components/common/Icon';
 import { useApi } from '../../hooks/useApi';
 import { ChatApi } from '../../api';
 import type { ApiChatContact } from '../../api';
+import { chatListStamp } from './chatDay';
+import { useT } from '../../i18n';
 
 const initials = (name: string) =>
   name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
@@ -27,6 +29,7 @@ const Avatar: React.FC<{ name: string; seed: number; size?: number }> = ({ name,
 };
 
 export const ChatListScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+  const { t, locale } = useT('student');
   const convos = useApi(signal => ChatApi.conversations(signal), []);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -58,7 +61,7 @@ export const ChatListScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar barStyle="dark-content" backgroundColor={Colors.bg} />
       <View style={styles.header}>
-        <Text style={styles.heading}>Messages</Text>
+        <Text style={styles.heading}>{t('Messages', { ctx: 'screen title: chats with teachers or parents' })}</Text>
         <TouchableOpacity style={styles.newBtn} onPress={() => setPickerOpen(true)} activeOpacity={0.85}>
           <Icon name="edit" size={16} color="#fff" />
         </TouchableOpacity>
@@ -69,7 +72,7 @@ export const ChatListScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
       ) : convos.error && !convos.data ? (
         <ErrorState message={convos.error} onRetry={convos.refetch} />
       ) : list.length === 0 ? (
-        <EmptyState icon="chat" title="No conversations yet" sub="Tap the compose button to start a chat." />
+        <EmptyState icon="chat" title={t('No conversations yet')} sub={t('Tap the compose button to start a chat.')} />
       ) : (
         <ScrollView
           contentContainerStyle={styles.content}
@@ -81,17 +84,17 @@ export const ChatListScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
               <TouchableOpacity
                 style={styles.row}
                 activeOpacity={0.7}
-                onPress={() => openThread(c.id, c.partner?.name ?? 'Chat')}
+                onPress={() => openThread(c.id, c.partner?.name ?? t('Chat', { ctx: 'fallback title of a conversation' }))}
               >
                 <Avatar name={c.partner?.name ?? '?'} seed={c.id} />
                 <View style={styles.rowMid}>
                   <View style={styles.rowTop}>
-                    <Text style={styles.name} numberOfLines={1}>{c.partner?.name ?? 'Unknown'}</Text>
-                    {c.preview?.time ? <Text style={styles.time}>{c.preview.time}</Text> : null}
+                    <Text style={styles.name} numberOfLines={1}>{c.partner?.name ?? t('Unknown')}</Text>
+                    {c.preview ? <Text style={styles.time}>{chatListStamp(c.last_message_at, c.preview.time, t, locale)}</Text> : null}
                   </View>
                   <View style={styles.rowBottom}>
                     <Text style={[styles.preview, c.unread_count > 0 && styles.previewUnread]} numberOfLines={1}>
-                      {c.preview ? (c.preview.mine ? 'You: ' : '') + c.preview.body : c.partner?.role_label ?? ''}
+                      {c.preview ? (c.preview.mine ? t('You: ') : '') + c.preview.body : c.partner?.role_label ?? ''}
                     </Text>
                     {c.unread_count > 0 ? (
                       <View style={styles.badge}><Text style={styles.badgeTxt}>{c.unread_count}</Text></View>
@@ -109,19 +112,19 @@ export const ChatListScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
         <View style={styles.modalBackdrop}>
           <View style={styles.sheet}>
             <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Start a conversation</Text>
+            <Text style={styles.sheetTitle}>{t('Start a conversation')}</Text>
             {contacts.loading ? (
               <ActivityIndicator color={Colors.primary} style={{ marginVertical: 24 }} />
             ) : (contacts.data ?? []).length === 0 ? (
-              <Text style={styles.sheetEmpty}>No contacts available yet.</Text>
+              <Text style={styles.sheetEmpty}>{t('No contacts available yet.')}</Text>
             ) : (
               <ScrollView style={{ maxHeight: 380 }}>
-                {(contacts.data ?? []).map((c, i) => (
+                {(contacts.data ?? []).map(c => (
                   <TouchableOpacity key={`${c.partner.id}-${c.student.id}`} style={styles.contactRow} activeOpacity={0.7} onPress={() => startChat(c)} disabled={starting}>
                     <Avatar name={c.partner.name} seed={c.partner.id} size={42} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.contactName}>{c.partner.name}</Text>
-                      <Text style={styles.contactSub}>{c.partner.role_label} · re: {c.student.name}</Text>
+                      <Text style={styles.contactSub}>{t('{role} · re: {student}', { role: c.partner.role_label, student: c.student.name })}</Text>
                     </View>
                     <Icon name="forward" size={16} color={Colors.text3} />
                   </TouchableOpacity>
@@ -129,7 +132,7 @@ export const ChatListScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
               </ScrollView>
             )}
             <TouchableOpacity style={styles.closeBtn} onPress={() => setPickerOpen(false)}>
-              <Text style={styles.closeTxt}>Cancel</Text>
+              <Text style={styles.closeTxt}>{t('Cancel')}</Text>
             </TouchableOpacity>
           </View>
         </View>

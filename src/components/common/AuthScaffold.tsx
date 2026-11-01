@@ -24,6 +24,7 @@ import { Colors, Shadow } from '../../theme';
 import { Icon, IconName } from './Icon';
 import { Entrance, Pulse } from './anim';
 import { GlowBlob, OrbitRing } from '../illustrations/OnboardingArt';
+import { useT } from '../../i18n';
 
 interface Props {
   title: string;
@@ -44,6 +45,7 @@ export const AuthScaffold: React.FC<Props> = ({
   children,
   contentStyle,
 }) => {
+  const { t } = useT('common');
   const insets = useSafeAreaInsets();
 
   const spin = useRef(new Animated.Value(0)).current;
@@ -69,7 +71,7 @@ export const AuthScaffold: React.FC<Props> = ({
 
       <SafeAreaView edges={['top']} style={styles.topbar}>
         {onBack ? (
-          <TouchableOpacity style={styles.backBtn} onPress={onBack} hitSlop={8}>
+          <TouchableOpacity style={styles.backBtn} onPress={onBack} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Back')}>
             <Text style={styles.backIcon}>‹</Text>
           </TouchableOpacity>
         ) : (

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -10,13 +10,15 @@ import { Icon } from '../../components/common/Icon';
 import { LoadingState, ErrorState } from '../../components/common/ScreenStates';
 import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
-import { StudentApi, ApiError, resolveMediaUrl } from '../../api';
-import { dateTimeLabel, clockTime } from '../../utils/ui';
+import { StudentApi, ApiError, resolveMediaUrl, openExternalUrl } from '../../api';
+import { untracked, useT } from '../../i18n';
+import { dateTimeLabel, clockTime, type TFn } from './studentFormat';
 
 type Props = NativeStackScreenProps<StudentStackParamList, 'LiveClassDetail'>;
 
 export const LiveClassDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const { liveId, title } = route.params;
+  const { t, locale } = useT('student');
   const { data, loading, error, refetch } = useApi(signal => StudentApi.liveClass(liveId, signal), [liveId]);
   const join = useAsyncAction();
 
@@ -27,9 +29,9 @@ export const LiveClassDetailScreen: React.FC<Props> = ({ navigation, route }) =>
       } catch (err) {
         // Map the documented join errors to friendly copy (api.md §5.7).
         if (err instanceof ApiError) {
-          if (err.status === 403) throw new Error("You're not in the audience for this class.");
-          if (err.status === 410) throw new Error('This class was cancelled.');
-          if (err.status === 422) throw new Error('No meeting link is configured yet.');
+          if (err.status === 403) throw new Error(t("You're not in the audience for this class."));
+          if (err.status === 410) throw new Error(t('This class was cancelled.'));
+          if (err.status === 422) throw new Error(t('No meeting link is configured yet.'));
         }
         throw err;
       }
@@ -37,8 +39,7 @@ export const LiveClassDetailScreen: React.FC<Props> = ({ navigation, route }) =>
     if (result?.meeting_url) {
       // The meeting opens in the device browser. (For a true in-app experience,
       // wrap this in react-native-webview — see webapp-flows §6.6.)
-      const url = resolveMediaUrl(result.meeting_url) ?? result.meeting_url;
-      Linking.openURL(url);
+      void openExternalUrl(resolveMediaUrl(result.meeting_url));
       refetch(); // attendance/live_status may have changed.
     }
   };
@@ -56,11 +57,11 @@ export const LiveClassDetailScreen: React.FC<Props> = ({ navigation, route }) =>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
               <Text style={styles.backIcon}>‹</Text>
             </TouchableOpacity>
-            <Text style={styles.topLabel}>LIVE CLASS</Text>
+            <Text style={[styles.topLabel, untracked(t('LIVE CLASS'))]}>{t('LIVE CLASS')}</Text>
             <View style={{ width: 36 }} />
           </View>
           <View style={styles.heroBody}>
-            <Text style={styles.heroTitle}>{data?.title ?? title ?? 'Live class'}</Text>
+            <Text style={styles.heroTitle}>{data?.title ?? title ?? t('Live class')}</Text>
             {data ? <Text style={styles.heroSub}>{data.host_name}</Text> : null}
           </View>
         </SafeAreaView>
@@ -75,25 +76,25 @@ export const LiveClassDetailScreen: React.FC<Props> = ({ navigation, route }) =>
           <>
             <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
               <View style={styles.metaCard}>
-                <Row label="When" value={dateTimeLabel(data?.scheduled_at)} />
-                <Row label="Duration" value={`${data?.duration_min ?? 0} minutes`} />
-                <Row label="Status" value={statusLabel(status)} valueColor={statusColor(status)} />
+                <Row label={t('When')} value={dateTimeLabel(data?.scheduled_at, locale)} />
+                <Row label={t('Duration')} value={t('{n} minutes', { n: data?.duration_min ?? 0 })} />
+                <Row label={t('Status', { ctx: 'label: state of a class' })} value={statusLabel(status, t)} valueColor={statusColor(status)} />
               </View>
 
               {data?.description ? (
                 <View style={styles.descCard}>
-                  <Text style={styles.descTitle}>About</Text>
+                  <Text style={styles.descTitle}>{t('About', { ctx: 'section heading: class description' })}</Text>
                   <Text style={styles.descText}>{data.description}</Text>
                 </View>
               ) : null}
 
               {data?.attendees && data.attendees.length > 0 && (
                 <View style={styles.descCard}>
-                  <Text style={styles.descTitle}>Attendees ({data.attendees.length})</Text>
+                  <Text style={styles.descTitle}>{t('Attendees ({n})', { n: data.attendees.length })}</Text>
                   {data.attendees.map(a => (
                     <View key={a.user_id} style={styles.attendeeRow}>
                       <Text style={styles.attendeeName}>{a.name}</Text>
-                      <Text style={styles.attendeeTime}>{a.joined_at ? `joined ${clockTime(a.joined_at)}` : '—'}</Text>
+                      <Text style={styles.attendeeTime}>{a.joined_at ? t('joined {time}', { time: clockTime(a.joined_at, locale) }) : '—'}</Text>
                     </View>
                   ))}
                 </View>
@@ -103,12 +104,12 @@ export const LiveClassDetailScreen: React.FC<Props> = ({ navigation, route }) =>
             <View style={styles.cta}>
               {join.error ? <Text style={styles.ctaError}>{join.error}</Text> : null}
               {status === 'cancelled' ? (
-                <Text style={styles.muted}>This class was cancelled.</Text>
+                <Text style={styles.muted}>{t('This class was cancelled.')}</Text>
               ) : status === 'ended' ? (
-                <Text style={styles.muted}>This class has ended.</Text>
+                <Text style={styles.muted}>{t('This class has ended.')}</Text>
               ) : status === 'scheduled' ? (
                 <Button
-                  label={join.submitting ? 'Joining…' : `Opens at ${clockTime(data?.scheduled_at)} · Join`}
+                  label={join.submitting ? t('Joining…') : t('Opens at {time} · Join', { time: clockTime(data?.scheduled_at, locale) })}
                   variant="primary"
                   loading={join.submitting}
                   disabled={join.submitting}
@@ -116,7 +117,7 @@ export const LiveClassDetailScreen: React.FC<Props> = ({ navigation, route }) =>
                 />
               ) : (
                 <Button
-                  label={join.submitting ? 'Joining…' : 'Join now'}
+                  label={join.submitting ? t('Joining…') : t('Join now')}
                   variant="primary"
                   icon={<Icon name="video" size={16} color={Colors.brand} />}
                   loading={join.submitting}
@@ -139,16 +140,16 @@ const Row: React.FC<{ label: string; value: string; valueColor?: string }> = ({ 
   </View>
 );
 
-function statusLabel(s?: string): string {
+function statusLabel(s: string | undefined, t: TFn): string {
   switch (s) {
     case 'live':
-      return 'Live now';
+      return t('Live now');
     case 'scheduled':
-      return 'Scheduled';
+      return t('Scheduled', { ctx: 'class status: planned for later' });
     case 'ended':
-      return 'Ended';
+      return t('Ended', { ctx: 'class status' });
     case 'cancelled':
-      return 'Cancelled';
+      return t('Cancelled', { ctx: 'class status' });
     default:
       return '—';
   }

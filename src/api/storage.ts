@@ -1,12 +1,16 @@
 /**
  * Persistent key/value storage for the auth session.
  *
- * Uses `@react-native-async-storage/async-storage` when it is installed
+ * The bearer token is kept in the iOS Keychain / Android Keystore
+ * (`react-native-keychain`, WHEN_UNLOCKED_THIS_DEVICE_ONLY). The cached user and
+ * small preferences stay in AsyncStorage. Uses `@react-native-async-storage/async-storage` when it is installed
  * (the documented secure-storage swap-in point for production), and falls back
  * to an in-memory store if the native module isn't present yet — so the bundle
  * still builds and runs before `npm install` / `pod install` has been run. In
  * the fallback the token simply doesn't survive an app restart.
  */
+
+import * as Keychain from 'react-native-keychain';
 
 interface KeyValueStore {
   getItem(key: string): Promise<string | null>;
@@ -39,21 +43,64 @@ try {
   };
 }
 
+/** Legacy AsyncStorage key; the token now lives in the Keychain / Keystore. */
 const TOKEN_KEY = '@bodhira/token';
 const USER_KEY = '@bodhira/user';
 
+const KEYCHAIN_SERVICE = 'com.bodhira.auth';
+const KEYCHAIN_OPTIONS = { service: KEYCHAIN_SERVICE } as const;
+
+/** In-memory copy for the (dev-only) case where the keychain module is missing. */
+let memoryToken: string | null = null;
+
+async function readKeychainToken(): Promise<string | null> {
+  const creds = await Keychain.getGenericPassword(KEYCHAIN_OPTIONS);
+  return creds ? creds.password : null;
+}
+
+async function writeKeychainToken(token: string): Promise<boolean> {
+  try {
+    const res = await Keychain.setGenericPassword('token', token, {
+      ...KEYCHAIN_OPTIONS,
+      accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    });
+    return !!res;
+  } catch {
+    return false;
+  }
+}
+
 export const Storage = {
+  /**
+   * The bearer token, from the Keychain (iOS) / Keystore-backed storage
+   * (Android). A token left in AsyncStorage by an older version is moved into
+   * the Keychain on first read and deleted from AsyncStorage.
+   */
   async getToken(): Promise<string | null> {
     try {
-      return await store.getItem(TOKEN_KEY);
+      const secure = await readKeychainToken();
+      if (secure) return secure;
     } catch {
-      return null;
+      /* fall through to migration / memory */
     }
+    try {
+      const legacy = await store.getItem(TOKEN_KEY);
+      if (legacy) {
+        // Only drop the plaintext copy once the secure write succeeded.
+        if (await writeKeychainToken(legacy)) await store.removeItem(TOKEN_KEY);
+        return legacy;
+      }
+    } catch {
+      /* ignore */
+    }
+    return memoryToken;
   },
 
   async setToken(token: string): Promise<void> {
+    memoryToken = token;
+    await writeKeychainToken(token);
     try {
-      await store.setItem(TOKEN_KEY, token);
+      await store.removeItem(TOKEN_KEY); // never leave a plaintext copy behind
     } catch {
       /* best-effort */
     }
@@ -78,6 +125,12 @@ export const Storage = {
   },
 
   async clear(): Promise<void> {
+    memoryToken = null;
+    try {
+      await Keychain.resetGenericPassword(KEYCHAIN_OPTIONS);
+    } catch {
+      /* best-effort */
+    }
     try {
       await store.removeItem(TOKEN_KEY);
       await store.removeItem(USER_KEY);

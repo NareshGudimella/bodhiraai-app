@@ -10,11 +10,13 @@ import { Entrance } from '../../components/common/anim';
 import { useAuth } from '../../context/AuthContext';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { ApiError } from '../../api';
+import { useT } from '../../i18n';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'PhoneLogin'>;
 
 export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
   const { otpSend } = useAuth();
+  const { t } = useT('auth');
   const { submitting, run } = useAsyncAction();
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -28,9 +30,9 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
         return await otpSend(trimmed.startsWith('+') ? trimmed : `+91${trimmed}`);
       } catch (err) {
         if (err instanceof ApiError) {
-          setError(err.kind === 'rate_limited' ? 'Too many requests — wait a minute and retry.' : err.message);
+          setError(err.kind === 'rate_limited' ? t('Too many requests — wait a minute and retry.') : err.message);
         } else {
-          setError('Could not send the code. Check your connection.');
+          setError(t('Could not send the code. Check your connection.'));
         }
         throw err;
       }
@@ -44,13 +46,13 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <AuthScaffold
-      title="Sign in with phone"
-      subtitle="We'll text you a 6-digit verification code."
+      title={t('Sign in with phone')}
+      subtitle={t('We’ll text you a 6-digit verification code.')}
       badge="phone"
       onBack={() => navigation.goBack()}
     >
       <Entrance index={1}>
-        <Text style={styles.label}>MOBILE NUMBER</Text>
+        <Text style={styles.label}>{t('MOBILE NUMBER')}</Text>
         <View style={[styles.phoneBox, { borderColor }]}>
           <View style={styles.cc}>
             <Text style={styles.flag}>🇮🇳</Text>
@@ -60,8 +62,8 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
           <TextInput
             style={styles.input}
             value={phone}
-            onChangeText={t => {
-              setPhone(t.replace(/[^\d\s-]/g, ''));
+            onChangeText={v => {
+              setPhone(v.replace(/[^\d\s-]/g, ''));
               if (error) setError(null);
             }}
             placeholder="98765 43210"
@@ -82,7 +84,7 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
 
       <Entrance index={2}>
         <Button
-          label={submitting ? 'Sending…' : 'Send code →'}
+          label={submitting ? t('Sending…') : t('Send code →')}
           variant="primary"
           onPress={handleSend}
           loading={submitting}
@@ -94,7 +96,7 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
       <Entrance index={3} style={styles.hintCard}>
         <Icon name="lock" size={15} color={Colors.text3} />
         <Text style={styles.hint}>
-          Use the number registered with your account. Standard messaging rates may apply.
+          {t('Use the number registered with your account. Standard messaging rates may apply.')}
         </Text>
       </Entrance>
     </AuthScaffold>

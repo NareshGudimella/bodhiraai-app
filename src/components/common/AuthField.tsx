@@ -30,6 +30,7 @@ import {
 } from 'react-native';
 import { Colors, Radius } from '../../theme';
 import { Icon, IconName } from './Icon';
+import { useT } from '../../i18n';
 
 // Animated inline error: a warning glyph + message that slides/fades in. Keyed on
 // the message by the caller so a changed error re-plays the reveal.
@@ -231,6 +232,7 @@ export const PasswordField: React.FC<FieldProps & { newPassword?: boolean }> = (
   accent = Colors.primary,
   ...props
 }) => {
+  const { t } = useT('common');
   const [show, setShow] = useState(false);
   return (
     <AuthField
@@ -242,8 +244,8 @@ export const PasswordField: React.FC<FieldProps & { newPassword?: boolean }> = (
       textContentType={newPassword ? 'newPassword' : 'password'}
       inputStyle={styles.passwordInput}
       rightSlot={
-        <TouchableOpacity onPress={() => setShow(s => !s)} hitSlop={8}>
-          <Text style={[styles.showBtn, { color: accent }]}>{show ? 'Hide' : 'Show'}</Text>
+        <TouchableOpacity onPress={() => setShow(s => !s)} hitSlop={8} accessibilityRole="button" accessibilityLabel={show ? t('Hide password') : t('Show password')}>
+          <Text style={[styles.showBtn, { color: accent }]}>{show ? t('Hide', { ctx: 'button: hide the password' }) : t('Show', { ctx: 'button: show the password' })}</Text>
         </TouchableOpacity>
       }
       {...props}

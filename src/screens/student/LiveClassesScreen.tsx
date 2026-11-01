@@ -14,9 +14,11 @@ import { Icon } from '../../components/common/Icon';
 import { LoadingState, ErrorState, EmptyState } from '../../components/common/ScreenStates';
 import { useApi } from '../../hooks/useApi';
 import { StudentApi, type ApiLiveClass } from '../../api';
-import { clockTime, relativeUntil, dateTimeLabel } from '../../utils/ui';
+import { useT } from '../../i18n';
+import { clockTime, relativeUntil, dateTimeLabel } from './studentFormat';
 
 const LiveCard: React.FC<{ item: ApiLiveClass; onPress: () => void }> = ({ item, onPress }) => {
+  const { t, locale } = useT('student');
   const isLive = item.live_status === 'live';
   return (
     <TouchableOpacity style={[styles.card, isLive && styles.cardLive]} activeOpacity={0.85} onPress={onPress}>
@@ -29,28 +31,29 @@ const LiveCard: React.FC<{ item: ApiLiveClass; onPress: () => void }> = ({ item,
             {item.title}
           </Text>
           <Text style={styles.sub} numberOfLines={1}>
-            {item.host_name} · {item.duration_min}m
+            {item.host_name} · {t('{n}m', { n: item.duration_min, ctx: 'duration in minutes, short' })}
           </Text>
         </View>
         {isLive ? (
           <View style={styles.liveBadge}>
             <View style={styles.liveDot} />
-            <Text style={styles.liveBadgeTxt}>LIVE</Text>
+            <Text style={styles.liveBadgeTxt}>{t('LIVE', { ctx: 'badge on a class that is on right now' })}</Text>
           </View>
         ) : item.live_status === 'cancelled' ? (
-          <Text style={styles.cancelled}>Cancelled</Text>
+          <Text style={styles.cancelled}>{t('Cancelled', { ctx: 'class status' })}</Text>
         ) : item.live_status === 'scheduled' ? (
-          <Text style={styles.soon}>{relativeUntil(item.scheduled_at) || clockTime(item.scheduled_at)}</Text>
+          <Text style={styles.soon}>{relativeUntil(item.scheduled_at, t) || clockTime(item.scheduled_at, locale)}</Text>
         ) : (
-          <Text style={styles.ended}>Ended</Text>
+          <Text style={styles.ended}>{t('Ended', { ctx: 'class status' })}</Text>
         )}
       </View>
-      <Text style={styles.when}>{dateTimeLabel(item.scheduled_at)}</Text>
+      <Text style={styles.when}>{dateTimeLabel(item.scheduled_at, locale)}</Text>
     </TouchableOpacity>
   );
 };
 
 export const LiveClassesScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+  const { t } = useT('student');
   const { data, loading, error, refetch, refreshing } = useApi(signal => StudentApi.liveClasses(signal), []);
 
   const liveNow = data?.live_now ?? [];
@@ -68,7 +71,7 @@ export const LiveClassesScreen: React.FC<{ navigation: any }> = ({ navigation })
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Text style={styles.backIcon}>‹</Text>
         </TouchableOpacity>
-        <Text style={styles.topTitle}>Live Classes</Text>
+        <Text style={styles.topTitle}>{t('Live Classes')}</Text>
         <View style={{ width: 36 }} />
       </View>
 
@@ -77,7 +80,7 @@ export const LiveClassesScreen: React.FC<{ navigation: any }> = ({ navigation })
       ) : error && !data ? (
         <ErrorState message={error} onRetry={refetch} />
       ) : empty ? (
-        <EmptyState icon="signal" title="No live classes" sub="Scheduled classes from your teachers will appear here." />
+        <EmptyState icon="signal" title={t('No live classes')} sub={t('Scheduled classes from your teachers will appear here.')} />
       ) : (
         <ScrollView
           contentContainerStyle={styles.scroll}
@@ -88,7 +91,7 @@ export const LiveClassesScreen: React.FC<{ navigation: any }> = ({ navigation })
             <>
               <View style={styles.sectionRow}>
                 <Icon name="video" size={14} color={Colors.danger} />
-                <Text style={styles.sectionTitle}>Live now</Text>
+                <Text style={styles.sectionTitle}>{t('Live now')}</Text>
               </View>
               {liveNow.map(lc => (
                 <LiveCard key={lc.id} item={lc} onPress={() => open(lc)} />
@@ -99,7 +102,7 @@ export const LiveClassesScreen: React.FC<{ navigation: any }> = ({ navigation })
             <>
               <View style={styles.sectionRow}>
                 <Icon name="clock" size={14} color={Colors.text2} />
-                <Text style={styles.sectionTitle}>Upcoming</Text>
+                <Text style={styles.sectionTitle}>{t('Upcoming')}</Text>
               </View>
               {upcoming.map(lc => (
                 <LiveCard key={lc.id} item={lc} onPress={() => open(lc)} />
@@ -109,7 +112,7 @@ export const LiveClassesScreen: React.FC<{ navigation: any }> = ({ navigation })
           {past.length > 0 && (
             <>
               <View style={styles.sectionRow}>
-                <Text style={styles.sectionTitle}>Past</Text>
+                <Text style={styles.sectionTitle}>{t('Past', { ctx: 'section heading: classes already finished' })}</Text>
               </View>
               {past.map(lc => (
                 <LiveCard key={lc.id} item={lc} onPress={() => open(lc)} />

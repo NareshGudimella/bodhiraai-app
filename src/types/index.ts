@@ -62,7 +62,12 @@ export type StudentStackParamList = {
   Subscription: undefined;
   Settings: undefined;
   Account: undefined;
+  ChangePassword: undefined;
   Language: undefined;
+  Assignments: undefined;
+  AssignmentDetail: { assignmentId: number; title?: string };
+  Invoices: undefined;
+  InvoiceDetail: { invoiceId: number; number?: string };
 };
 
 // ── Teacher / Parent / Admin (screens wired in a later pass) ────────────────────

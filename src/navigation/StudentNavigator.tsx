@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { StudentStackParamList, StudentTabParamList } from '../types';
 import { PremiumTabBar } from '../components/common/PremiumTabBar';
+import { useT } from '../i18n';
 
 import { HomeScreen } from '../screens/student/HomeScreen';
 import { CoursesScreen } from '../screens/student/CoursesScreen';
@@ -25,22 +26,30 @@ import { SubscriptionScreen } from '../screens/student/SubscriptionScreen';
 import { SettingsScreen } from '../screens/student/SettingsScreen';
 import { AccountScreen } from '../screens/student/AccountScreen';
 import { LanguageScreen } from '../screens/student/LanguageScreen';
+import { ChangePasswordScreen } from '../screens/student/ChangePasswordScreen';
+import { AssignmentsScreen } from '../screens/student/AssignmentsScreen';
+import { AssignmentDetailScreen } from '../screens/student/AssignmentDetailScreen';
+import { InvoicesScreen } from '../screens/student/InvoicesScreen';
+import { InvoiceDetailScreen } from '../screens/student/InvoiceDetailScreen';
 
 // ── Student Tab Navigator ─────────────────────────────────────────────────────
 const Tab = createBottomTabNavigator<StudentTabParamList>();
 
-const StudentTabs = () => (
-  <Tab.Navigator
-    tabBar={props => <PremiumTabBar {...props} />}
-    screenOptions={{ headerShown: false }}
-  >
-    <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: 'Home' }} />
-    <Tab.Screen name="Courses" component={CoursesScreen} options={{ tabBarLabel: 'Courses' }} />
-    <Tab.Screen name="AITutor" component={AITutorScreen} options={{ tabBarLabel: 'AI Tutor' }} />
-    <Tab.Screen name="Progress" component={ProgressScreen} options={{ tabBarLabel: 'Progress' }} />
-    <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'Profile' }} />
-  </Tab.Navigator>
-);
+const StudentTabs = () => {
+  const { t } = useT('common');
+  return (
+    <Tab.Navigator
+      tabBar={props => <PremiumTabBar {...props} />}
+      screenOptions={{ headerShown: false }}
+    >
+      <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: t('Home', { ctx: 'bottom tab' }) }} />
+      <Tab.Screen name="Courses" component={CoursesScreen} options={{ tabBarLabel: t('Courses', { ctx: 'bottom tab' }) }} />
+      <Tab.Screen name="AITutor" component={AITutorScreen} options={{ tabBarLabel: t('AI Tutor', { ctx: 'bottom tab' }) }} />
+      <Tab.Screen name="Progress" component={ProgressScreen} options={{ tabBarLabel: t('Progress', { ctx: 'bottom tab' }) }} />
+      <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: t('Profile', { ctx: 'bottom tab' }) }} />
+    </Tab.Navigator>
+  );
+};
 
 // ── Student Stack Navigator ───────────────────────────────────────────────────
 const Stack = createNativeStackNavigator<StudentStackParamList>();
@@ -63,6 +72,11 @@ export const StudentNavigator = () => (
     <Stack.Screen name="Subscription" component={SubscriptionScreen} />
     <Stack.Screen name="Settings" component={SettingsScreen} />
     <Stack.Screen name="Account" component={AccountScreen} />
+    <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
     <Stack.Screen name="Language" component={LanguageScreen} />
+    <Stack.Screen name="Assignments" component={AssignmentsScreen} />
+    <Stack.Screen name="AssignmentDetail" component={AssignmentDetailScreen} />
+    <Stack.Screen name="Invoices" component={InvoicesScreen} />
+    <Stack.Screen name="InvoiceDetail" component={InvoiceDetailScreen} />
   </Stack.Navigator>
 );

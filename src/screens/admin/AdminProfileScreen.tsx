@@ -3,8 +3,9 @@
  * live school snapshot chips (GET /admin/home), a school info card from the auth
  * user, and settings rows. Sign-out confirms first.
  */
+import { openExternalUrl } from '../../api';
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, Alert, Linking, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, Alert, TouchableOpacity } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
@@ -89,8 +90,8 @@ export const AdminProfileScreen: React.FC<{ navigation: any }> = ({ navigation }
         {/* Support */}
         <Entrance index={4} style={styles.section}>
           <Text style={styles.sectionTitle}>Support</Text>
-          <SettingRow icon="help" label="Help & support" onPress={() => Linking.openURL(`${Env.apiOrigin}/help`)} />
-          <SettingRow icon="document" label="Terms & policies" onPress={() => Linking.openURL(`${Env.apiOrigin}/terms`)} />
+          <SettingRow icon="help" label="Help & support" onPress={() => openExternalUrl(`${Env.webOrigin}/help`)} />
+          <SettingRow icon="document" label="Terms & policies" onPress={() => openExternalUrl(`${Env.webOrigin}/terms`)} />
         </Entrance>
 
         <Button label="Sign out" variant="outline" onPress={() => setLogoutOpen(true)} style={{ marginTop: 4 }} />

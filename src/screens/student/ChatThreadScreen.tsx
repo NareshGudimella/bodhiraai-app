@@ -9,13 +9,16 @@ import { LoadingState, ErrorState } from '../../components/common/ScreenStates';
 import { Icon } from '../../components/common/Icon';
 import { ChatApi, ApiError } from '../../api';
 import type { ApiChatMessage, ApiChatPartner } from '../../api';
+import { chatDayLabel } from './chatDay';
+import { useT } from '../../i18n';
 
 const initials = (name: string) =>
   name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
 
 export const ChatThreadScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, route }) => {
+  const { t, locale } = useT('student');
   const conversationId: number = route.params?.conversationId;
-  const fallbackName: string = route.params?.partnerName ?? 'Chat';
+  const fallbackName: string = route.params?.partnerName ?? t('Chat', { ctx: 'fallback title of a conversation' });
 
   const [messages, setMessages] = useState<ApiChatMessage[]>([]);
   const [partner, setPartner] = useState<ApiChatPartner | null>(null);
@@ -33,17 +36,17 @@ export const ChatThreadScreen: React.FC<{ navigation: any; route: any }> = ({ na
       setMessages(thread.messages ?? []);
       setPartner(thread.conversation?.partner ?? null);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load this conversation.');
+      setError(e instanceof ApiError ? e.message : t('Could not load this conversation.'));
     } finally {
       setLoading(false);
     }
-  }, [conversationId]);
+  }, [conversationId, t]);
 
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
-    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
+    return () => clearTimeout(timer);
   }, [messages.length]);
 
   const onSend = async () => {
@@ -54,8 +57,8 @@ export const ChatThreadScreen: React.FC<{ navigation: any; route: any }> = ({ na
 
     const tempId = -Date.now();
     const optimistic: ApiChatMessage = {
-      id: tempId, body, mine: true, read: false, created_at: null,
-      time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      id: tempId, body, mine: true, read: false, created_at: new Date().toISOString(),
+      time: new Date().toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }),
     };
     setMessages(prev => [...prev, optimistic]);
 
@@ -97,23 +100,33 @@ export const ChatThreadScreen: React.FC<{ navigation: any; route: any }> = ({ na
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
           <ScrollView ref={scrollRef} contentContainerStyle={styles.messages} showsVerticalScrollIndicator={false}>
             {messages.length === 0 ? (
-              <Text style={styles.emptyHint}>Say hello 👋 — this is the start of your conversation.</Text>
+              <Text style={styles.emptyHint}>{t('Say hello 👋 — this is the start of your conversation.')}</Text>
             ) : (
-              messages.map(m => (
-                <View key={m.id} style={[styles.bubbleRow, m.mine ? styles.rowMine : styles.rowTheirs]}>
-                  <View style={[styles.bubble, m.mine ? styles.bubbleMine : styles.bubbleTheirs]}>
-                    <Text style={[styles.bubbleText, m.mine && styles.bubbleTextMine]}>{m.body}</Text>
-                    <Text style={[styles.bubbleTime, m.mine && styles.bubbleTimeMine]}>{m.time}</Text>
-                  </View>
-                </View>
-              ))
+              messages.map((m, i) => {
+                // A divider whenever the day changes (Today / Yesterday / full date).
+                const day = chatDayLabel(m.created_at, t, locale);
+                const showDay = day !== null && (i === 0 || chatDayLabel(messages[i - 1].created_at, t, locale) !== day);
+                return (
+                  <React.Fragment key={m.id}>
+                    {showDay ? (
+                      <View style={styles.dayRow}><Text style={styles.dayChip}>{day}</Text></View>
+                    ) : null}
+                    <View style={[styles.bubbleRow, m.mine ? styles.rowMine : styles.rowTheirs]}>
+                      <View style={[styles.bubble, m.mine ? styles.bubbleMine : styles.bubbleTheirs]}>
+                        <Text style={[styles.bubbleText, m.mine && styles.bubbleTextMine]}>{m.body}</Text>
+                        <Text style={[styles.bubbleTime, m.mine && styles.bubbleTimeMine]}>{m.time}</Text>
+                      </View>
+                    </View>
+                  </React.Fragment>
+                );
+              })
             )}
           </ScrollView>
 
           <View style={styles.inputBar}>
             <TextInput
               style={styles.input}
-              placeholder="Type a message…"
+              placeholder={t('Type a message…')}
               placeholderTextColor={Colors.text3}
               value={input}
               onChangeText={setInput}
@@ -147,6 +160,8 @@ const styles = StyleSheet.create({
 
   messages: { padding: 14, gap: 8, paddingBottom: 12 },
   emptyHint: { textAlign: 'center', color: Colors.text2, fontSize: 13, marginTop: 40 },
+  dayRow: { alignItems: 'center', marginVertical: 6 },
+  dayChip: { fontSize: 11, fontWeight: '700', color: Colors.text3, backgroundColor: Colors.bg2, paddingHorizontal: 12, paddingVertical: 4, borderRadius: Radius.full, overflow: 'hidden' },
   bubbleRow: { flexDirection: 'row' },
   rowMine: { justifyContent: 'flex-end' },
   rowTheirs: { justifyContent: 'flex-start' },

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, TextInput, StyleSheet, ViewStyle } from 'react-native';
 import { Colors, Radius } from '../../theme';
 import { Icon } from './Icon';
+import { useT } from '../../i18n';
 
 interface SearchBarProps {
   placeholder?: string;
@@ -11,18 +12,19 @@ interface SearchBarProps {
 }
 
 export const SearchBar: React.FC<SearchBarProps> = ({
-  placeholder = 'Search…',
+  placeholder,
   value,
   onChangeText,
   style,
 }) => {
+  const { t } = useT('common');
   const [focused, setFocused] = useState(false);
   return (
     <View style={[styles.bar, focused && styles.focused, style]}>
       <Icon name="search" size={17} color={Colors.text3} />
       <TextInput
         style={styles.input}
-        placeholder={placeholder}
+        placeholder={placeholder ?? t('Search…')}
         placeholderTextColor={Colors.text3}
         value={value}
         onChangeText={onChangeText}

@@ -1,32 +1,26 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow, useTheme } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { CircularProgress } from '../../components/common/CircularProgress';
-import { planDaysLeft, daysLeftLabel, PLAN_LABEL } from '../../utils/plan';
+import { planDaysLeft } from '../../utils/plan';
 import { Entrance, PressableScale, Pulse, AnimatedCounter, Shimmer } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { useApi } from '../../hooks/useApi';
-import { StudentApi } from '../../api';
+import { StudentApi, openExternalUrl } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { Icon, IconName } from '../../components/common/Icon';
 import { Avatar } from '../../components/common/Avatar';
 import { ConfirmDialog } from '../../components/common/PremiumModals';
 import { Env } from '../../config/env';
+import { useT } from '../../i18n';
 
-const ACHIEVEMENTS: { icon: IconName; label: string; unlocked: boolean }[] = [
-  { icon: 'fire', label: 'Streak Star', unlocked: true },
-  { icon: 'target', label: 'Quiz Ace', unlocked: true },
-  { icon: 'trophy', label: 'Top 5', unlocked: true },
-  { icon: 'rocket', label: 'Fast Learner', unlocked: false },
-  { icon: 'brain', label: 'AI Explorer', unlocked: true },
-  { icon: 'flag', label: 'Goal Crusher', unlocked: false },
-];
 
 export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user, role, isB2C, logout } = useAuth();
+  const { t, locale } = useT('student');
   const theme = useTheme();
   const isStudent = role === 'student';
   const plan = user?.plan ?? null;
@@ -34,25 +28,42 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   const isPrivate = user?.visibility === 'private';
 
   const profile = useApi(signal => (isStudent ? StudentApi.profile(signal) : Promise.resolve(null)), [isStudent]);
+  const badges = useApi(signal => (isStudent ? StudentApi.badges(signal) : Promise.resolve(null)), [isStudent]);
+  // Earned first, then the rest of the catalogue (GET /student/badges).
+  const achievements = [...(badges.data?.badges ?? [])].sort((x, y) => Number(y.earned) - Number(x.earned));
+  // Individual (no-school) students pay for access; school students get it through their school.
+  const paywall = useApi(signal => (isB2C ? StudentApi.paywall(signal) : Promise.resolve(null)), [isB2C]);
   const pf = (profile.data ?? {}) as Record<string, number>;
 
-  const level = Number(pf.level ?? 1);
+  // The API's level: 70 XP per level.
+  const level = Number(pf.level ?? 0);
   const levelProgress = Number(pf.level_progress ?? 0);
   const xp = Number(pf.xp_points ?? 0);
+  const xpToNext = Number(pf.xp_to_next ?? 0);
+  const plans = Object.values(paywall.data?.plans ?? {});
+  const cheapest = plans.length ? Math.min(...plans.map(p => p.monthly)) : null;
+  const sub = paywall.data?.subscription ?? null;
+  const subPlan = sub ? paywall.data?.plans[sub.plan]?.name ?? sub.plan : null;
 
   const heroStats: { value: string; label: string }[] = [
-    { value: String(pf.lessons_completed ?? 0), label: 'Lessons' },
-    { value: String(pf.quizzes_taken ?? 0), label: 'Quizzes' },
-    { value: String(pf.day_streak ?? 0), label: 'Streak' },
-    { value: `#${pf.rank ?? '—'}`, label: 'Rank' },
+    { value: String(pf.lessons_completed ?? 0), label: t('Lessons', { ctx: 'profile stat: lessons completed' }) },
+    { value: String(pf.quizzes_taken ?? 0), label: t('Quizzes', { ctx: 'profile stat: quizzes taken' }) },
+    { value: String(pf.day_streak ?? 0), label: t('Streak', { ctx: 'profile stat: days in a row' }) },
+    { value: `${pf.avg_score ?? 0}%`, label: t('Avg score', { ctx: 'profile stat: average quiz score' }) },
   ];
 
   const [logoutOpen, setLogoutOpen] = useState(false);
 
+  const daysLeft = (n: number) => (n <= 0 ? t('Expired') : n === 1 ? t('Last day') : t('{n} days left', { n }));
+  const planLine = (name: string, trial: boolean, days: number | null) =>
+    trial
+      ? days != null ? t('{plan} (trial) · {days} days left', { plan: name, days }) : t('{plan} (trial)', { plan: name })
+      : days != null ? t('{plan} · {days} days left', { plan: name, days }) : name;
+
   const subtitle = user?.school?.name
     ? `${user.role_label ?? role} · ${user.school.name}`
     : user?.grade
-    ? `${user.role_label ?? role} · Grade ${user.grade}`
+    ? `${user.role_label ?? role} · ${t('Grade {grade}', { grade: user.grade, ctx: 'school year, e.g. Grade 10' })}`
     : user?.role_label ?? role ?? '';
 
   return (
@@ -90,17 +101,17 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
             )}
             {isStudent && (
               <View style={styles.levelBadge}>
-                <Text style={styles.levelTxt}>LV {level}</Text>
+                <Text style={styles.levelTxt}>{t('LV {level}', { level, ctx: 'level badge, short for Level' })}</Text>
               </View>
             )}
           </Entrance>
 
-          <Text style={styles.name}>{user?.name ?? 'Bodhira user'}</Text>
+          <Text style={styles.name}>{user?.name ?? t('Bodhira user')}</Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
           {isStudent && (
             <View style={styles.xpRow}>
               <Icon name="star" size={12} color={Colors.primary} />
-              <Text style={styles.xpTxt}>{xp.toLocaleString('en-IN')} XP · {100 - levelProgress}% to Level {level + 1}</Text>
+              <Text style={styles.xpTxt}>{t('{xp} XP · {next} XP to Level {level}', { xp: xp.toLocaleString(locale), next: xpToNext, level: level + 1 })}</Text>
             </View>
           )}
 
@@ -112,7 +123,7 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
                 <React.Fragment key={s.label}>
                   {i > 0 && <View style={styles.statSep} />}
                   <View style={styles.statItem}>
-                    {s.value.startsWith('#') ? (
+                    {s.value.endsWith('%') ? (
                       <Text style={styles.statVal}>{s.value}</Text>
                     ) : (
                       <AnimatedCounter value={s.value} style={styles.statVal} />
@@ -129,24 +140,24 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
       {/* ── Body sheet ────────────────────────────────────────────── */}
       <ScrollView style={styles.sheet} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* Achievements */}
-        {isStudent && (
+        {isStudent && achievements.length > 0 && (
           <Entrance index={0}>
-            <Text style={styles.sectionTitle}>Achievements</Text>
+            <Text style={styles.sectionTitle}>{t('Achievements')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.badgeRow}>
-              {ACHIEVEMENTS.map(a => (
-                <View key={a.label} style={styles.badge}>
-                  {a.unlocked ? (
+              {achievements.map(a => (
+                <View key={a.key} style={styles.badge}>
+                  {a.earned ? (
                     <Pulse style={styles.badgeIconWrap}>
-                      <LinearGradient colors={['#D9AD7A', '#A87840']} style={styles.badgeIcon}>
-                        <Icon name={a.icon} size={22} color={Colors.brand} />
+                      <LinearGradient colors={a.colors.length >= 2 ? a.colors : ['#D9AD7A', '#A87840']} style={styles.badgeIcon}>
+                        <Text style={styles.badgeEmoji}>{a.icon}</Text>
                       </LinearGradient>
                     </Pulse>
                   ) : (
                     <View style={[styles.badgeIcon, styles.badgeLocked]}>
-                      <Icon name={a.icon} size={22} color={Colors.text3} />
+                      <Text style={[styles.badgeEmoji, styles.badgeEmojiLocked]}>{a.icon}</Text>
                     </View>
                   )}
-                  <Text style={[styles.badgeLabel, !a.unlocked && { color: Colors.text3 }]} numberOfLines={1}>{a.label}</Text>
+                  <Text style={[styles.badgeLabel, !a.earned && { color: Colors.text3 }]} numberOfLines={1}>{a.title}</Text>
                 </View>
               ))}
             </ScrollView>
@@ -156,24 +167,28 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
         {/* Quick actions */}
         {isStudent && (
           <Entrance index={1} style={styles.actionsGrid}>
-            <ActionTile icon="robot" label="AI Tutor" onPress={() => navigation.navigate('AITutor')} />
-            <ActionTile icon="edit" label="Quizzes" onPress={() => navigation.navigate('QuizList')} />
-            <ActionTile icon="video" label="Live" onPress={() => navigation.navigate('LiveClasses')} />
-            <ActionTile icon="bell" label="Alerts" onPress={() => navigation.navigate('Notifications')} />
+            <ActionTile icon="robot" label={t('AI Tutor')} onPress={() => navigation.navigate('AITutor')} />
+            <ActionTile icon="edit" label={t('Quizzes', { ctx: 'shortcut tile' })} onPress={() => navigation.navigate('QuizList')} />
+            <ActionTile icon="video" label={t('Live', { ctx: 'shortcut tile for live classes' })} onPress={() => navigation.navigate('LiveClasses')} />
+            <ActionTile icon="clipboard" label={t('Homework', { ctx: 'shortcut tile for assignments' })} onPress={() => navigation.navigate('Assignments')} />
           </Entrance>
         )}
 
         {/* Upgrade */}
-        {isStudent && (
+        {isB2C && (
           <Entrance index={2}>
             <PressableScale style={styles.upgradeCard} onPress={() => navigation.navigate('Subscription')}>
               <LinearGradient colors={['#2A0E13', '#3D1520', '#52202E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
               <Pulse style={styles.upgradeIcon}><Icon name="rocket" size={22} color={Colors.primary} /></Pulse>
               <View style={{ flex: 1 }}>
-                <Text style={styles.upgradeTitle}>Upgrade to Pro</Text>
-                <Text style={styles.upgradeSub}>Unlimited AI, live classes & more</Text>
+                <Text style={styles.upgradeTitle}>{t('Plans & upgrade')}</Text>
+                <Text style={styles.upgradeSub}>
+                  {cheapest != null
+                    ? t('Basic from ₹{price}/month · Premium adds the AI tutor', { price: cheapest })
+                    : t('Basic and Premium (with the AI tutor)')}
+                </Text>
               </View>
-              <View style={styles.upgradePill}><Text style={styles.upgradePillTxt}>View plans →</Text></View>
+              <View style={styles.upgradePill}><Text style={styles.upgradePillTxt}>{t('View plans →')}</Text></View>
             </PressableScale>
           </Entrance>
         )}
@@ -182,8 +197,8 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
           <PressableScale style={styles.billingCard} onPress={() => navigation.navigate('Subscription')}>
             <Icon name="card" size={26} color={Colors.primary} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.billingTitle}>Subscription & billing</Text>
-              <Text style={styles.billingSub}>Manage your plan and invoices</Text>
+              <Text style={styles.billingTitle}>{t('Subscription & billing')}</Text>
+              <Text style={styles.billingSub}>{t('Manage your plan and invoices')}</Text>
             </View>
             <Text style={styles.chevron}>›</Text>
           </PressableScale>
@@ -192,22 +207,28 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
         {/* Plan & privacy */}
         {isStudent && (
           <Entrance index={2}>
-            <Text style={styles.sectionTitle}>Plan & privacy</Text>
+            <Text style={styles.sectionTitle}>{t('Plan & privacy')}</Text>
             <View style={styles.planCard}>
               <View style={styles.planRow}>
                 <View style={[styles.planIconBox, { backgroundColor: theme.accentLight }]}>
                   <Icon name="card" size={18} color={theme.accentDark} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.planCardLabel}>Current plan</Text>
+                  <Text style={styles.planCardLabel}>{t('Current plan')}</Text>
                   <Text style={styles.planCardValue}>
-                    {PLAN_LABEL[plan?.tier ?? 'free']}
-                    {monthlyDaysLeft != null ? ` · ${daysLeftLabel(monthlyDaysLeft)}` : ''}
+                    {isB2C
+                      ? sub
+                        ? planLine(subPlan ?? '', sub.in_trial, sub.days_remaining)
+                        : t('No plan yet')
+                      : user?.school?.name
+                        ? t('Included by {school}', { school: user.school.name })
+                        : t('Included by your school')}
+                    {monthlyDaysLeft != null ? ` · ${daysLeft(monthlyDaysLeft)}` : ''}
                   </Text>
                 </View>
-                {plan?.tier === 'monthly' && (
+                {isB2C && (
                   <PressableScale style={[styles.planManage, { borderColor: theme.accent }]} onPress={() => navigation.navigate('Subscription')}>
-                    <Text style={[styles.planManageTxt, { color: theme.accentDark }]}>Manage</Text>
+                    <Text style={[styles.planManageTxt, { color: theme.accentDark }]}>{t('Manage', { ctx: 'button: manage subscription' })}</Text>
                   </PressableScale>
                 )}
               </View>
@@ -217,8 +238,8 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
                   <Icon name={isPrivate ? 'lock' : 'group'} size={18} color={isPrivate ? Colors.primaryDark : Colors.success} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.planCardLabel}>Performance sharing</Text>
-                  <Text style={styles.planCardValue}>{isPrivate ? 'Private — hidden from teachers' : 'Shared with your school'}</Text>
+                  <Text style={styles.planCardLabel}>{t('Performance sharing')}</Text>
+                  <Text style={styles.planCardValue}>{isPrivate ? t('Private — hidden from teachers') : t('Shared with your school')}</Text>
                 </View>
               </View>
             </View>
@@ -227,26 +248,28 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
 
         {/* Settings */}
         <Entrance index={3} style={styles.section}>
-          <Text style={styles.sectionTitle}>Settings</Text>
-          <SettingRow icon="user" label="Account" onPress={isStudent ? () => navigation.navigate('Account') : undefined} />
-          <SettingRow icon="flag" label="Language" onPress={isStudent ? () => navigation.navigate('Language') : undefined} />
-          {isStudent && <SettingRow icon="desktop" label="All settings" onPress={() => navigation.navigate('Settings')} />}
-          <SettingRow icon="help" label="Help & support" onPress={() => Linking.openURL(`${Env.apiOrigin}/help`)} />
-          <SettingRow icon="document" label="Terms & policies" onPress={() => Linking.openURL(`${Env.apiOrigin}/terms`)} />
+          <Text style={styles.sectionTitle}>{t('Settings')}</Text>
+          <SettingRow icon="user" label={t('Account')} onPress={isStudent ? () => navigation.navigate('Account') : undefined} />
+          <SettingRow icon="flag" label={t('Language')} onPress={isStudent ? () => navigation.navigate('Language') : undefined} />
+          {isStudent && <SettingRow icon="desktop" label={t('All settings')} onPress={() => navigation.navigate('Settings')} />}
+          {isStudent && <SettingRow icon="card" label={t('Invoices', { ctx: 'screen title, payment receipts' })} onPress={() => navigation.navigate('Invoices')} />}
+          <SettingRow icon="help" label={t('Help & FAQ')} onPress={() => openExternalUrl(`${Env.webOrigin}/faq`)} />
+          <SettingRow icon="chat" label={t('Contact us')} onPress={() => openExternalUrl(`${Env.webOrigin}/contact`)} />
+          <SettingRow icon="document" label={t('Terms & policies')} onPress={() => openExternalUrl(`${Env.webOrigin}/terms`)} />
         </Entrance>
 
-        <Button label="Sign out" variant="outline" onPress={() => setLogoutOpen(true)} style={{ marginTop: 4 }} />
-        <Text style={styles.version}>Bodhira · {Env.isLocal ? 'Dev build' : 'v1'}</Text>
+        <Button label={t('Sign out')} variant="outline" onPress={() => setLogoutOpen(true)} style={{ marginTop: 4 }} />
+        <Text style={styles.version}>Bodhira · {Env.isLocal ? t('Dev build') : 'v1'}</Text>
       </ScrollView>
 
       <ConfirmDialog
         visible={logoutOpen}
         icon="logout"
         tone="danger"
-        title="Sign out?"
-        message="You can sign back in any time."
-        confirmLabel="Sign out"
-        cancelLabel="Cancel"
+        title={t('Sign out?')}
+        message={t('You can sign back in any time.')}
+        confirmLabel={t('Sign out')}
+        cancelLabel={t('Cancel')}
         onConfirm={() => { setLogoutOpen(false); void logout(); }}
         onCancel={() => setLogoutOpen(false)}
       />
@@ -306,6 +329,8 @@ const styles = StyleSheet.create({
   badgeIconWrap: { borderRadius: 18 },
   badgeIcon: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', ...Shadow.sm },
   badgeLocked: { backgroundColor: Colors.bg2, borderWidth: 1, borderColor: Colors.border2 },
+  badgeEmoji: { fontSize: 22 },
+  badgeEmojiLocked: { opacity: 0.4 },
   badgeLabel: { fontSize: 10, fontWeight: '700', color: Colors.text2, textAlign: 'center' },
 
   actionsGrid: { flexDirection: 'row', gap: 8 },

@@ -1,5 +1,6 @@
-import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect } from 'react';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import { setSubscriptionInactiveHandler } from '../api';
 import { useAuth } from '../context/AuthContext';
 
 import { BootScreen } from '../screens/auth/BootScreen';
@@ -8,6 +9,9 @@ import { StudentNavigator } from './StudentNavigator';
 import { TeacherNavigator } from './TeacherNavigator';
 import { ParentNavigator } from './ParentNavigator';
 import { WebOnlyScreen } from '../screens/misc/WebOnlyScreen';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const navigationRef = createNavigationContainerRef<any>();
 
 /**
  * Root navigator. There is no shared dashboard — the visible stack is chosen by
@@ -18,12 +22,24 @@ import { WebOnlyScreen } from '../screens/misc/WebOnlyScreen';
 export const AppNavigator: React.FC = () => {
   const { status, role } = useAuth();
 
+  // A gated student route answered 402 subscription_inactive: take the student
+  // to the Subscription screen (once; not again while they are already there).
+  useEffect(() => {
+    if (status !== 'authenticated' || role !== 'student') return undefined;
+    setSubscriptionInactiveHandler(() => {
+      if (navigationRef.isReady() && navigationRef.getCurrentRoute()?.name !== 'Subscription') {
+        navigationRef.navigate('Subscription');
+      }
+    });
+    return () => setSubscriptionInactiveHandler(null);
+  }, [status, role]);
+
   if (status === 'booting') {
     return <BootScreen />;
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       {status === 'unauthenticated' || !role ? (
         <AuthNavigator />
       ) : role === 'student' ? (

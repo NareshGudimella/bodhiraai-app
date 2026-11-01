@@ -16,6 +16,10 @@ import { api } from '../client';
  *   TeacherContentScreen  → assignments, quizzes (library cards)
  *   TeacherReportsScreen  → home stats, quizAnalytics (class performance)
  *   TeacherProfile*       → use the auth user; no teacher endpoint of their own
+ *   TeacherAttendance     → attendance, saveAttendance
+ *   TeacherAssignment*    → assignment, createAssignment, gradeSubmission
+ *   TeacherQuizAnalytics  → quizAnalytics
+ *   TeacherLiveClass*     → liveClasses, liveClass, liveScopes, scheduleLiveClass, cancelLiveClass
  */
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -31,6 +35,8 @@ export interface TeacherClassCard {
   section: string;
   students: number;
   academicYear?: string | null;
+  /** Class teacher's name (not in legacy's API); null when unset. */
+  classTeacher?: string | null;
 }
 
 /** Hero stat strip + alert + class cards for the dashboard. */
@@ -43,12 +49,17 @@ export interface TeacherHome {
     pending: number;
     assignmentsActive: number;
     quizzesPublished: number;
+    /** Attendance records taken today (a count, as legacy's API sends it). */
     attendanceToday: number;
+    /** Present records today ÷ students in the teacher's classes (not in legacy's API). */
+    attendanceTodayPercent: number;
   };
   classes: TeacherClassCard[];
   /** Recent-submission alert feed (the "needs review" list). */
   recentSubmissions: {
     id: number;
+    /** The assignment behind the submission (not in legacy's API); lets a row open its detail. */
+    assignmentId: number | null;
     assignmentTitle: string;
     student: string;
     className: string;
@@ -64,7 +75,11 @@ export interface TeacherRosterStudent {
   name: string;
   roll: string;
   avatar: string | null;
+  /** Today's mark: true only for `present`; null when not marked yet. */
   present: boolean | null;
+  /** Today's raw attendance status ('present' | 'absent' | 'late' | 'excused'), null when not marked. */
+  attendanceStatus: string | null;
+  /** Account status: 'active' | 'on_hold' | 'blocked'. */
   status: string;
 }
 
@@ -79,7 +94,59 @@ export interface TeacherClassDetail {
     attendancePercent: number;
     assignmentsCount: number;
   };
+  /** Latest assignments for the class (up to 5). */
+  assignments: { id: number; title: string; dueDate: string | null; maxMarks: number }[];
+  /** Latest submitted quiz attempts by the class's students. */
+  recentScores: { student: string | null; score: number; total: number; percent: number; submittedAt: string | null }[];
 }
+
+/** GET /teacher/students/{id}: one student's profile as the teacher sees it. */
+export interface TeacherStudentProfile {
+  student: {
+    id: number;
+    name: string;
+    avatar: string | null;
+    email: string | null;
+    phone: string | null;
+    grade: string | null;
+    gender: string | null;
+    /** Date of birth, YYYY-MM-DD. */
+    dob: string | null;
+    status: string;
+    school: string | null;
+    lastLoginAt: string | null;
+  };
+  stats: {
+    attendancePercent: number;
+    attendancePresent: number;
+    attendanceTotal: number;
+    avgQuizPercent: number;
+    quizzesAttempted: number;
+    lessonsStarted: number;
+    lessonsCompleted: number;
+    pendingAssignments: number;
+  };
+  overallAvg: number;
+  subjects: {
+    id: number;
+    name: string;
+    icon: string | null;
+    color: string | null;
+    attempts: number;
+    avgPercent: number;
+    highest: number;
+    /** 'strong' | 'fair' | 'weak' */
+    rating: string;
+  }[];
+  recentLessons: { title: string | null; subject: string | null; status: string; progress: number; lastViewedAt: string | null }[];
+  recentQuizzes: { title: string | null; subject: string | null; score: number; total: number; percent: number; submittedAt: string | null }[];
+  attendance: { monthLabel: string; present: number; absent: number; late: number; excused: number; percent: number };
+  aiActivity: { id: number; title: string; mode: string; messagesCount: number; lastAt: string | null }[];
+  parents: { id: number; name: string; avatar: string | null; relation: string | null; phone: string | null; email: string | null }[];
+}
+
+/** Statuses accepted by POST /teacher/classes/{id}/attendance (`in:present,absent,late,excused`). */
+export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused';
 
 /** Attendance sheet for a class on a given date. */
 export interface TeacherAttendance {
@@ -126,11 +193,93 @@ export interface TeacherLiveClassCard {
   description: string | null;
   scheduledAt: string | null;
   durationMin: number;
+  provider: string;
   meetingUrl: string | null;
   status: string;
   liveStatus: string;
   classId: number | null;
+  syllabusId: number | null;
   subjectId: number | null;
+  // Names and counts below are not in legacy's API.
+  className: string | null;
+  subjectName: string | null;
+  hostName: string | null;
+  /** 'Grade 9 - A', 'CBSE · Grade 9' or 'School-wide'. */
+  audienceLabel: string | null;
+  attendeesCount: number;
+}
+
+/** Body of POST /teacher/live-classes (rules in the API's `validateSchedule`). */
+export interface ScheduleLiveClassInput {
+  title: string;
+  description?: string | null;
+  scope_type: 'class' | 'syllabus' | 'school';
+  class_id?: number | null;
+  syllabus_id?: number | null;
+  subject_id?: number | null;
+  /** ISO-8601; must be in the future. */
+  scheduled_at: string;
+  duration_min: number;
+  provider: 'jitsi' | 'external';
+  /** Required when provider is `external`. */
+  meeting_url?: string | null;
+}
+
+/** What the schedule form can target (GET /teacher/live-classes/scopes). */
+export interface TeacherLiveScopes {
+  classes: { id: number; label: string; students_count: number }[];
+  syllabi: { id: number; name: string; board: string | null; grade: string | null }[];
+  /** Subjects taught in the teacher's classes (not in legacy's API); `class_id` says which class. */
+  subjects?: { id: number; name: string; class_id: number }[];
+}
+
+/** Body of POST /teacher/assignments. */
+export interface CreateAssignmentInput {
+  class_id: number;
+  subject_id?: number | null;
+  title: string;
+  description?: string | null;
+  attachment_url?: string | null;
+  /** Any date string Laravel's `date` rule accepts (ISO). */
+  due_date?: string | null;
+  max_marks: number;
+}
+
+/** One student row of an assignment: roster entry merged with their submission (if any). */
+export interface TeacherAssignmentStudent {
+  studentId: number;
+  name: string;
+  /** null until the student submits. */
+  submissionId: number | null;
+  /** 'pending' (no submission), 'submitted' or 'graded'. */
+  status: string;
+  score: number | null;
+  feedback: string | null;
+  note: string | null;
+  fileUrl: string | null;
+  /** Relative ("2 hours ago"), as the API sends it. */
+  submittedAt: string | null;
+  graded: boolean;
+}
+
+export interface TeacherAssignmentDetail {
+  id: number;
+  title: string;
+  description: string | null;
+  attachmentUrl: string | null;
+  dueDate: string | null;
+  maxMarks: number;
+  published: boolean;
+  className: string;
+  subject: string | null;
+  roster: TeacherAssignmentStudent[];
+}
+
+export interface TeacherQuizAnalytics {
+  quiz: { id: number; title: string; subject: string | null; chapter: string | null; passMarks: number; totalMarks: number };
+  stats: { attempts: number; avgPercent: number; passRate: number; highest: number; lowest: number };
+  /** `passed` = score >= the quiz's pass marks. */
+  attempts: { id: number; student: string | null; score: number; total: number; percent: number; passed: boolean; submittedAt: string }[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -151,6 +300,7 @@ interface RawClassRow {
   section: string;
   students_count?: number;
   academic_year?: string | null;
+  class_teacher?: string | null;
 }
 interface RawHome {
   teacher: { id: number; name: string; school: string | null };
@@ -161,10 +311,12 @@ interface RawHome {
     assignments_active: number;
     quizzes_published: number;
     attendance_today: number;
+    attendance_today_percent?: number;
   };
   classes: { id: number; label: string; students_count: number }[];
   recent_submissions: {
     id: number;
+    assignment_id?: number | null;
     assignment_title: string;
     student: string;
     class: string;
@@ -183,6 +335,40 @@ interface RawClassDetail {
     subjects: { id: number; name: string; color: string | null }[];
   };
   stats: { students: number; subjects: number; attendance_percent: number; assignments_count: number };
+  assignments?: { id: number; title: string; due_date: string | null; max_marks: number }[];
+  recent_scores?: { student: string | null; score: number; total: number; percent: number; submitted_at: string | null }[];
+}
+interface RawStudentProfile {
+  student: {
+    id: number;
+    name: string;
+    avatar: string | null;
+    email: string | null;
+    phone: string | null;
+    grade: string | null;
+    gender: string | null;
+    status: string;
+    dob?: string | null;
+    last_login_at: string | null;
+    school?: { name: string } | null;
+  };
+  stats: {
+    attendance_total: number;
+    attendance_present: number;
+    attendance_percent: number;
+    quizzes_attempted: number;
+    avg_quiz_percent: number;
+    pending_assignments: number;
+    lessons_started: number;
+    lessons_completed: number;
+  };
+  recent_lessons: { title: string | null; subject: string | null; status: string; progress: number; last_viewed_at: string | null }[];
+  recent_quizzes: { title: string | null; subject: string | null; score: number; total: number; percent: number; submitted_at: string | null }[];
+  subjects: { subject_id: number; subject: string; icon: string | null; color: string | null; attempts: number; avg_percent: number; highest: number; rating: string }[];
+  overall_avg: number;
+  attendance: { month_label: string; totals: { present: number; absent: number; late: number; excused: number; percent: number } };
+  ai_activity: { id: number; title: string; mode: string; messages_count: number; last_at: string | null }[];
+  parents: { id: number; name: string; avatar: string | null; relation: string | null; phone: string | null; email: string | null }[];
 }
 interface RawAttendance {
   class: { id: number };
@@ -198,6 +384,37 @@ interface RawAssignment {
   max_marks: number;
   submissions_count: number;
   is_published: boolean;
+}
+interface RawAssignmentDetail {
+  assignment: {
+    id: number;
+    title: string;
+    description: string | null;
+    attachment_url: string | null;
+    due_date: string | null;
+    max_marks: number;
+    is_published: boolean;
+    klass: { grade: string; section: string };
+    subject: { name: string } | null;
+    submissions: {
+      id: number;
+      student_id: number;
+      status: string;
+      score: number | null;
+      feedback: string | null;
+      note: string | null;
+      file_url: string | null;
+    }[];
+  };
+  roster: {
+    student_id: number;
+    name: string;
+    submission_id: number | null;
+    status: string;
+    score: number | null;
+    submitted_at: string | null;
+    graded: boolean;
+  }[];
 }
 interface RawQuiz {
   id: number;
@@ -216,15 +433,29 @@ interface RawLiveClass {
   description: string | null;
   scheduled_at: string | null;
   duration_min: number;
+  provider: string;
   meeting_url: string | null;
   status: string;
   live_status: string;
   class_id: number | null;
+  syllabus_id: number | null;
   subject_id: number | null;
+  class?: string | null;
+  subject?: string | null;
+  host_name?: string | null;
+  audience?: { type: string; label: string } | null;
+  attendees_count?: number;
   attendees?: { user_id: number; name: string | null; joined_at: string | null; left_at: string | null }[];
 }
 interface RawQuizAnalytics {
-  quiz: { id: number; title: string; subject?: { name?: string | null } | null; chapter?: { title?: string | null } | null };
+  quiz: {
+    id: number;
+    title: string;
+    pass_marks?: number;
+    total_marks?: number;
+    subject?: { name?: string | null } | null;
+    chapter?: { title?: string | null } | null;
+  };
   stats: { attempts: number; avg_percent: number; pass_rate: number; highest: number; lowest: number };
   attempts: { id: number; student: string; score: number; total: number; percent: number; submitted_at: string }[];
 }
@@ -243,7 +474,37 @@ const mapClassCard = (c: RawClassRow): TeacherClassCard => ({
   section: c.section,
   students: c.students_count ?? 0,
   academicYear: c.academic_year ?? null,
+  classTeacher: c.class_teacher ?? null,
 });
+
+/** Fields of POST/PUT /teacher/classes/{class}/students[/{student}]. Empty values go as null. */
+export interface StudentFormInput {
+  name: string;
+  roll_no: string | null;
+  email: string | null;
+  phone: string | null;
+  gender: 'male' | 'female' | 'other' | null;
+  /** YYYY-MM-DD, before today. */
+  dob: string | null;
+  /** Optional; at least 6 characters. On edit, null keeps the current password. */
+  password: string | null;
+}
+
+export type StudentAccountStatus = 'active' | 'on_hold' | 'blocked';
+
+/** The roster row the roster endpoints answer with. */
+export interface RosterStudentRow {
+  id: number;
+  name: string;
+  username: string | null;
+  email: string | null;
+  phone: string | null;
+  gender: string | null;
+  dob: string | null;
+  avatar: string | null;
+  status: string;
+  roll_no: string | null;
+}
 
 export const TeacherApi = {
   home: async (signal?: AbortSignal): Promise<TeacherHome> => {
@@ -257,6 +518,7 @@ export const TeacherApi = {
         assignmentsActive: d.stats.assignments_active,
         quizzesPublished: d.stats.quizzes_published,
         attendanceToday: d.stats.attendance_today,
+        attendanceTodayPercent: d.stats.attendance_today_percent ?? 0,
       },
       // home `classes` carry only `label` ("Grade 9 - A"); derive grade/section from it.
       classes: d.classes.map(c => {
@@ -273,6 +535,7 @@ export const TeacherApi = {
       }),
       recentSubmissions: d.recent_submissions.map(r => ({
         id: r.id,
+        assignmentId: r.assignment_id ?? null,
         assignmentTitle: r.assignment_title,
         student: r.student,
         className: r.class,
@@ -289,7 +552,15 @@ export const TeacherApi = {
   },
 
   klass: async (id: number, signal?: AbortSignal): Promise<TeacherClassDetail> => {
-    const d = await api.getData<RawClassDetail>(`/teacher/classes/${id}`, { signal });
+    // Today's attendance sheet supplies each student's mark; if it can't be read
+    // the roster still loads, with everyone "not marked".
+    const [d, sheet] = await Promise.all([
+      api.getData<RawClassDetail>(`/teacher/classes/${id}`, { signal }),
+      api
+        .getData<RawAttendance>(`/teacher/classes/${id}/attendance`, { query: { date: localToday() }, signal })
+        .catch(() => null),
+    ]);
+    const marks = new Map((sheet?.records ?? []).map(r => [r.student_id, r.status]));
     const c = d.class;
     return {
       klass: {
@@ -300,17 +571,18 @@ export const TeacherApi = {
         students: d.stats.students,
         academicYear: c.academic_year ?? null,
       },
-      students: (c.students ?? []).map(s => ({
-        id: s.id,
-        name: s.name,
-        roll: s.pivot?.roll_no ?? '',
-        avatar: s.avatar,
-        // No live-attendance flag on this endpoint; treat as unknown until the
-        // attendance sheet is loaded. `active` status drives the present dot only
-        // as a fallback default.
-        present: null,
-        status: s.status,
-      })),
+      students: (c.students ?? []).map(s => {
+        const mark = marks.get(s.id) ?? null;
+        return {
+          id: s.id,
+          name: s.name,
+          roll: s.pivot?.roll_no ?? '',
+          avatar: s.avatar,
+          present: mark === null ? null : mark === 'present',
+          attendanceStatus: mark,
+          status: s.status,
+        };
+      }),
       subjects: (c.subjects ?? []).map(s => ({ id: s.id, name: s.name, color: s.color })),
       summary: {
         students: d.stats.students,
@@ -318,6 +590,87 @@ export const TeacherApi = {
         attendancePercent: d.stats.attendance_percent,
         assignmentsCount: d.stats.assignments_count,
       },
+      assignments: (d.assignments ?? []).map(a => ({ id: a.id, title: a.title, dueDate: a.due_date, maxMarks: a.max_marks })),
+      recentScores: (d.recent_scores ?? []).map(r => ({
+        student: r.student,
+        score: r.score,
+        total: r.total,
+        percent: r.percent,
+        submittedAt: r.submitted_at,
+      })),
+    };
+  },
+
+  // GET /teacher/students/{id} (not in legacy's API): the legacy web "student" page.
+  student: async (id: number, signal?: AbortSignal): Promise<TeacherStudentProfile> => {
+    const d = await api.getData<RawStudentProfile>(`/teacher/students/${id}`, { signal });
+    const s = d.student;
+    return {
+      student: {
+        id: s.id,
+        name: s.name,
+        avatar: s.avatar,
+        email: s.email,
+        phone: s.phone,
+        grade: s.grade,
+        gender: s.gender,
+        dob: s.dob ? s.dob.slice(0, 10) : null,
+        status: s.status,
+        school: s.school?.name ?? null,
+        lastLoginAt: s.last_login_at,
+      },
+      stats: {
+        attendancePercent: d.stats.attendance_percent,
+        attendancePresent: d.stats.attendance_present,
+        attendanceTotal: d.stats.attendance_total,
+        avgQuizPercent: d.stats.avg_quiz_percent,
+        quizzesAttempted: d.stats.quizzes_attempted,
+        lessonsStarted: d.stats.lessons_started,
+        lessonsCompleted: d.stats.lessons_completed,
+        pendingAssignments: d.stats.pending_assignments,
+      },
+      overallAvg: d.overall_avg,
+      subjects: d.subjects.map(r => ({
+        id: r.subject_id,
+        name: r.subject,
+        icon: r.icon,
+        color: r.color,
+        attempts: r.attempts,
+        avgPercent: r.avg_percent,
+        highest: r.highest,
+        rating: r.rating,
+      })),
+      recentLessons: d.recent_lessons.map(l => ({
+        title: l.title,
+        subject: l.subject,
+        status: l.status,
+        progress: l.progress,
+        lastViewedAt: l.last_viewed_at,
+      })),
+      recentQuizzes: d.recent_quizzes.map(q => ({
+        title: q.title,
+        subject: q.subject,
+        score: q.score,
+        total: q.total,
+        percent: q.percent,
+        submittedAt: q.submitted_at,
+      })),
+      attendance: {
+        monthLabel: d.attendance.month_label,
+        present: d.attendance.totals.present,
+        absent: d.attendance.totals.absent,
+        late: d.attendance.totals.late,
+        excused: d.attendance.totals.excused,
+        percent: d.attendance.totals.percent,
+      },
+      aiActivity: d.ai_activity.map(a => ({
+        id: a.id,
+        title: a.title,
+        mode: a.mode,
+        messagesCount: a.messages_count,
+        lastAt: a.last_at,
+      })),
+      parents: d.parents,
     };
   },
 
@@ -343,7 +696,7 @@ export const TeacherApi = {
   saveAttendance: (
     classId: number,
     date: string,
-    records: Record<string, string>,
+    records: Record<string, AttendanceStatus>,
   ): Promise<{ saved: number }> =>
     api.post<{ saved: number }>(`/teacher/classes/${classId}/attendance`, { date, records }).then(r => r.data),
 
@@ -361,14 +714,43 @@ export const TeacherApi = {
     }));
   },
 
-  // Assignment detail is a rich nested shape (assignment + class + subject +
-  // submissions + roster). No teacher screen reads it yet, so pass it through
-  // untyped — adapt here once a detail screen exists.
-  assignment: (id: number, signal?: AbortSignal) =>
-    api.getData<Record<string, unknown>>(`/teacher/assignments/${id}`, { signal }),
+  // GET /teacher/assignments/{id}: `{ assignment (with klass, subject, submissions), roster }`.
+  // The roster covers every enrolled student (submission_id null = not submitted);
+  // it is merged here with the submission rows for note / file / feedback.
+  assignment: async (id: number, signal?: AbortSignal): Promise<TeacherAssignmentDetail> => {
+    const d = await api.getData<RawAssignmentDetail>(`/teacher/assignments/${id}`, { signal });
+    const a = d.assignment;
+    const subs = new Map(a.submissions.map(s => [s.id, s]));
+    return {
+      id: a.id,
+      title: a.title,
+      description: a.description,
+      attachmentUrl: a.attachment_url,
+      dueDate: a.due_date,
+      maxMarks: a.max_marks,
+      published: a.is_published,
+      className: classLabel(a.klass.grade, a.klass.section),
+      subject: a.subject?.name ?? null,
+      roster: d.roster.map(r => {
+        const sub = r.submission_id != null ? subs.get(r.submission_id) : undefined;
+        return {
+          studentId: r.student_id,
+          name: r.name,
+          submissionId: r.submission_id,
+          status: r.status,
+          score: r.score,
+          feedback: sub?.feedback ?? null,
+          note: sub?.note ?? null,
+          fileUrl: sub?.file_url ?? null,
+          submittedAt: r.submitted_at,
+          graded: r.graded,
+        };
+      }),
+    };
+  },
 
   // Backend returns just `{ id }` on create — surface it as `{ id }`.
-  createAssignment: (body: Record<string, unknown>): Promise<{ id: number }> =>
+  createAssignment: (body: CreateAssignmentInput): Promise<{ id: number }> =>
     api.post<{ id: number }>('/teacher/assignments', body).then(r => r.data),
 
   gradeSubmission: (
@@ -397,7 +779,7 @@ export const TeacherApi = {
     }));
   },
 
-  quizAnalytics: async (quizId: number, signal?: AbortSignal) => {
+  quizAnalytics: async (quizId: number, signal?: AbortSignal): Promise<TeacherQuizAnalytics> => {
     const d = await api.getData<RawQuizAnalytics>(`/teacher/quizzes/${quizId}/analytics`, { signal });
     return {
       quiz: {
@@ -405,6 +787,8 @@ export const TeacherApi = {
         title: d.quiz.title,
         subject: d.quiz.subject?.name ?? null,
         chapter: d.quiz.chapter?.title ?? null,
+        passMarks: d.quiz.pass_marks ?? 0,
+        totalMarks: d.quiz.total_marks ?? 0,
       },
       stats: {
         attempts: d.stats.attempts,
@@ -419,6 +803,8 @@ export const TeacherApi = {
         score: a.score,
         total: a.total,
         percent: a.percent,
+        // Same rule as the API's pass rate: score >= the quiz's pass marks.
+        passed: a.score >= (d.quiz.pass_marks ?? 0),
         submittedAt: a.submitted_at,
       })),
     };
@@ -445,7 +831,10 @@ export const TeacherApi = {
     };
   },
 
-  scheduleLiveClass: async (body: Record<string, unknown>): Promise<TeacherLiveClassCard> => {
+  liveScopes: (signal?: AbortSignal) =>
+    api.getData<TeacherLiveScopes>('/teacher/live-classes/scopes', { signal }),
+
+  scheduleLiveClass: async (body: ScheduleLiveClassInput): Promise<TeacherLiveClassCard> => {
     const d = (await api.post<RawLiveClass>('/teacher/live-classes', body)).data;
     return mapLiveClass(d);
   },
@@ -453,6 +842,25 @@ export const TeacherApi = {
   cancelLiveClass: async (id: number): Promise<TeacherLiveClassCard> => {
     const d = (await api.post<RawLiveClass>(`/teacher/live-classes/${id}/cancel`)).data;
     return mapLiveClass(d);
+  },
+
+  // ── Class roster management (not in legacy's API; ports of the web TeacherController) ──
+
+  /** POST /teacher/classes/{class}/students: adds a new student account to the class. */
+  addStudent: async (classId: number, input: StudentFormInput): Promise<RosterStudentRow> =>
+    (await api.post<RosterStudentRow>(`/teacher/classes/${classId}/students`, input)).data,
+
+  /** PUT /teacher/classes/{class}/students/{student}: edits the student's details and roll number. */
+  updateStudent: async (classId: number, studentId: number, input: StudentFormInput): Promise<RosterStudentRow> =>
+    (await api.put<RosterStudentRow>(`/teacher/classes/${classId}/students/${studentId}`, input)).data,
+
+  /** PATCH .../status: 'active' | 'on_hold' (sign-in paused) | 'blocked' (access denied). */
+  setStudentStatus: async (classId: number, studentId: number, status: StudentAccountStatus): Promise<RosterStudentRow> =>
+    (await api.patch<RosterStudentRow>(`/teacher/classes/${classId}/students/${studentId}/status`, { status })).data,
+
+  /** DELETE .../{student}: permanently deletes the student's whole account (as the web app does). */
+  removeStudent: async (classId: number, studentId: number): Promise<void> => {
+    await api.del<null>(`/teacher/classes/${classId}/students/${studentId}`);
   },
 };
 
@@ -462,9 +870,23 @@ const mapLiveClass = (lc: RawLiveClass): TeacherLiveClassCard => ({
   description: lc.description,
   scheduledAt: lc.scheduled_at,
   durationMin: lc.duration_min,
+  provider: lc.provider,
   meetingUrl: lc.meeting_url,
   status: lc.status,
   liveStatus: lc.live_status,
   classId: lc.class_id,
+  syllabusId: lc.syllabus_id,
   subjectId: lc.subject_id,
+  className: lc.class ?? null,
+  subjectName: lc.subject ?? null,
+  hostName: lc.host_name ?? null,
+  audienceLabel: lc.audience?.label ?? null,
+  attendeesCount: lc.attendees_count ?? 0,
 });
+
+/** Local calendar date as YYYY-MM-DD. */
+function localToday(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}

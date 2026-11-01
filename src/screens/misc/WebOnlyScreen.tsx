@@ -6,6 +6,7 @@ import { Colors, Radius } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { Icon } from '../../components/common/Icon';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n';
 
 /**
  * Admin / super-admin have full tooling on the web; the mobile app routes them
@@ -13,20 +14,19 @@ import { useAuth } from '../../context/AuthContext';
  */
 export const WebOnlyScreen: React.FC = () => {
   const { user, logout } = useAuth();
-  const label = user?.role === 'super_admin' ? 'Super Admin' : 'Admin';
+  const { t } = useT('common');
 
   return (
     <LinearGradient colors={Colors.heroGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.bg}>
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.card}>
           <Icon name="desktop" size={48} color={Colors.primary} style={styles.icon} />
-          <Text style={styles.title}>{label} tools are on web</Text>
+          <Text style={styles.title}>{user?.role === 'super_admin' ? t('Super Admin tools are on web') : t('Admin tools are on web')}</Text>
           <Text style={styles.body}>
-            Manage users, classes, billing and analytics from{' '}
-            <Text style={styles.link}>bodhira.ai/login</Text>. The mobile app is built for students,
-            teachers and parents.
+            {t('Manage users, classes, billing and analytics on the website. The mobile app is built for students, teachers and parents.')}{'\n'}
+            <Text style={styles.link}>bodhira.ai/login</Text>
           </Text>
-          <Button label="Sign out" variant="gold" onPress={logout} style={styles.btn} />
+          <Button label={t('Sign out')} variant="gold" onPress={logout} style={styles.btn} />
         </View>
       </SafeAreaView>
     </LinearGradient>

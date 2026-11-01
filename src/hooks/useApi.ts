@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api';
+import { translate } from '../i18n';
 
 export interface UseApiState<T> {
   data: T | null;
@@ -67,7 +68,7 @@ export function useApi<T>(
         if (err instanceof ApiError && err.kind === 'network' && err.status === 0 && controller.signal.aborted) {
           return;
         }
-        const e = err instanceof Error ? err : new Error('Something went wrong.');
+        const e = err instanceof Error ? err : new Error(translate('common', 'Something went wrong.'));
         setError(e.message);
         setErrorObject(e);
       })

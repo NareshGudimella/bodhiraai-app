@@ -1,5 +1,5 @@
 import { api } from '../client';
-import type { ApiUser, AuthPayload, Role } from '../types';
+import type { ApiSignupOptions, ApiUser, AuthPayload, Role } from '../types';
 
 export interface RegisterInput {
   name: string;
@@ -10,6 +10,36 @@ export interface RegisterInput {
   role: Extract<Role, 'student' | 'teacher' | 'parent'>;
   grade?: string;
   school_code?: string;
+}
+
+/** `POST /auth/register/student`: the B2C sign-up (no school, starts a trial). */
+export interface RegisterStudentInput {
+  name: string;
+  email: string;
+  phone?: string;
+  password: string;
+  password_confirmation: string;
+  syllabus_id: number;
+  plan_key?: string;
+  cycle?: 'monthly' | 'yearly';
+  accept: boolean;
+}
+
+/** An individual plan from the public `GET /pricing`. */
+export interface PublicPlan {
+  key: string;
+  name: string;
+  tagline: string | null;
+  monthly_price: number;
+  yearly_price: number;
+  trial_days: number;
+  is_featured: boolean;
+}
+
+export interface ChangePasswordInput {
+  current_password: string;
+  password: string;
+  password_confirmation: string;
 }
 
 export interface LoginInput {
@@ -38,13 +68,38 @@ export const AuthApi = {
     return (await api.post<AuthPayload>('/auth/register', input, { auth: false })).data;
   },
 
+  /** Syllabus options (and the plan picked on /pricing, if `plan` is given) for sign-up. */
+  async signupOptions(plan?: string, cycle?: string): Promise<ApiSignupOptions> {
+    return (await api.get<ApiSignupOptions>('/auth/register/student', { auth: false, query: { plan, cycle } })).data;
+  },
+
+  /** The individual (B2C) plans, for the sign-up plan picker. */
+  async individualPlans(): Promise<PublicPlan[]> {
+    const res = await api.get<{ individual: PublicPlan[] }>('/pricing', { auth: false });
+    return res.data.individual;
+  },
+
+  /** Real B2C sign-up. Returns the session like login (plus `checkout` for a paid plan). */
+  async registerStudent(input: RegisterStudentInput): Promise<AuthPayload> {
+    return (await api.post<AuthPayload>('/auth/register/student', input, { auth: false })).data;
+  },
+
+  /** `POST /me/password`: current password, then the new one twice (min 8, different). */
+  async changePassword(input: ChangePasswordInput): Promise<void> {
+    await api.post('/me/password', input);
+  },
+
   async login(input: LoginInput): Promise<AuthPayload> {
     return (await api.post<AuthPayload>('/auth/login', input, { auth: false })).data;
   },
 
-  /** Request a password-reset link/code to be sent to the account's email. */
+  /**
+   * Request a password-reset link for the account's email. An unknown address
+   * or a repeat request within a minute is a 422 with `errors.email`.
+   */
   async forgotPassword(email: string): Promise<{ email: string }> {
-    return (await api.post<{ email: string }>('/auth/forgot-password', { email }, { auth: false })).data;
+    await api.post<null>('/auth/password/forgot', { email }, { auth: false });
+    return { email };
   },
 
   /**

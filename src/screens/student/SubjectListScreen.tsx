@@ -17,9 +17,11 @@ import { StudentApi, type ApiSubject } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { Icon } from '../../components/common/Icon';
 import { subjectIconName, subjectColor, subjectTint } from '../../utils/ui';
+import { useT } from '../../i18n';
 
 export const SubjectListScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user } = useAuth();
+  const { t } = useT('student');
   const { data, loading, error, refetch, refreshing } = useApi(signal => StudentApi.subjects(signal), []);
   const [search, setSearch] = useState('');
 
@@ -46,14 +48,14 @@ export const SubjectListScreen: React.FC<{ navigation: any }> = ({ navigation })
           <Text style={s.backIcon}>‹</Text>
         </TouchableOpacity>
         <View style={s.headerCenter}>
-          <Text style={s.headerSub}>{user?.grade ? `Grade ${user.grade}` : 'All subjects'}</Text>
-          <Text style={s.headerTitle}>My Subjects</Text>
+          <Text style={s.headerSub}>{user?.grade ? t('Grade {grade}', { grade: user.grade, ctx: 'school year, e.g. Grade 10' }) : t('All subjects')}</Text>
+          <Text style={s.headerTitle}>{t('My Subjects')}</Text>
         </View>
         <View style={{ width: 36 }} />
       </View>
 
       <View style={s.searchWrap}>
-        <SearchBar placeholder="Search subjects, topics…" value={search} onChangeText={setSearch} />
+        <SearchBar placeholder={t('Search subjects, topics…')} value={search} onChangeText={setSearch} />
       </View>
 
       {loading && !data ? (
@@ -71,8 +73,8 @@ export const SubjectListScreen: React.FC<{ navigation: any }> = ({ navigation })
           {filtered.length === 0 ? (
             <EmptyState
               icon="search"
-              title="No subjects found"
-              sub={search ? 'Try a different search term.' : 'Subjects will appear here once assigned.'}
+              title={t('No subjects found')}
+              sub={search ? t('Try a different search term.') : t('Subjects will appear here once assigned.')}
             />
           ) : (
             filtered.map(sub => (
@@ -83,8 +85,8 @@ export const SubjectListScreen: React.FC<{ navigation: any }> = ({ navigation })
                 <View style={s.content}>
                   <Text style={s.name}>{sub.name}</Text>
                   <Text style={s.meta}>
-                    {sub.chapters_count} {sub.chapters_count === 1 ? 'chapter' : 'chapters'}
-                    {sub.grade ? ` · Grade ${sub.grade}` : ''}
+                    {sub.chapters_count === 1 ? t('1 chapter') : t('{n} chapters', { n: sub.chapters_count })}
+                    {sub.grade ? ` · ${t('Grade {grade}', { grade: sub.grade, ctx: 'school year, e.g. Grade 10' })}` : ''}
                   </Text>
                 </View>
                 <Text style={s.chevron}>›</Text>

@@ -4,6 +4,7 @@ import { Colors, Radius, Shadow } from '../../theme';
 import { ProgressBar } from './ProgressBar';
 import { Button } from './Button';
 import { Chip } from './Chip';
+import { useT } from '../../i18n';
 
 interface CourseCardProps {
   emoji: string;
@@ -27,7 +28,9 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   onResume,
   progressVariant = 'primary',
   backgroundColor = '#FDF4E8',
-}) => (
+}) => {
+  const { t } = useT('common');
+  return (
   <TouchableOpacity
     style={styles.card}
     onPress={onPress}
@@ -44,10 +47,10 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>
       <ProgressBar value={progress} variant={progressVariant} height={5} style={styles.progress} />
       <View style={styles.footer}>
-        <Text style={styles.percent}>{progress}% complete</Text>
+        <Text style={styles.percent}>{t('{n}% complete', { n: progress })}</Text>
         {onResume && (
           <Button
-            label="Resume →"
+            label={t('Resume →')}
             variant="primary"
             size="sm"
             fullWidth={false}
@@ -57,7 +60,8 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       </View>
     </View>
   </TouchableOpacity>
-);
+  );
+};
 
 const styles = StyleSheet.create({
   card: {

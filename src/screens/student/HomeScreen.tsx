@@ -15,16 +15,20 @@ import { StudentApi, NotificationsApi, type ApiSubject, type ApiStudentHome } fr
 import { useAuth } from '../../context/AuthContext';
 import { Icon } from '../../components/common/Icon';
 import { Avatar } from '../../components/common/Avatar';
-import { subjectIconName, subjectColor, subjectTint, clockTime, relativeUntil } from '../../utils/ui';
-import { planDaysLeft, daysLeftLabel } from '../../utils/plan';
+import { subjectIconName, subjectColor, subjectTint } from '../../utils/ui';
+import { planDaysLeft } from '../../utils/plan';
+import { untracked, useT } from '../../i18n';
+import { clockTime, relativeUntil } from './studentFormat';
 
 type HomeExtra = {
-  daily_goal_percent?: number;
+  overall_percent?: number;
+  lessons_completed?: number;
+  lessons_total?: number;
   lessons_today?: number;
-  lessons_goal?: number;
   xp_points?: number;
   continue_lesson?: {
     lesson_id: number;
+    title: string;
     subject_name: string;
     chapter: string;
     progress_percent: number;
@@ -35,6 +39,7 @@ type HomeExtra = {
 
 export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user } = useAuth();
+  const { t, locale } = useT('student');
   const theme = useTheme();
   // Monthly (B2C) plans show a renewal countdown; school plans don't expire.
   const monthlyDaysLeft = user?.plan?.tier === 'monthly' ? planDaysLeft(user.plan.expires_at) : null;
@@ -43,11 +48,12 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const unread = notifs.data?.meta?.unread_count ?? 0;
 
   const hd = home.data as (ApiStudentHome & HomeExtra) | null;
-  const goal = hd?.daily_goal_percent ?? 0;
+  const overall = hd?.overall_percent ?? 0;
   const streak = hd?.streak_days ?? 0;
   const xp = hd?.xp_points ?? 0;
   const lessonsToday = hd?.lessons_today ?? 0;
-  const lessonsGoal = hd?.lessons_goal ?? 0;
+  const lessonsDone = hd?.lessons_completed ?? 0;
+  const lessonsTotal = hd?.lessons_total ?? 0;
   const cont = hd?.continue_lesson;
   const subjects = hd?.subjects ?? [];
 
@@ -73,8 +79,8 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                 textStyle={[styles.avatarText, { color: theme.onAccent }]}
               />
               <View>
-                <Text style={styles.helloLabel}>{user?.school ? user.school.name.toUpperCase() : 'WELCOME BACK'}</Text>
-                <Text style={styles.helloName} numberOfLines={1}>{user?.name ?? 'Learner'}</Text>
+                <Text style={[styles.helloLabel, untracked(user?.school ? user.school.name.toUpperCase() : t('WELCOME BACK'))]}>{user?.school ? user.school.name.toUpperCase() : t('WELCOME BACK')}</Text>
+                <Text style={styles.helloName} numberOfLines={1}>{user?.name ?? t('Learner', { ctx: 'fallback name for a student' })}</Text>
               </View>
             </View>
             <TouchableOpacity style={[styles.bellBtn, { backgroundColor: theme.accent + '22', borderColor: theme.accent + '40' }]} onPress={() => navigation.navigate('Notifications')}>
@@ -86,10 +92,10 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           {/* Glass stat card with the daily-goal ring */}
           <Entrance index={0} style={styles.heroCard}>
             <Shimmer />
-            <CircularProgress size={94} strokeWidth={9} progress={goal} trackColor="rgba(245,232,208,0.14)">
+            <CircularProgress size={94} strokeWidth={9} progress={overall} trackColor="rgba(245,232,208,0.14)">
               <View style={styles.ringCenter}>
-                <AnimatedCounter value={`${goal}%`} style={styles.ringPct} />
-                <Text style={styles.ringLbl}>Goal</Text>
+                <AnimatedCounter value={`${overall}%`} style={styles.ringPct} />
+                <Text style={styles.ringLbl}>{t('Overall', { ctx: 'overall progress percentage' })}</Text>
               </View>
             </CircularProgress>
 
@@ -98,21 +104,23 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                 <Pulse style={styles.statIcon}><Icon name="fire" size={18} color={Colors.warning} /></Pulse>
                 <View>
                   <AnimatedCounter value={streak} style={styles.statVal} />
-                  <Text style={styles.statLbl}>Day streak</Text>
+                  <Text style={styles.statLbl}>{t('Day streak')}</Text>
                 </View>
               </View>
               <View style={styles.statDivider} />
               <View style={styles.statChip}>
                 <View style={styles.statIcon}><Icon name="star" size={18} color={Colors.primary} /></View>
                 <View>
-                  <AnimatedCounter value={xp.toLocaleString('en-IN')} style={styles.statVal} />
-                  <Text style={styles.statLbl}>XP points</Text>
+                  <AnimatedCounter value={xp.toLocaleString(locale)} style={styles.statVal} />
+                  <Text style={styles.statLbl}>{t('XP points')}</Text>
                 </View>
               </View>
             </View>
           </Entrance>
           <Text style={styles.goalHint}>
-            {lessonsToday}/{lessonsGoal} lessons done today — keep it up! 🔥
+            {lessonsToday > 0
+              ? t('{done}/{total} lessons completed overall · {today} today 🔥', { done: lessonsDone, total: lessonsTotal, today: lessonsToday })
+              : t('{done}/{total} lessons completed overall', { done: lessonsDone, total: lessonsTotal })}
           </Text>
         </SafeAreaView>
       </LinearGradient>
@@ -139,11 +147,11 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                   <Icon name="clock" size={18} color={monthlyDaysLeft <= 3 ? Colors.danger : Colors.primaryDark} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.planTitle}>Monthly plan · {daysLeftLabel(monthlyDaysLeft)}</Text>
-                  <Text style={styles.planSub}>{monthlyDaysLeft <= 3 ? 'Renew now to keep your premium access.' : 'Tap to manage or renew your subscription.'}</Text>
+                  <Text style={styles.planTitle}>{t('Monthly plan · {left}', { left: monthlyDaysLeft <= 0 ? t('Expired') : monthlyDaysLeft === 1 ? t('Last day') : t('{n} days left', { n: monthlyDaysLeft }) })}</Text>
+                  <Text style={styles.planSub}>{monthlyDaysLeft <= 3 ? t('Renew now to keep your premium access.') : t('Tap to manage or renew your subscription.')}</Text>
                 </View>
                 <View style={[styles.planRenew, { backgroundColor: theme.accent }]}>
-                  <Text style={[styles.planRenewTxt, { color: theme.onAccent }]}>Renew</Text>
+                  <Text style={[styles.planRenewTxt, { color: theme.onAccent }]}>{t('Renew')}</Text>
                 </View>
               </PressableScale>
             </Entrance>
@@ -154,14 +162,15 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             <Entrance index={0}>
               <PressableScale
                 style={styles.continueCard}
-                onPress={() => navigation.navigate('LessonDetail', { lessonId: cont.lesson_id, title: cont.chapter })}
+                onPress={() => navigation.navigate('LessonDetail', { lessonId: cont.lesson_id, title: cont.title })}
               >
                 <View style={[styles.continueIcon, { backgroundColor: subjectTint(cont.color) }]}>
                   <Icon name={subjectIconName(cont.icon)} size={26} color={subjectColor(cont.color)} />
                 </View>
                 <View style={styles.continueBody}>
-                  <Text style={styles.continueLabel}>CONTINUE LEARNING</Text>
-                  <Text style={styles.continueTitle} numberOfLines={1}>{cont.chapter}</Text>
+                  <Text style={styles.continueLabel}>{t('CONTINUE LEARNING')}</Text>
+                  <Text style={styles.continueTitle} numberOfLines={1}>{cont.title}</Text>
+                  <Text style={styles.liveSub} numberOfLines={1}>{cont.subject_name} · {cont.chapter}</Text>
                   <View style={styles.continueBarRow}>
                     <ProgressBar value={cont.progress_percent} variant="primary" height={6} style={styles.continueTrack} />
                     <Text style={styles.continuePct}>{cont.progress_percent}%</Text>
@@ -174,27 +183,39 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           {/* AI entry */}
           <Entrance index={1}>
             <AIBubble
-              title="Bodhira AI"
-              message="Stuck on a concept? Ask your AI tutor anything — it answers in seconds."
-              actions={[{ label: 'Ask a doubt', variant: 'primary', onPress: () => navigation.navigate('AITutor') }]}
+              title={t('Bodhira AI')}
+              message={t('Stuck on a concept? Ask your AI tutor anything — it answers in seconds.')}
+              actions={[{ label: t('Ask a doubt'), variant: 'primary', onPress: () => navigation.navigate('AITutor') }]}
             />
+          </Entrance>
+
+          {/* Assignments */}
+          <Entrance index={2}>
+            <PressableScale style={styles.quizCard} onPress={() => navigation.navigate('Assignments')}>
+              <View style={styles.quizIcon}><Icon name="clipboard" size={22} color="#8B5CF6" /></View>
+              <View style={styles.liveInfo}>
+                <Text style={styles.quizTitle}>{t('Assignments')}</Text>
+                <Text style={styles.liveSub}>{t('Homework from your teachers')}</Text>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </PressableScale>
           </Entrance>
 
           {/* Today's live classes */}
           {hd?.todays_classes && hd.todays_classes.length > 0 && (
             <>
-              <Entrance index={2}><SectionHeader title="Today's Live Classes" actionLabel="All" onAction={() => navigation.navigate('LiveClasses')} /></Entrance>
+              <Entrance index={2}><SectionHeader title={t("Today's Live Classes")} actionLabel={t('All', { ctx: 'link to see the full list' })} onAction={() => navigation.navigate('LiveClasses')} /></Entrance>
               {hd.todays_classes.map((lc, i) => (
                 <Entrance key={lc.id} index={3 + i}>
                   <PressableScale style={styles.liveCard} onPress={() => navigation.navigate('LiveClassDetail', { liveId: lc.id, title: lc.title })}>
                     <View style={styles.liveIcon}><Icon name="video" size={20} color={Colors.primary} /></View>
                     <View style={styles.liveInfo}>
                       <Text style={styles.liveTitle} numberOfLines={1}>{lc.title}</Text>
-                      <Text style={styles.liveSub}>{lc.host_name} · {clockTime(lc.scheduled_at)}</Text>
+                      <Text style={styles.liveSub}>{lc.host_name} · {clockTime(lc.scheduled_at, locale)}</Text>
                     </View>
                     <View style={[styles.liveBadge, lc.live_status === 'live' ? styles.liveBadgeLive : styles.liveBadgeSoon]}>
                       <Text style={[styles.liveBadgeTxt, lc.live_status === 'live' && { color: Colors.white }]}>
-                        {lc.live_status === 'live' ? 'LIVE' : relativeUntil(lc.scheduled_at) || 'Soon'}
+                        {lc.live_status === 'live' ? t('LIVE', { ctx: 'badge on a class that is on right now' }) : relativeUntil(lc.scheduled_at, t) || t('Soon')}
                       </Text>
                     </View>
                   </PressableScale>
@@ -206,13 +227,13 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           {/* Next quiz */}
           {hd?.next_quiz && (
             <>
-              <Entrance index={6}><SectionHeader title="Next Quiz" actionLabel="All quizzes" onAction={() => navigation.navigate('QuizList')} /></Entrance>
+              <Entrance index={6}><SectionHeader title={t('Next Quiz')} actionLabel={t('All quizzes')} onAction={() => navigation.navigate('QuizList')} /></Entrance>
               <Entrance index={7}>
                 <PressableScale style={styles.quizCard} onPress={() => navigation.navigate('QuizDetail', { quizId: hd.next_quiz!.id, title: hd.next_quiz!.title })}>
                   <View style={styles.quizIcon}><Icon name="edit" size={22} color="#8B5CF6" /></View>
                   <View style={styles.liveInfo}>
                     <Text style={styles.quizTitle} numberOfLines={1}>{hd.next_quiz.title}</Text>
-                    <Text style={styles.liveSub}>{hd.next_quiz.starts_at ? `Starts ${clockTime(hd.next_quiz.starts_at)}` : 'Tap to begin'}</Text>
+                    <Text style={styles.liveSub}>{hd.next_quiz.starts_at ? t('Starts {time}', { time: clockTime(hd.next_quiz.starts_at, locale) }) : t('Tap to begin')}</Text>
                   </View>
                   <Text style={styles.chevron}>›</Text>
                 </PressableScale>
@@ -221,7 +242,7 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           )}
 
           {/* Subjects grid */}
-          <Entrance index={8}><SectionHeader title="Subjects" actionLabel="View all" onAction={() => navigation.navigate('SubjectList')} /></Entrance>
+          <Entrance index={8}><SectionHeader title={t('Subjects')} actionLabel={t('View all')} onAction={() => navigation.navigate('SubjectList')} /></Entrance>
           <View style={styles.subjectsGrid}>
             {subjects.slice(0, 6).map((s, i) => (
               <Entrance key={s.id} index={9 + i} style={styles.subjectTileWrap}>
@@ -230,7 +251,7 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                     <Icon name={subjectIconName(s.icon)} size={20} color={subjectColor(s.color)} />
                   </View>
                   <Text style={styles.subjectName} numberOfLines={1}>{s.name}</Text>
-                  <Text style={styles.subjectMeta}>{s.chapters_count} ch</Text>
+                  <Text style={styles.subjectMeta}>{t('{n} ch', { n: s.chapters_count, ctx: 'short for chapters' })}</Text>
                 </PressableScale>
               </Entrance>
             ))}

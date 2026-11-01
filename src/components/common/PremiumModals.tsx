@@ -15,9 +15,10 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, Animated, Easing } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Colors, Radius, Shadow } from '../../theme';
+import { Colors, Shadow } from '../../theme';
 import { Button } from './Button';
 import { BoldIcon, BoldIconName } from './BoldIcon';
+import { useT } from '../../i18n';
 
 // ── Shared enter animation ──────────────────────────────────────────────────
 function useEnter(visible: boolean) {
@@ -68,14 +69,15 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   message,
   icon,
   tone = 'primary',
-  confirmLabel = 'Confirm',
+  confirmLabel,
   cancelLabel,
   loading,
   onConfirm,
   onCancel,
 }) => {
+  const { t } = useT('common');
   const { backdrop, pop } = useEnter(visible);
-  const t = TONES[tone];
+  const tc = TONES[tone];
 
   return (
     <Modal visible={visible} transparent statusBarTranslucent animationType="none" onRequestClose={loading ? undefined : onCancel}>
@@ -83,8 +85,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         <Pressable style={StyleSheet.absoluteFill} onPress={loading ? undefined : onCancel} />
         <Animated.View style={[styles.card, { opacity: pop, transform: cardTransform(pop) }]}>
           {icon ? (
-            <View style={[styles.badge, { backgroundColor: t.bg }]}>
-              <BoldIcon name={icon} size={32} color={t.fg} />
+            <View style={[styles.badge, { backgroundColor: tc.bg }]}>
+              <BoldIcon name={icon} size={32} color={tc.fg} />
             </View>
           ) : null}
           <Text style={styles.title}>{title}</Text>
@@ -97,7 +99,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             ) : null}
             <View style={styles.actionFlex}>
               <Button
-                label={confirmLabel}
+                label={confirmLabel ?? t('Confirm')}
                 variant={tone === 'danger' ? 'danger' : tone === 'success' ? 'success' : 'primary'}
                 onPress={onConfirm}
                 loading={loading}
@@ -124,11 +126,12 @@ interface SuccessModalProps {
 
 export const SuccessModal: React.FC<SuccessModalProps> = ({
   visible,
-  title = 'Payment successful',
+  title,
   message,
-  buttonLabel = 'Done',
+  buttonLabel,
   onClose,
 }) => {
+  const { t } = useT('common');
   const backdrop = useRef(new Animated.Value(0)).current;
   const card = useRef(new Animated.Value(0)).current;
   const badge = useRef(new Animated.Value(0)).current;
@@ -231,11 +234,11 @@ export const SuccessModal: React.FC<SuccessModalProps> = ({
               transform: [{ translateY: content.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
             }}
           >
-            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.title}>{title ?? t('Payment successful')}</Text>
             {message ? <Text style={styles.message}>{message}</Text> : null}
             <View style={[styles.actions, { marginTop: 18 }]}>
               <View style={styles.actionFlex}>
-                <Button label={buttonLabel} variant="primary" onPress={onClose} />
+                <Button label={buttonLabel ?? t('Done')} variant="primary" onPress={onClose} />
               </View>
             </View>
           </Animated.View>

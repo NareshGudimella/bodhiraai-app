@@ -3,8 +3,8 @@
  * a search bar, and a user list with status. Wired to GET /admin/users
  * (role-filtered, paginated server-side).
  */
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl, Alert } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
@@ -22,9 +22,13 @@ const ROLE_PARAM: Record<Tab, AdminUserRole> = { Students: 'student', Teachers: 
 
 const ini = (n: string) => n.replace(/^(Dr\.|Mr\.|Mrs\.|Ms\.)\s*/, '').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
 
-export const AdminUsersScreen: React.FC<{ navigation: any }> = () => {
+export const AdminUsersScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [role, setRole] = useState<Tab>('Students');
   const page = useApi(signal => AdminApi.users({ role: ROLE_PARAM[role], per_page: 100 }, signal), [role]);
+  const { refetch } = page;
+
+  // Refresh after returning from the add / edit form.
+  useEffect(() => navigation.addListener('focus', () => refetch()), [navigation, refetch]);
 
   const list: ApiAdminUser[] = page.data?.users ?? [];
   const total = page.data?.meta?.total ?? list.length;
@@ -61,7 +65,7 @@ export const AdminUsersScreen: React.FC<{ navigation: any }> = () => {
         refreshControl={<RefreshControl refreshing={page.refreshing} onRefresh={page.refetch} tintColor={Colors.primary} />}
       >
         <Entrance index={0}>
-          <Button label={`Add ${role.slice(0, -1).toLowerCase()}`} variant="primary" icon={<Icon name="user" size={15} color={Colors.brand} />} onPress={() => Alert.alert('Add user', `Create a new ${role.slice(0, -1).toLowerCase()} — coming soon.`)} />
+          <Button label={`Add ${role.slice(0, -1).toLowerCase()}`} variant="primary" icon={<Icon name="user" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminUserForm', { role: ROLE_PARAM[role] })} />
         </Entrance>
 
         <Entrance index={2}>
@@ -84,7 +88,7 @@ export const AdminUsersScreen: React.FC<{ navigation: any }> = () => {
             const active = u.status === 'active';
             return (
               <Entrance key={u.id} index={4 + i}>
-                <PressableScale style={styles.userRow}>
+                <PressableScale style={styles.userRow} onPress={() => navigation.navigate('AdminUserForm', { role: ROLE_PARAM[role], userId: u.id })}>
                   <View style={styles.userAvatar}><Text style={styles.userInitials}>{ini(u.name)}</Text></View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.userName}>{u.name}</Text>
