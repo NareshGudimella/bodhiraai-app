@@ -35,7 +35,3 @@ export function useKeyboard(): KeyboardInfo {
 
   return info;
 }
-
-export function useKeyboardVisible(): boolean {
-  return useKeyboard().visible;
-}

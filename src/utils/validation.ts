@@ -49,14 +49,6 @@ export const validateConfirm = (password: string, confirm: string): string | nul
   return null;
 };
 
-export const validateGrade = (v: string): string | null => {
-  const t = v.trim();
-  if (!t) return null; // optional
-  const n = Number(t);
-  if (!Number.isFinite(n) || n < 1 || n > 12) return translate('auth', 'Enter a class between 1 and 12.');
-  return null;
-};
-
 /** Login id may be an email, a phone number, or a username — validate by shape. */
 export const validateLoginIdentifier = (v: string): string | null => {
   const t = v.trim();

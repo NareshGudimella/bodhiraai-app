@@ -5,7 +5,7 @@
  */
 
 jest.mock('@react-native-async-storage/async-storage', () =>
-  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+  require('@react-native-async-storage/async-storage/jest'),
 );
 
 // Full safe-area mock — the package's own mock omits SafeAreaView, which the
@@ -32,7 +32,7 @@ jest.mock('react-native-video', () => 'Video');
 // Native file modules (assignment upload picker, authenticated report download).
 jest.mock('react-native-blob-util', () => ({
   __esModule: true,
-  default: { fs: { dirs: { CacheDir: '/cache', DocumentDir: '/docs' } }, config: jest.fn(), android: {}, ios: {} },
+  default: { fs: { dirs: { CacheDir: '/cache', DocumentDir: '/docs' } }, config: jest.fn(), open: {} },
 }));
 jest.mock('@react-native-documents/picker', () => ({
   pick: jest.fn(),

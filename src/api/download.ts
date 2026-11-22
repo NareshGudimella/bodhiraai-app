@@ -58,19 +58,23 @@ async function downloadPdf({ path: apiPath, fileName, chooserTitle, failureMessa
     url,
     { Authorization: `Bearer ${token}`, Accept: 'application/pdf' },
   );
+  // blob-util 1.x types `path()` as nullable (null for in-memory bodies); with `config({ path })` it is always the file.
+  const file = res.path() ?? path;
   const status = res.info().status;
   if (status < 200 || status >= 300) {
-    await ReactNativeBlobUtil.fs.unlink(res.path()).catch(() => undefined);
+    await ReactNativeBlobUtil.fs.unlink(file).catch(() => undefined);
     throw new ApiError(
       status === 401 ? translate('student', 'Please sign in again.') : failureMessage,
       { status, kind: status === 401 ? 'auth' : status >= 500 ? 'server' : 'http' },
     );
   }
 
+  // blob-util 1.x: `open.chooser` is the old `android.actionViewIntent(path, mime, title)`;
+  // `open.file` on iOS is the preview sheet that 0.25's (crossed) `ios.openDocument` showed.
   if (Platform.OS === 'android') {
-    await ReactNativeBlobUtil.android.actionViewIntent(res.path(), 'application/pdf', chooserTitle);
+    await ReactNativeBlobUtil.open.chooser(file, { mime: 'application/pdf', title: chooserTitle });
   } else {
-    await ReactNativeBlobUtil.ios.openDocument(res.path());
+    await ReactNativeBlobUtil.open.file(file, { mime: 'application/pdf' });
   }
 }
 

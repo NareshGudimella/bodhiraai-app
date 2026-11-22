@@ -78,7 +78,7 @@ Phone OTP sign-in is hidden in release builds (`Env.phoneOtpLogin`, on in debug 
 
 Shared contract: lesson videos play through VdoCipher (DRM + moving watermark), private files come as short-lived signed links, and the screen is protected app-wide.
 
-### VdoCipher player (`vdocipher-rn-bridge@2.0.1`)
+### VdoCipher player (`vdocipher-rn-bridge@2.1.0`)
 
 - A lesson with `playback: "vdocipher"` fetches `GET /api/v1/lessons/{id}/playback` (OTP, ~5 min) right before playing and renders `VdoPlayerView` with the SDK's own controls. `playback: "url"` (and a `provider: "url"` answer) keeps the `react-native-video` player. There is no offline download anywhere in the app.
 - **Android:** the SDK (`com.vdocipher.aegis:vdocipher-android`) comes from VdoCipher's Maven repo on GitHub, declared in `android/build.gradle` and restricted to the `com.vdocipher` groups. Keep rules (including `androidx.media3.common.MediaLibraryInfo`) are in `android/app/proguard-rules.pro`.

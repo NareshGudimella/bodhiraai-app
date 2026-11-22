@@ -26,7 +26,6 @@ let current: Lang = 'en';
 export const setI18nLanguage = (l: Lang) => {
   current = l;
 };
-export const currentLocale = () => LOCALES[current];
 
 function lookup(lang: Lang, ns: Namespace, key: string): string | undefined {
   if (lang === 'en') return undefined;

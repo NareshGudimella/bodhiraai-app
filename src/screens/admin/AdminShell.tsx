@@ -40,9 +40,6 @@ export const fieldError = (err: unknown, field: string): string | undefined =>
   err instanceof ApiError ? err.fieldError(field) : undefined;
 
 /** True when the failure was a 422 with per-field messages. */
-export const hasFieldErrors = (err: unknown): boolean =>
-  err instanceof ApiError && !!err.errors && Object.keys(err.errors).length > 0;
-
 interface ShellProps {
   title: string;
   subtitle?: string;
