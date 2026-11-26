@@ -108,5 +108,9 @@
   "View plans": "प्लान देखें",
   "You don't have access to this lesson's video.": "आपके पास इस पाठ का वीडियो देखने की अनुमति नहीं है।",
   "Your subscription has ended. Renew it to keep watching.": "आपका सब्सक्रिप्शन समाप्त हो गया है। देखते रहने के लिए इसे रिन्यू करें।",
-  "Done|badge: video watched to the end": "पूरा"
+  "Done|badge: video watched to the end": "पूरा",
+  "Screen recording is not allowed": "स्क्रीन रिकॉर्डिंग की अनुमति नहीं है",
+  "Too many plays in a short time. Try again later.": "बहुत कम समय में बहुत ज़्यादा प्ले हो गए। बाद में फिर कोशिश करें।",
+  "Playback was stopped because this account started playing elsewhere.": "प्लेबैक रोक दिया गया क्योंकि इस अकाउंट से कहीं और प्ले शुरू हुआ।",
+  "Play": "चलाएँ"
 }

@@ -7,10 +7,12 @@
  * School Admin's preview doesn't.
  *
  * security: not in legacy. An HLS lesson plays the `url` from
- * `GET /lessons/{id}/playback` (AES-128 segments, the token rides in the URL
- * because native players can't add headers); the playback is refetched before
- * `expires_at` and the viewer's email floats over the video as a watermark.
- * No offline download.
+ * `GET /lessons/{id}/playback`, requested when the user presses play (AES-128
+ * segments, the token rides in the URL because native players can't add
+ * headers). Strict mode: one active stream per account, so a playback/key 403
+ * (or `expires_at` passing) requests a new playback and resumes in place, giving
+ * up after 2 tries; 3 moving watermark copies; on iOS the video is paused and
+ * covered while the screen is captured. No offline download.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -31,9 +33,9 @@ import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Orientation from 'react-native-orientation-locker';
 import { Colors } from '../../theme';
-import { ApiError, LessonsApi, authedVideoSource } from '../../api';
+import { ApiError, LessonsApi, authedVideoSource, type ApiLessonPlaybackInfo } from '../../api';
 import { Icon } from './Icon';
-import { useApi } from '../../hooks/useApi';
+import { useScreenCaptured } from '../../hooks/useScreenCaptured';
 import { useAuth } from '../../context/AuthContext';
 import { useT } from '../../i18n';
 
@@ -45,6 +47,7 @@ export const formatVideoTime = (s: number): string => {
 };
 
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
+const MAX_RECOVERIES = 2;
 
 export interface LessonPlayerProps {
   lessonId: number;
@@ -98,19 +101,19 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const { token } = useAuth();
   const { t } = useT('common');
 
-  const playback = useApi(
-    signal => (fetchPlayback ? LessonsApi.playback(lessonId, signal) : Promise.resolve(null)),
-    [lessonId, fetchPlayback],
-  );
-  const hls = playback.data?.type === 'hls' ? playback.data : null;
-  const playbackPending = fetchPlayback && !playback.data && !playback.error;
+  // Playback is requested on play (not on open) so sessions aren't wasted.
+  const [playback, setPlayback] = useState<ApiLessonPlaybackInfo | null>(null);
+  const [requesting, setRequesting] = useState(false);
+  const [requestError, setRequestError] = useState<ApiError | Error | null>(null);
+  const hls = playback?.type === 'hls' ? playback : null;
+  const captured = useScreenCaptured();
 
   // Our own `/media` files are auth-protected and support HTTP 206 Range
   // requests, so the bearer token rides along for scrubbing (signed `/files`
   // links carry their own signature instead).
-  const directUrl = playback.data?.type === 'url' ? playback.data.url : fetchPlayback ? null : directUrlProp;
+  const directUrl = playback?.type === 'url' ? playback.url : fetchPlayback ? null : directUrlProp;
   // The HLS token is in the URL: no Authorization header (and no auth on the key request).
-  const source = loading || playbackPending ? null : hls ? { uri: hls.url, type: 'm3u8' as const } : authedVideoSource(directUrl, token);
+  const source = loading || (fetchPlayback && !playback) ? null : hls ? { uri: hls.url, type: 'm3u8' as const } : authedVideoSource(directUrl, token);
 
   const resumeAt = useRef<number | null>(null);
   useEffect(() => {
@@ -120,7 +123,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   // 402 / 403 / 404 from the lesson or playback request get their own message
   // instead of the generic "no video" state; 409 `video_processing` (not in
   // legacy): the upload is still being prepared, Retry asks again.
-  const failure = playback.errorObject ?? (loadError || null);
+  const failure = requestError ?? (loadError || null);
   const blocked = failure instanceof ApiError ? failure : null;
   const blockedMessage = !failure
     ? null
@@ -130,6 +133,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     ? t("You don't have access to this lesson's video.")
     : blocked?.status === 404
     ? t("This lesson's video isn't available.")
+    : blocked?.status === 429
+    ? t('Too many plays in a short time. Try again later.')
     : blocked?.status === 409 && blocked.code === 'video_failed'
     ? t('Could not play this video. Please try again.')
     : blocked?.status === 409
@@ -137,7 +142,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     : t('Could not load this video. Please try again.');
   const retryLoad = () => {
     if (loadError && onRetryLoad) onRetryLoad();
-    else playback.refetch();
+    else requestPlayback();
   };
 
   const ref = useRef<VideoRef>(null);
@@ -155,6 +160,45 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
   const currentRef = useRef(0);
   const durationRef = useRef(0);
+  const recoveries = useRef(0);
+  const recoveredFrom = useRef(0);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+
+  /**
+   * Ask for a playback (this revokes the account's other session) and play it,
+   * resuming at the current position when there is one. Failure: the 403 / 429
+   * state replaces the video.
+   */
+  const requestPlayback = useCallback(async () => {
+    if (resumeAt.current == null && currentRef.current > 0) resumeAt.current = currentRef.current;
+    setRequesting(true);
+    setRequestError(null);
+    setError(null);
+    try {
+      const p = await LessonsApi.playback(lessonId);
+      if (!alive.current) return;
+      setPlayback(p);
+      setReady(false);
+      setReloadKey(k => k + 1);
+    } catch (e) {
+      if (!alive.current) return;
+      setPlayback(null);
+      setRequestError(e instanceof Error ? e : new Error(String(e)));
+    } finally {
+      if (alive.current) setRequesting(false);
+    }
+  }, [lessonId]);
+
+  /** A playback/key 403 or an expired token: new playback in place, 2 tries then give up. */
+  const recover = () => {
+    if (!hls) return setError(t('Could not play this video. Please try again.'));
+    if (recoveries.current >= MAX_RECOVERIES) return setError(t('Playback was stopped because this account started playing elsewhere.'));
+    recoveries.current += 1;
+    recoveredFrom.current = currentRef.current;
+    resumeAt.current = currentRef.current;
+    requestPlayback();
+  };
 
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showControls = useCallback((autoHide = true) => {
@@ -255,6 +299,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const onProgress = (data: OnProgressData) => {
     if (seeking) return;
     if (buffering) setBuffering(false);
+    // Playing steadily again: the recovery counts as done.
+    if (recoveries.current && data.currentTime - recoveredFrom.current >= 10) recoveries.current = 0;
     trackTime(data.currentTime);
   };
 
@@ -264,19 +310,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     showControls(false);
   };
 
-  // Re-request the playback shortly before the token expires and resume where
-  // we were: the new URL reloads the source and `onLoad` seeks back.
-  const expiresAt = hls?.expires_at;
+  // Pause (and stay paused until the user presses play) while the screen is captured.
   useEffect(() => {
-    if (!expiresAt) return;
-    const ms = Math.max(Date.parse(expiresAt) - Date.now() - 60_000, 5_000);
-    const id = setTimeout(() => {
-      resumeAt.current = currentRef.current;
-      playback.refetch();
-    }, ms);
-    return () => clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expiresAt]);
+    if (captured) setPaused(true);
+  }, [captured]);
 
   // Pause when the app leaves the foreground.
   useEffect(() => {
@@ -289,10 +326,11 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   // A fresh token (new URL, new key request) and a fresh native player, resuming here.
   const retryVideo = () => {
     resumeAt.current = currentRef.current;
+    recoveries.current = 0;
     setError(null);
     setReady(false);
     setReloadKey(k => k + 1);
-    if (fetchPlayback) playback.refetch();
+    if (fetchPlayback) requestPlayback();
   };
 
   const pct = seeking ? seekPct : duration > 0 ? Math.min(current / duration, 1) : 0;
@@ -310,6 +348,16 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     showControls();
   };
 
+  // Resuming after the token's `expires_at` would only hit a 403: ask for a new playback first.
+  const playPause = () => {
+    showControls();
+    if (paused && hls && Date.parse(hls.expires_at) <= Date.now()) {
+      setPaused(false);
+      return recover();
+    }
+    setPaused(p => !p);
+  };
+
   const heading = title ?? t('Lesson');
 
   return (
@@ -324,7 +372,9 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             source={source}
             style={StyleSheet.absoluteFill}
             resizeMode="contain"
-            paused={paused}
+            paused={paused || captured}
+            enterPictureInPictureOnLeave={false}
+            allowsExternalPlayback={false}
             playInBackground={false}
             playWhenInactive={false}
             muted={muted}
@@ -333,17 +383,26 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             onProgress={onProgress}
             onBuffer={({ isBuffering }) => setBuffering(isBuffering)}
             onEnd={onEnd}
-            onError={() => setError(t('Could not play this video. Please try again.'))}
+            onError={recover}
             progressUpdateInterval={500}
           />
-        ) : loading || playbackPending ? (
+        ) : loading || requesting ? (
           <View style={styles.center}>
             <ActivityIndicator size="large" color={Colors.primary} />
             <Text style={styles.loadTxt}>{t('Loading…')}</Text>
           </View>
+        ) : fetchPlayback && !playback && !failure ? (
+          <View style={styles.center}>
+            <TouchableOpacity onPress={() => requestPlayback()} style={styles.playBtn} accessibilityLabel={t('Play')}>
+              <Icon name="play" size={22} color={Colors.white} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onBack} hitSlop={hit} style={[styles.iconBtn, styles.backAbs]}>
+              <Text style={styles.iconTxt}>‹</Text>
+            </TouchableOpacity>
+          </View>
         ) : blockedMessage ? (
           <View style={styles.center}>
-            <Icon name={blocked?.status === 402 || blocked?.status === 403 ? 'lock' : blocked?.status === 409 ? 'clock' : 'warning'} size={28} color={Colors.white} />
+            <Icon name={blocked?.status === 402 || blocked?.status === 403 ? 'lock' : blocked?.status === 409 || blocked?.status === 429 ? 'clock' : 'warning'} size={28} color={Colors.white} />
             <Text style={styles.errTxt}>{blockedMessage}</Text>
             {blocked?.status === 402 && onOpenPlans ? (
               <TouchableOpacity style={styles.retryBtn} onPress={onOpenPlans}>
@@ -410,7 +469,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
 
             <View style={styles.centerRow} pointerEvents="box-none">
               <TouchableOpacity onPress={() => seekBy(-10)} hitSlop={hit}><Icon name="rewind" size={26} color={Colors.white} /></TouchableOpacity>
-              <TouchableOpacity onPress={() => { setPaused(p => !p); showControls(); }} style={styles.playBtn}>
+              <TouchableOpacity onPress={playPause} style={styles.playBtn}>
                 <Icon name={paused ? 'play' : 'pause'} size={22} color={Colors.white} />
               </TouchableOpacity>
               <TouchableOpacity onPress={() => seekBy(10)} hitSlop={hit}><Icon name="forward" size={26} color={Colors.white} /></TouchableOpacity>
@@ -437,22 +496,35 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
         )}
 
         {source && hls?.watermark ? <Watermark text={hls.watermark} /> : null}
+
+        {captured ? (
+          <View style={styles.capturedCover} accessibilityViewIsModal>
+            <Icon name="lock" size={28} color={Colors.white} />
+            <Text style={styles.errTxt}>{t('Screen recording is not allowed')}</Text>
+          </View>
+        ) : null}
       </View>
     </>
   );
 };
 
-/** The viewer's email, faint, jumping to a random spot every ~8 s (security: not in legacy). */
-const Watermark: React.FC<{ text: string }> = ({ text }) => {
-  const spot = () => ({ top: `${5 + Math.random() * 80}%` as const, left: `${3 + Math.random() * 45}%` as const });
-  const [pos, setPos] = useState(spot);
+const WATERMARK_COPIES = 3;
+const WATERMARK_MS = 3000;
+const spots = () =>
+  Array.from({ length: WATERMARK_COPIES }, () => ({ top: `${5 + Math.random() * 85}%` as const, left: `${3 + Math.random() * 30}%` as const }));
+
+/** The viewer's identity: 3 copies, each jumping to a new random spot every 3 s (security: not in legacy). */
+export const Watermark: React.FC<{ text: string }> = ({ text }) => {
+  const [pos, setPos] = useState(spots);
   useEffect(() => {
-    const id = setInterval(() => setPos(spot()), 8000);
+    const id = setInterval(() => setPos(spots()), WATERMARK_MS);
     return () => clearInterval(id);
   }, []);
   return (
     <View pointerEvents="none" style={styles.watermarkBox}>
-      <Text style={[styles.watermark, pos]}>{text}</Text>
+      {pos.map((p, i) => (
+        <Text key={i} style={[styles.watermark, p]}>{text}</Text>
+      ))}
     </View>
   );
 };
@@ -462,7 +534,9 @@ const hit = { top: 10, bottom: 10, left: 10, right: 10 };
 const styles = StyleSheet.create({
   playerBox: { backgroundColor: '#000', position: 'relative', overflow: 'hidden' },
   watermarkBox: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  watermark: { position: 'absolute', color: 'rgba(255,255,255,0.35)', fontSize: 12, fontWeight: '600', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 2 },
+  watermark: { position: 'absolute', color: 'rgba(255,255,255,0.35)', fontSize: 12, fontWeight: '600', textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  capturedCover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  backAbs: { position: 'absolute', top: 8, left: 12 },
   flex1: { flex: 1 },
   playerFull: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, marginTop: 0 },
   center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 8 },

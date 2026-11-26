@@ -108,5 +108,9 @@
   "View plans": "ప్లాన్‌లు చూడండి",
   "You don't have access to this lesson's video.": "ఈ పాఠం వీడియో చూడటానికి మీకు అనుమతి లేదు.",
   "Your subscription has ended. Renew it to keep watching.": "మీ సబ్‌స్క్రిప్షన్ ముగిసింది. చూస్తూ ఉండటానికి దాన్ని రెన్యూ చేయండి.",
-  "Done|badge: video watched to the end": "పూర్తి"
+  "Done|badge: video watched to the end": "పూర్తి",
+  "Screen recording is not allowed": "స్క్రీన్ రికార్డింగ్‌కు అనుమతి లేదు",
+  "Too many plays in a short time. Try again later.": "తక్కువ సమయంలో చాలా ఎక్కువసార్లు ప్లే చేశారు. తర్వాత మళ్లీ ప్రయత్నించండి.",
+  "Playback was stopped because this account started playing elsewhere.": "ఈ అకౌంట్‌తో మరోచోట ప్లే చేయడం మొదలైనందున ప్లేబ్యాక్ ఆపబడింది.",
+  "Play": "ప్లే చేయండి"
 }

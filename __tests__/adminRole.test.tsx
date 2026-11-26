@@ -194,7 +194,10 @@ describe('content library', () => {
         route={{ key: 'k', name: 'AdminLesson', params: { lessonId: 5, title: 'Reflection', subjectName: 'Physics', playback: 'hls' } } as never}
       />,
     );
-    expect(playback).toHaveBeenCalledWith(5, expect.anything());
+    await ReactTestRenderer.act(async () => {
+      r.root.findByProps({ accessibilityLabel: 'Play' }).props.onPress();
+    });
+    expect(playback).toHaveBeenCalledWith(5);
     const player = r.root.find(n => (n.type as unknown) === 'Video');
     expect(player.props.source).toEqual({ uri: 'https://x.test/api/v1/lessons/5/hls/master.m3u8?t=tk', type: 'm3u8' });
     expect(r.root.findAllByType(Text).map(t => [t.props.children].flat().join(''))).toContain('a@b.test');
@@ -216,6 +219,9 @@ describe('content library', () => {
         route={{ key: 'k', name: 'AdminLesson', params: { lessonId: 5, title: 'Reflection', playback: 'url' } } as never}
       />,
     );
+    await ReactTestRenderer.act(async () => {
+      r.root.findByProps({ accessibilityLabel: 'Play' }).props.onPress();
+    });
     expect(texts(r)).toContain("You don't have access to this lesson's video.");
     expect(r.root.findAll(n => (n.type as unknown) === 'Video')).toHaveLength(0);
     expect(post).not.toHaveBeenCalled();

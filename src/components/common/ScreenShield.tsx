@@ -3,6 +3,7 @@ import { Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import NativeScreenShield from '../../../modules/screen-shield/src/NativeScreenShield';
 import { Colors } from '../../theme';
 import { useT } from '../../i18n';
+import { useScreenCaptured } from '../../hooks/useScreenCaptured';
 import { Icon } from './Icon';
 
 const NOTICE_MS = 4000;
@@ -21,29 +22,19 @@ const NOTICE_MS = 4000;
  */
 export const ScreenShield: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { t } = useT('common');
-  const [captured, setCaptured] = useState(false);
+  const captured = useScreenCaptured();
   const [notice, setNotice] = useState(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const native = NativeScreenShield;
     if (Platform.OS !== 'ios' || !native) return;
-    let alive = true;
-    native
-      .isCaptured()
-      .then(c => {
-        if (alive) setCaptured(c);
-      })
-      .catch(() => undefined);
-    const capture = native.onCaptureChanged(c => setCaptured(c));
     const screenshot = native.onScreenshot(() => {
       setNotice(true);
       if (noticeTimer.current) clearTimeout(noticeTimer.current);
       noticeTimer.current = setTimeout(() => setNotice(false), NOTICE_MS);
     });
     return () => {
-      alive = false;
-      capture.remove();
       screenshot.remove();
       if (noticeTimer.current) clearTimeout(noticeTimer.current);
     };
