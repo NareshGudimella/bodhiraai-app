@@ -1,5 +1,5 @@
 /**
- * Protected media (security: not in legacy): signed file links, VdoCipher
+ * Protected media (security: not in legacy): signed file links, HLS
  * lesson routing and the iOS screen shield.
  */
 import React from 'react';
@@ -34,8 +34,8 @@ describe('signed file links', () => {
 describe('lesson routing', () => {
   const base = { id: 7, title: 'L', type: 'video' as const, duration_sec: null, quiz_id: null };
 
-  test('a VdoCipher video opens the player without a content_url', () => {
-    const lesson = { ...base, content_url: null, playback: 'vdocipher' as const };
+  test('an HLS video opens the player without a content_url', () => {
+    const lesson = { ...base, content_url: null, playback: 'hls' as const };
     expect(hasPlayableVideo(lesson)).toBe(true);
     expect(lessonTarget(lesson).name).toBe('LessonVideo');
   });

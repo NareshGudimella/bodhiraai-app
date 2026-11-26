@@ -496,8 +496,8 @@ export function resolveMock(method: string, rawPath: string, ctx: MockCtx): Mock
     return ok(payload);
   }
   if (method === 'GET' && /^student\/lessons\/(\d+)$/.test(path)) return ok(lessonDetail(num(/^student\/lessons\/(\d+)$/)));
-  // The mock has no DRM videos: playback always falls back to the direct URL.
-  if (method === 'GET' && /^lessons\/(\d+)\/playback$/.test(path)) return ok({ provider: 'url', url: SAMPLE_VIDEO });
+  // The mock has no HLS videos: playback always falls back to the direct URL.
+  if (method === 'GET' && /^lessons\/(\d+)\/playback$/.test(path)) return ok({ type: 'url', url: SAMPLE_VIDEO });
   if (method === 'POST' && /^student\/lessons\/(\d+)\/progress$/.test(path)) {
     const watched = Number((body as { watched_seconds?: number }).watched_seconds ?? 0);
     const completed = Boolean((body as { completed?: boolean }).completed);

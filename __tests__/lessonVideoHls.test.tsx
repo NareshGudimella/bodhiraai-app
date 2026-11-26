@@ -1,10 +1,9 @@
 /**
- * LessonVideoScreen with a VdoCipher lesson (security: not in legacy).
+ * LessonVideoScreen with an encrypted-HLS lesson (security: not in legacy).
  */
 import React from 'react';
 import { Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
-import { VdoPlayerView } from 'vdocipher-rn-bridge';
 import { ApiError, LessonsApi, StudentApi, type ApiLesson } from '../src/api';
 import { LanguageProvider } from '../src/context/LanguageContext';
 import { LessonVideoScreen } from '../src/screens/student/LessonVideoScreen';
@@ -19,7 +18,7 @@ const lesson: ApiLesson = {
   type: 'video',
   thumbnail: null,
   content_url: null,
-  playback: 'vdocipher',
+  playback: 'hls',
   duration_sec: 600,
   duration_label: '10m',
   is_free: false,
@@ -47,25 +46,26 @@ const texts = (r: ReactTestRenderer.ReactTestRenderer) =>
 
 afterEach(() => jest.restoreAllMocks());
 
-test('plays through VdoPlayerView and reports progress and completion', async () => {
+test('plays the HLS url with a watermark and reports progress and completion', async () => {
   jest.spyOn(StudentApi, 'lesson').mockResolvedValue(lesson);
   const playback = jest
     .spyOn(LessonsApi, 'playback')
-    .mockResolvedValue({ provider: 'vdocipher', otp: 'otp-1', playback_info: 'pi-1', expires_in: 300 });
+    .mockResolvedValue({ type: 'hls', url: 'https://x.test/m.m3u8?t=1', watermark: 'me@x.test', expires_at: new Date(Date.now() + 6 * 3600_000).toISOString() });
   const post = jest.spyOn(StudentApi, 'postProgress').mockResolvedValue({} as never);
 
   const r = await render();
   expect(playback).toHaveBeenCalledWith(5, expect.anything());
-  const player = r.root.findByType(VdoPlayerView);
-  expect(player.props.embedInfo).toEqual({ otp: 'otp-1', playbackInfo: 'pi-1', resumeTimeMs: 42000 });
+  const player = r.root.find(n => (n.type as unknown) === 'Video');
+  expect(player.props.source).toEqual({ uri: 'https://x.test/m.m3u8?t=1', type: 'm3u8' });
+  expect(texts(r)).toContain('me@x.test');
 
   await ReactTestRenderer.act(async () => {
-    player.props.onLoaded({ mediaInfo: { duration: 600000 } });
-    player.props.onProgress({ currentTime: 15000 });
+    player.props.onLoad({ duration: 600 });
+    player.props.onProgress({ currentTime: 15 });
   });
   expect(post).toHaveBeenLastCalledWith(5, { watched_seconds: 15, completed: false });
 
-  await ReactTestRenderer.act(async () => player.props.onMediaEnded({}));
+  await ReactTestRenderer.act(async () => player.props.onEnd());
   expect(post).toHaveBeenLastCalledWith(5, { watched_seconds: 600, completed: true });
   await ReactTestRenderer.act(async () => r.unmount());
 });
@@ -78,7 +78,7 @@ test.each([
   jest.spyOn(LessonsApi, 'playback').mockRejectedValue(new ApiError('x', { status, kind: status === 403 ? 'forbidden' : 'not_found' }));
   const r = await render();
   expect(texts(r)).toContain(message);
-  expect(r.root.findAllByType(VdoPlayerView)).toHaveLength(0);
+  expect(r.root.findAll(n => (n.type as unknown) === 'Video')).toHaveLength(0);
   await ReactTestRenderer.act(async () => r.unmount());
 });
 
@@ -87,7 +87,14 @@ test('a plain URL lesson keeps the regular player', async () => {
   const playback = jest.spyOn(LessonsApi, 'playback');
   const r = await render();
   expect(playback).not.toHaveBeenCalled();
-  expect(r.root.findAllByType(VdoPlayerView)).toHaveLength(0);
   expect(r.root.findAll(n => (n.type as unknown) === 'Video')).not.toHaveLength(0);
+  await ReactTestRenderer.act(async () => r.unmount());
+});
+
+test('409 video_failed shows the failure message', async () => {
+  jest.spyOn(StudentApi, 'lesson').mockResolvedValue(lesson);
+  jest.spyOn(LessonsApi, 'playback').mockRejectedValue(new ApiError('x', { status: 409, kind: 'conflict' as never, code: 'video_failed' }));
+  const r = await render();
+  expect(texts(r)).toContain('Could not play this video. Please try again.');
   await ReactTestRenderer.act(async () => r.unmount());
 });

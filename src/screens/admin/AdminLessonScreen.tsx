@@ -1,6 +1,6 @@
 /**
  * School Admin · Watch a lesson from the content library. Uses the shared
- * <LessonPlayer> (VdoCipher DRM or a plain URL, both through
+ * <LessonPlayer> (encrypted HLS or a plain URL, both through
  * GET /lessons/:id/playback, which allows School Admins for curricula their
  * school uses; 403 otherwise). An admin's viewing is a preview: no progress is
  * reported.

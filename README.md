@@ -70,7 +70,7 @@ School Admins get their own area (`src/navigation/AdminNavigator.tsx`, `src/scre
 
 ## Protected media (security: not in legacy)
 
-- **Lesson videos** with `playback: "vdocipher"` play in the VdoCipher DRM player (`vdocipher-rn-bridge`), which needs a real device. Android pulls the SDK from VdoCipher's Maven repo (`android/build.gradle`); iOS gets the `VdoFramework` pod through `bundle exec pod install`.
+- **Lesson videos** with `playback: "hls"` play self-hosted AES-128 HLS in `react-native-video` (`GET /lessons/{id}/playback` gives the URL, a watermark email and `expires_at`; the player refetches before expiry). See `docs/video-hls-contract.md` in the workspace.
 - **Screenshots and recordings:** Android sets `FLAG_SECURE` app-wide, for every role including School Admins (screenshots, recordings and the recents thumbnail are blank, in debug builds too). On iOS, `<ScreenShield>` (native side in `modules/screen-shield`, linked through `react-native.config.js`) hides the app while the screen is recorded or mirrored and shows a notice after a screenshot.
 - **Private files** come as signed links that expire after about 30 minutes; always use the URL from the latest API response.
 

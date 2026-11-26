@@ -47,7 +47,7 @@ export type StudentStackParamList = {
   LessonDetail: { lessonId: number; title?: string };
   LessonVideo: {
     lessonId: number;
-    /** Unused by the player (it reloads the lesson); null for VdoCipher videos. */
+    /** Unused by the player (it reloads the lesson); null for HLS videos. */
     url?: string | null;
     title?: string;
     subjectName?: string;

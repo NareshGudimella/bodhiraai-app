@@ -259,7 +259,7 @@ async function request<T>(
     throw new ApiError(failure?.message || defaultMessage(response.status), {
       status: response.status,
       kind: kindForStatus(response.status),
-      code: failure?.code,
+      code: failure?.code ?? failure?.error,
       errors: failure?.errors,
       retryAfter: retryAfterHeader ? Number(retryAfterHeader) || undefined : undefined,
     });

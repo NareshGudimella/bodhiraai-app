@@ -58,7 +58,7 @@ cd android && ./gradlew bundleRelease     # AAB for Google Play
 cd android && ./gradlew assembleRelease   # APK for local testing
 ```
 
-R8 (code shrinking) is on for release; keep rules for the native modules are in `android/app/proguard-rules.pro`. Smoke-test a release build on a real device (sign in as a student and as a School Admin, play a VdoCipher lesson video and a plain-URL one, download a report, pick an avatar, check that a screenshot comes out blank) before uploading.
+R8 (code shrinking) is on for release; keep rules for the native modules are in `android/app/proguard-rules.pro`. Smoke-test a release build on a real device (sign in as a student and as a School Admin, play an encrypted-HLS lesson video and a plain-URL one, download a report, pick an avatar, check that a screenshot comes out blank) before uploading.
 
 ### 4. Play App Signing
 
@@ -66,7 +66,7 @@ Enrol the app in **Play App Signing** (Play Console, Setup, App signing). Google
 
 ## Roles allowed in the app
 
-Students, teachers, parents and School Admins (`admin`) sign in. Super Admin, content managers and web admins are refused at sign-in with `web_only_role` (the token is revoked, nothing is stored) and work on the website. The School Admin area uses these API routes, all under `/api/v1`: `/admin/home`, `/admin/users` (+ `/seats`, `/:id`, `/:id/toggle`, `/:id/links`), `/admin/classes` (+ `/:id`, `/:id/options`, students and subjects), `GET /admin/subjects` (read-only: writes answer 403), `/admin/content`, `/admin/syllabi` (+ `/:id/toggle`), `/admin/analytics`, and `GET /lessons/:id/playback` for watching lessons. Release smoke test for this role: sign in as a School Admin, open Content and play a VdoCipher lesson, toggle a curriculum, and check that a Super Admin login is refused.
+Students, teachers, parents and School Admins (`admin`) sign in. Super Admin, content managers and web admins are refused at sign-in with `web_only_role` (the token is revoked, nothing is stored) and work on the website. The School Admin area uses these API routes, all under `/api/v1`: `/admin/home`, `/admin/users` (+ `/seats`, `/:id`, `/:id/toggle`, `/:id/links`), `/admin/classes` (+ `/:id`, `/:id/options`, students and subjects), `GET /admin/subjects` (read-only: writes answer 403), `/admin/content`, `/admin/syllabi` (+ `/:id/toggle`), `/admin/analytics`, and `GET /lessons/:id/playback` for watching lessons. Release smoke test for this role: sign in as a School Admin, open Content and play an HLS lesson, toggle a curriculum, and check that a Super Admin login is refused.
 
 ## Release builds talk to production only
 
@@ -76,14 +76,12 @@ Phone OTP sign-in is hidden in release builds (`Env.phoneOtpLogin`, on in debug 
 
 ## Protected media (security: not in legacy)
 
-Shared contract: lesson videos play through VdoCipher (DRM + moving watermark), private files come as short-lived signed links, and the screen is protected app-wide.
+Shared contract: lesson videos play as self-hosted encrypted HLS with a moving watermark, private files come as short-lived signed links, and the screen is protected app-wide.
 
-### VdoCipher player (`vdocipher-rn-bridge@2.1.0`)
+### HLS player (`react-native-video@6.19.x`)
 
-- A lesson with `playback: "vdocipher"` fetches `GET /api/v1/lessons/{id}/playback` (OTP, ~5 min) right before playing and renders `VdoPlayerView` with the SDK's own controls. `playback: "url"` (and a `provider: "url"` answer) keeps the `react-native-video` player. There is no offline download anywhere in the app.
-- **Android:** the SDK (`com.vdocipher.aegis:vdocipher-android`) comes from VdoCipher's Maven repo on GitHub, declared in `android/build.gradle` and restricted to the `com.vdocipher` groups. Keep rules (including `androidx.media3.common.MediaLibraryInfo`) are in `android/app/proguard-rules.pro`.
-- **iOS:** the `VdoFramework` pod (2.9.4) is a binary that CocoaPods downloads from VdoCipher's S3 bucket during `bundle exec pod install`. Run it after `npm install` (it also links `modules/screen-shield`) and commit the updated `Podfile.lock`. The Podfile is unchanged; `pod install` and an iOS build haven't been run yet for this change, so check both on a Mac with network access.
-- DRM playback needs a real device; emulators and simulators may refuse to play.
+- A lesson with `playback: "hls"` fetches `GET /api/v1/lessons/{id}/playback` (`{ type: "hls", url, watermark, expires_at }`) right before playing and plays `url` in `react-native-video` (AVPlayer / ExoPlayer fetch the AES-128 key themselves; the token is in the URL, no Authorization header). It refetches shortly before `expires_at` and resumes at the same position. The viewer's email floats over the video, also in our own fullscreen. 409 `video_processing` / `video_failed` get their own states. `playback: "url"` plays `content_url`. There is no offline download.
+- No extra native setup: the library is autolinked (`bundle exec pod install` on iOS). Playback needs the API's HLS routes, so it can't be checked against production before they ship.
 
 ### Screen protection
 

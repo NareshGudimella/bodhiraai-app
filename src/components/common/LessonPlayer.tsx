@@ -1,18 +1,18 @@
 /**
  * The lesson video player shared by every role that watches lessons (students,
- * School Admins). Plays a VdoCipher lesson through the DRM player and anything
- * else through react-native-video with our own controls, fullscreen and error
+ * School Admins). Plays our self-hosted encrypted HLS (or a plain URL) through
+ * react-native-video with our own controls, fullscreen, watermark and error
  * states. It reports time and the end of the video to its parent and never
  * talks to the progress API itself: the student screen saves progress, the
  * School Admin's preview doesn't.
  *
- * security: not in legacy. A VdoCipher lesson plays with a short-lived OTP from
- * `GET /lessons/{id}/playback`; the player draws its own controls and watermark.
- * No offline download. When the API answers `provider: 'url'` (VdoCipher not
- * configured outside production, or a plain video file) the URL plays in the
- * regular player.
+ * security: not in legacy. An HLS lesson plays the `url` from
+ * `GET /lessons/{id}/playback` (AES-128 segments, the token rides in the URL
+ * because native players can't add headers); the playback is refetched before
+ * `expires_at` and the viewer's email floats over the video as a watermark.
+ * No offline download.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -22,12 +22,11 @@ import {
   StatusBar,
   ActivityIndicator,
   PanResponder,
+  AppState,
   BackHandler,
-  Platform,
   useWindowDimensions,
 } from 'react-native';
 import Video, { type VideoRef, type OnLoadData, type OnProgressData } from 'react-native-video';
-import { VdoPlayerView } from 'vdocipher-rn-bridge';
 import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Orientation from 'react-native-orientation-locker';
@@ -49,7 +48,7 @@ const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
 
 export interface LessonPlayerProps {
   lessonId: number;
-  /** Fetch `GET /lessons/{id}/playback` (OTP or URL) before playing. */
+  /** Fetch `GET /lessons/{id}/playback` (HLS URL + watermark) before playing. */
   fetchPlayback: boolean;
   /** A URL to play directly when `fetchPlayback` is false (e.g. the lesson's `content_url`). */
   directUrl?: string | null;
@@ -103,15 +102,15 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     signal => (fetchPlayback ? LessonsApi.playback(lessonId, signal) : Promise.resolve(null)),
     [lessonId, fetchPlayback],
   );
-  const drm = playback.data?.provider === 'vdocipher' ? playback.data : null;
+  const hls = playback.data?.type === 'hls' ? playback.data : null;
   const playbackPending = fetchPlayback && !playback.data && !playback.error;
-  const vdoRef = useRef<VdoPlayerView>(null);
 
   // Our own `/media` files are auth-protected and support HTTP 206 Range
   // requests, so the bearer token rides along for scrubbing (signed `/files`
   // links carry their own signature instead).
-  const directUrl = playback.data?.provider === 'url' ? playback.data.url : fetchPlayback ? null : directUrlProp;
-  const source = loading || playbackPending || drm ? null : authedVideoSource(directUrl, token);
+  const directUrl = playback.data?.type === 'url' ? playback.data.url : fetchPlayback ? null : directUrlProp;
+  // The HLS token is in the URL: no Authorization header (and no auth on the key request).
+  const source = loading || playbackPending ? null : hls ? { uri: hls.url, type: 'm3u8' as const } : authedVideoSource(directUrl, token);
 
   const resumeAt = useRef<number | null>(null);
   useEffect(() => {
@@ -119,7 +118,8 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   }, [resumeSeconds]);
 
   // 402 / 403 / 404 from the lesson or playback request get their own message
-  // instead of the generic "no video" state.
+  // instead of the generic "no video" state; 409 `video_processing` (not in
+  // legacy): the upload is still being prepared, Retry asks again.
   const failure = playback.errorObject ?? (loadError || null);
   const blocked = failure instanceof ApiError ? failure : null;
   const blockedMessage = !failure
@@ -130,6 +130,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     ? t("You don't have access to this lesson's video.")
     : blocked?.status === 404
     ? t("This lesson's video isn't available.")
+    : blocked?.status === 409 && blocked.code === 'video_failed'
+    ? t('Could not play this video. Please try again.')
+    : blocked?.status === 409
+    ? t('Video is processing. Please try again in a few minutes.')
     : t('Could not load this video. Please try again.');
   const retryLoad = () => {
     if (loadError && onRetryLoad) onRetryLoad();
@@ -147,6 +151,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   const [fullscreen, setFullscreen] = useState(false);
   const [controls, setControls] = useState(true);
   const [rate, setRate] = useState(1);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const currentRef = useRef(0);
   const durationRef = useRef(0);
@@ -185,14 +190,13 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (fullscreen) {
-        if (drm) vdoRef.current?.exitFullscreenV2();
-        else exitFullscreen();
+        exitFullscreen();
         return true;
       }
       return false;
     });
     return () => sub.remove();
-  }, [fullscreen, exitFullscreen, drm]);
+  }, [fullscreen, exitFullscreen]);
 
   const trackW = useRef(1);
   const [seeking, setSeeking] = useState(false);
@@ -260,38 +264,35 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     showControls(false);
   };
 
-  // ── VdoCipher player events (times in milliseconds) ────────────────────────
-  const drmEmbedInfo = useMemo(() => {
-    if (!drm) return null;
-    const resumeMs = resumeSeconds && resumeSeconds > 0 ? Math.floor(resumeSeconds * 1000) : undefined;
-    return { otp: drm.otp, playbackInfo: drm.playback_info, resumeTimeMs: resumeMs };
-  }, [drm, resumeSeconds]);
+  // Re-request the playback shortly before the token expires and resume where
+  // we were: the new URL reloads the source and `onLoad` seeks back.
+  const expiresAt = hls?.expires_at;
+  useEffect(() => {
+    if (!expiresAt) return;
+    const ms = Math.max(Date.parse(expiresAt) - Date.now() - 60_000, 5_000);
+    const id = setTimeout(() => {
+      resumeAt.current = currentRef.current;
+      playback.refetch();
+    }, ms);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expiresAt]);
 
-  const onDrmLoaded = (e: { mediaInfo?: { duration?: number } }) => {
-    const seconds = (e.mediaInfo?.duration ?? 0) / 1000;
-    if (seconds > 0) knowDuration(seconds);
-    setReady(true);
-    setError(null);
-  };
-  const onDrmProgress = (e: { currentTime: number }) => trackTime(e.currentTime / 1000);
-  const onDrmState = (e: { playerState: string }) => {
-    if (e.playerState === 'ended') onEnded?.();
-  };
-  const onDrmError = () => setError(t('Could not play this video. Please try again.'));
-  const retryDrm = () => {
+  // Pause when the app leaves the foreground.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', st => {
+      if (st !== 'active') setPaused(true);
+    });
+    return () => sub.remove();
+  }, []);
+
+  // A fresh token (new URL, new key request) and a fresh native player, resuming here.
+  const retryVideo = () => {
+    resumeAt.current = currentRef.current;
     setError(null);
     setReady(false);
-    // The OTP is single-use and short-lived: fetch a new one. The player is
-    // keyed by OTP, so the new one mounts a fresh native player.
-    playback.refetch();
-  };
-  const onDrmFullscreen = (on: boolean) => {
-    setFullscreen(on);
-    // Android's SDK view stays in our layout; turn the screen like our own player does.
-    if (Platform.OS === 'android') {
-      if (on) Orientation.lockToLandscape();
-      else Orientation.lockToPortrait();
-    }
+    setReloadKey(k => k + 1);
+    if (fetchPlayback) playback.refetch();
   };
 
   const pct = seeking ? seekPct : duration > 0 ? Math.min(current / duration, 1) : 0;
@@ -315,44 +316,17 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     <>
       <StatusBar barStyle="light-content" backgroundColor="#000" hidden={fullscreen} />
 
-      {/* The DRM player draws its own controls over the video, so the back button
-          and title sit in a bar above it instead of on top. */}
-      {drm && !fullscreen ? (
-        <View style={[styles.drmHead, { paddingTop: insets.top + 6 }]}>
-          <TouchableOpacity onPress={onBack} hitSlop={hit} style={styles.iconBtn}>
-            <Text style={styles.iconTxt}>‹</Text>
-          </TouchableOpacity>
-          <View style={styles.flex1}>
-            {subjectName ? <Text style={styles.topSub}>{subjectName}</Text> : null}
-            <Text style={styles.topTitle} numberOfLines={1}>{heading}</Text>
-          </View>
-        </View>
-      ) : null}
-
-      <View style={[styles.playerBox, fullscreen ? styles.playerFull : { width: winW, height: playerH, marginTop: drm ? 0 : insets.top }]}>
-        {drm && drmEmbedInfo ? (
-          <VdoPlayerView
-            key={drm.otp}
-            ref={vdoRef}
-            style={StyleSheet.absoluteFill}
-            embedInfo={drmEmbedInfo}
-            onLoaded={onDrmLoaded}
-            onProgress={onDrmProgress}
-            onPlayerStateChanged={onDrmState}
-            onMediaEnded={() => onEnded?.()}
-            onError={onDrmError}
-            onLoadError={onDrmError}
-            onInitializationFailure={onDrmError}
-            onEnterFullscreen={() => onDrmFullscreen(true)}
-            onExitFullscreen={() => onDrmFullscreen(false)}
-          />
-        ) : source ? (
+      <View style={[styles.playerBox, fullscreen ? styles.playerFull : { width: winW, height: playerH, marginTop: insets.top }]}>
+        {source ? (
           <Video
+            key={reloadKey}
             ref={ref}
             source={source}
             style={StyleSheet.absoluteFill}
             resizeMode="contain"
             paused={paused}
+            playInBackground={false}
+            playWhenInactive={false}
             muted={muted}
             rate={rate}
             onLoad={onLoad}
@@ -369,7 +343,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           </View>
         ) : blockedMessage ? (
           <View style={styles.center}>
-            <Icon name={blocked?.status === 402 || blocked?.status === 403 ? 'lock' : 'warning'} size={28} color={Colors.white} />
+            <Icon name={blocked?.status === 402 || blocked?.status === 403 ? 'lock' : blocked?.status === 409 ? 'clock' : 'warning'} size={28} color={Colors.white} />
             <Text style={styles.errTxt}>{blockedMessage}</Text>
             {blocked?.status === 402 && onOpenPlans ? (
               <TouchableOpacity style={styles.retryBtn} onPress={onOpenPlans}>
@@ -395,7 +369,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           </View>
         )}
 
-        {(source || drm) && !ready && !error && (
+        {source && !ready && !error && (
           <View style={styles.center} pointerEvents="none">
             <ActivityIndicator size="large" color={Colors.primary} />
             <Text style={styles.loadTxt}>{t('Loading…')}</Text>
@@ -406,7 +380,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           <View style={styles.center}>
             <Icon name="warning" size={28} color={Colors.white} />
             <Text style={styles.errTxt}>{error}</Text>
-            <TouchableOpacity style={styles.retryBtn} onPress={drm ? retryDrm : () => { setError(null); setReady(false); ref.current?.seek(currentRef.current); }}>
+            <TouchableOpacity style={styles.retryBtn} onPress={retryVideo}>
               <Text style={styles.retryTxt}>{t('Retry')}</Text>
             </TouchableOpacity>
           </View>
@@ -416,11 +390,9 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
           <View style={styles.bufferOverlay} pointerEvents="none"><ActivityIndicator size="small" color={Colors.primary} /></View>
         )}
 
-        {!drm && (
-          <TouchableWithoutFeedback onPress={() => (controls ? setControls(false) : showControls())}>
-            <View style={StyleSheet.absoluteFill} />
-          </TouchableWithoutFeedback>
-        )}
+        <TouchableWithoutFeedback onPress={() => (controls ? setControls(false) : showControls())}>
+          <View style={StyleSheet.absoluteFill} />
+        </TouchableWithoutFeedback>
 
         {controls && source && (
           <View style={styles.overlay} pointerEvents="box-none">
@@ -463,8 +435,25 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             </LinearGradient>
           </View>
         )}
+
+        {source && hls?.watermark ? <Watermark text={hls.watermark} /> : null}
       </View>
     </>
+  );
+};
+
+/** The viewer's email, faint, jumping to a random spot every ~8 s (security: not in legacy). */
+const Watermark: React.FC<{ text: string }> = ({ text }) => {
+  const spot = () => ({ top: `${5 + Math.random() * 80}%` as const, left: `${3 + Math.random() * 45}%` as const });
+  const [pos, setPos] = useState(spot);
+  useEffect(() => {
+    const id = setInterval(() => setPos(spot()), 8000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <View pointerEvents="none" style={styles.watermarkBox}>
+      <Text style={[styles.watermark, pos]}>{text}</Text>
+    </View>
   );
 };
 
@@ -472,7 +461,8 @@ const hit = { top: 10, bottom: 10, left: 10, right: 10 };
 
 const styles = StyleSheet.create({
   playerBox: { backgroundColor: '#000', position: 'relative', overflow: 'hidden' },
-  drmHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 8, backgroundColor: '#000' },
+  watermarkBox: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  watermark: { position: 'absolute', color: 'rgba(255,255,255,0.35)', fontSize: 12, fontWeight: '600', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 2 },
   flex1: { flex: 1 },
   playerFull: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, marginTop: 0 },
   center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 8 },

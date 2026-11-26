@@ -9,8 +9,8 @@ import type { ApiLessonPlaybackInfo } from '../types';
  */
 export const LessonsApi = {
   /**
-   * `GET /lessons/{id}/playback`: a short-lived VdoCipher OTP (`expires_in`
-   * seconds, ~5 min) or a direct URL. Fetch it right before playing; never cache it.
+   * `GET /lessons/{id}/playback`: the HLS URL (token inside, valid ~6 h, see
+   * `expires_at`), the viewer's email as `watermark`, or a direct URL. Fetch it right before playing; never cache it.
    */
   playback: (lessonId: number, signal?: AbortSignal) =>
     api.getData<ApiLessonPlaybackInfo>(`/lessons/${lessonId}/playback`, { signal }),

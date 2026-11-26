@@ -18,18 +18,4 @@ buildscript {
     }
 }
 
-// security: not in legacy. VdoCipher's Android SDK (lesson video DRM, used by
-// vdocipher-rn-bridge) is published only to its own Maven repo. Limited to the
-// VdoCipher groups so the repo can't serve any other dependency.
-allprojects {
-    repositories {
-        maven {
-            url "https://github.com/VdoCipher/maven-repo/raw/master/repo"
-            content {
-                includeGroupByRegex "com\\.vdocipher(\\..*)?"
-            }
-        }
-    }
-}
-
 apply plugin: "com.facebook.react.rootproject"

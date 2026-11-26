@@ -7,11 +7,11 @@ type Nav = { navigate: (...args: any[]) => void; replace: (...args: any[]) => vo
 type NavLesson = Pick<ApiLesson, 'id' | 'title' | 'type' | 'content_url' | 'playback' | 'duration_sec' | 'quiz_id'>;
 
 /**
- * True when a video lesson has something to play: a VdoCipher video (no
+ * True when a video lesson has something to play: an HLS video (no
  * `content_url`, security: not in legacy) or a file/link in `content_url`.
  */
 export const hasPlayableVideo = (lesson: Pick<NavLesson, 'type' | 'content_url' | 'playback'>): boolean =>
-  lesson.type === 'video' && (lesson.playback === 'vdocipher' || !!lesson.content_url);
+  lesson.type === 'video' && (lesson.playback === 'hls' || lesson.playback === 'processing' || !!lesson.content_url);
 
 /** Where a lesson opens: a video with a file plays in the player, everything else in the reader. */
 export function lessonTarget(lesson: NavLesson, subjectName?: string): { name: string; params: object } {

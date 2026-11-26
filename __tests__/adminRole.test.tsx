@@ -7,7 +7,6 @@ import React from 'react';
 import { Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import { NavigationContainer } from '@react-navigation/native';
-import { VdoPlayerView } from 'vdocipher-rn-bridge';
 import { ApiError, AuthApi, LessonsApi, Storage, StudentApi, type ApiUser, type AuthPayload } from '../src/api';
 import { AdminApi, type ApiAdminContent, type ApiAdminHome } from '../src/api/endpoints/admin';
 import * as AuthContext from '../src/context/AuthContext';
@@ -155,7 +154,7 @@ describe('content library', () => {
                 id: 21,
                 title: 'Light',
                 lessons: [
-                  { id: 5, title: 'Reflection', type: 'video', duration_sec: 600, playback: 'vdocipher', thumbnail: null },
+                  { id: 5, title: 'Reflection', type: 'video', duration_sec: 600, playback: 'hls', thumbnail: null },
                   { id: 6, title: 'Notes', type: 'pdf', duration_sec: null, playback: null, thumbnail: null },
                 ],
               },
@@ -176,7 +175,7 @@ describe('content library', () => {
     await ReactTestRenderer.act(async () => subject.props.onPress());
     const lesson = r.root.find(n => n.props.testID === 'lesson-5' && typeof n.props.onPress === 'function');
     await ReactTestRenderer.act(async () => lesson.props.onPress());
-    expect(navigate).toHaveBeenCalledWith('AdminLesson', { lessonId: 5, title: 'Reflection', subjectName: 'Physics', playback: 'vdocipher' });
+    expect(navigate).toHaveBeenCalledWith('AdminLesson', { lessonId: 5, title: 'Reflection', subjectName: 'Physics', playback: 'hls' });
 
     // A lesson without a video can't be opened.
     const notes = r.root.find(n => n.props.testID === 'lesson-6' && typeof n.props.onPress === 'function');
@@ -187,21 +186,22 @@ describe('content library', () => {
     jest.spyOn(AuthContext, 'useAuth').mockReturnValue({ token: 'tok' } as never);
     const playback = jest
       .spyOn(LessonsApi, 'playback')
-      .mockResolvedValue({ provider: 'vdocipher', otp: 'otp-9', playback_info: 'pi-9', expires_in: 300 });
+      .mockResolvedValue({ type: 'hls', url: 'https://x.test/api/v1/lessons/5/hls/master.m3u8?t=tk', watermark: 'a@b.test', expires_at: new Date(Date.now() + 6 * 3600_000).toISOString() });
     const post = jest.spyOn(StudentApi, 'postProgress');
     const r = await mount(
       <AdminLessonScreen
         navigation={{ goBack: jest.fn() } as never}
-        route={{ key: 'k', name: 'AdminLesson', params: { lessonId: 5, title: 'Reflection', subjectName: 'Physics', playback: 'vdocipher' } } as never}
+        route={{ key: 'k', name: 'AdminLesson', params: { lessonId: 5, title: 'Reflection', subjectName: 'Physics', playback: 'hls' } } as never}
       />,
     );
     expect(playback).toHaveBeenCalledWith(5, expect.anything());
-    const player = r.root.findByType(VdoPlayerView);
-    expect(player.props.embedInfo).toEqual({ otp: 'otp-9', playbackInfo: 'pi-9', resumeTimeMs: undefined });
+    const player = r.root.find(n => (n.type as unknown) === 'Video');
+    expect(player.props.source).toEqual({ uri: 'https://x.test/api/v1/lessons/5/hls/master.m3u8?t=tk', type: 'm3u8' });
+    expect(r.root.findAllByType(Text).map(t => [t.props.children].flat().join(''))).toContain('a@b.test');
     await ReactTestRenderer.act(async () => {
-      player.props.onLoaded({ mediaInfo: { duration: 600000 } });
-      player.props.onProgress({ currentTime: 590000 });
-      player.props.onMediaEnded({});
+      player.props.onLoad({ duration: 600 });
+      player.props.onProgress({ currentTime: 590 });
+      player.props.onEnd();
     });
     expect(post).not.toHaveBeenCalled();
   });
@@ -217,7 +217,7 @@ describe('content library', () => {
       />,
     );
     expect(texts(r)).toContain("You don't have access to this lesson's video.");
-    expect(r.root.findAllByType(VdoPlayerView)).toHaveLength(0);
+    expect(r.root.findAll(n => (n.type as unknown) === 'Video')).toHaveLength(0);
     expect(post).not.toHaveBeenCalled();
   });
 });

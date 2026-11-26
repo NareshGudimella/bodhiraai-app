@@ -28,8 +28,7 @@
     "react-native-safe-area-context": "^5.11.1",
     "react-native-screens": "^4.30.1",
     "react-native-svg": "^15.16.1",
-    "react-native-video": "^6.19.3",
-    "vdocipher-rn-bridge": "2.1.0"
+    "react-native-video": "^6.19.3"
   },
   "devDependencies": {
     "@babel/core": "^7.29.13",

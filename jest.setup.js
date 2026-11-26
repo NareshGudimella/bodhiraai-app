@@ -89,25 +89,6 @@ jest.mock('react-native-keychain', () => {
   };
 });
 
-// VdoCipher DRM player (security: not in legacy): a plain View stand-in with the
-// imperative methods the lesson screen calls.
-jest.mock('vdocipher-rn-bridge', () => {
-  const React = require('react');
-  const { View } = require('react-native');
-  class VdoPlayerView extends React.Component {
-    seek() {}
-    play() {}
-    pause() {}
-    setPlaybackSpeed() {}
-    enterFullscreenV2() {}
-    exitFullscreenV2() {}
-    render() {
-      return React.createElement(View, { testID: 'vdo-player', style: this.props.style });
-    }
-  }
-  return { __esModule: true, VdoPlayerView, startVideoScreen: jest.fn(), VdoDownload: {} };
-});
-
 // iOS screen-shield TurboModule (security: not in legacy). Tests drive it with
 // `__emitCapture(bool)` / `__emitScreenshot()`.
 jest.mock('./modules/screen-shield/src/NativeScreenShield', () => {

@@ -24,7 +24,7 @@ const PROGRESS_POST_INTERVAL = 10;
 const COMPLETE_THRESHOLD = 0.9;
 
 /**
- * A student watching a lesson: the shared <LessonPlayer> (VdoCipher DRM or a
+ * A student watching a lesson: the shared <LessonPlayer> (encrypted HLS or a
  * plain URL), plus progress reporting (every 10 s, completion at 90 % or the
  * end, and on leaving) and the lesson panel below the video.
  */
@@ -40,9 +40,10 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
   const upNext = here >= 0 ? sibs[here + 1] ?? null : null;
   const [notesOpen, setNotesOpen] = useState(false);
 
-  // VdoCipher lessons fetch an OTP from `GET /lessons/{id}/playback`; others
-  // stream `content_url` directly (see LessonPlayer).
-  const wantsDrm = lesson.data?.playback === 'vdocipher';
+  // HLS lessons fetch their URL from `GET /lessons/{id}/playback`; others
+  // stream `content_url` directly (see LessonPlayer). A `processing` video asks
+  // too: the 409 shows "Video is processing", and Retry plays it once ready.
+  const wantsPlayback = lesson.data?.playback === 'hls' || lesson.data?.playback === 'processing';
 
   const [duration, setDuration] = useState(0);
   const [done, setDone] = useState(false);
@@ -116,7 +117,7 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
     <View style={styles.root}>
       <LessonPlayer
         lessonId={lessonId}
-        fetchPlayback={wantsDrm}
+        fetchPlayback={wantsPlayback}
         directUrl={lesson.data?.content_url}
         loading={lesson.loading}
         loadError={lesson.errorObject}
