@@ -13,6 +13,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { ApiError, AuthApi, type ApiSignupOptions, type PublicPlan, openExternalUrl } from '../../api';
 import { Env } from '../../config/env';
+import { PasswordChecklist } from '../../components/common/PasswordChecklist';
+import { LIMITS } from '../../utils/inputLimits';
 import { validateName, validateEmail, validatePhone, validatePassword, validateConfirm } from '../../utils/validation';
 import { useT, translate } from '../../i18n';
 
@@ -132,7 +134,7 @@ export const SignUpScreen: React.FC<Props> = ({ navigation }) => {
       onBack={() => navigation.goBack()}
     >
       <Entrance index={1}>
-        <NameField label={t('FULL NAME')} value={name} onChangeText={onName} placeholder={t('Arjun Sharma', { ctx: 'example name in the name field' })} error={errors.name} />
+        <NameField label={t('FULL NAME')} value={name} onChangeText={onName} placeholder={t('Arjun Sharma', { ctx: 'example name in the name field' })} maxLength={LIMITS.nameRegister} error={errors.name} />
       </Entrance>
       <Entrance index={2}>
         <EmailField
@@ -228,6 +230,7 @@ export const SignUpScreen: React.FC<Props> = ({ navigation }) => {
         />
       </Entrance>
 
+      <PasswordChecklist value={password} />
       {password.length > 0 && (
         <View style={styles.strengthWrap}>
           <View style={styles.strengthBars}>

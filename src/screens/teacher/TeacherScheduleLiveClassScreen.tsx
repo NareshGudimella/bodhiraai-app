@@ -15,6 +15,7 @@ import { TeacherApi } from '../../api';
 import type { ScheduleLiveClassInput } from '../../api/endpoints/teacher';
 import { TeacherScreen, ChoiceRow, FieldLabel, kit, fieldErr, ymd } from './teacherKit';
 import { useT } from '../../i18n';
+import { LIMITS, checkDate, checkInt, checkHttpsUrl, maxLen, required } from '../../utils/inputLimits';
 
 type Scope = ScheduleLiveClassInput['scope_type'];
 type Provider = ScheduleLiveClassInput['provider'];
@@ -46,7 +47,8 @@ export const TeacherScheduleLiveClassScreen: React.FC<{ navigation: any }> = ({ 
   const [url, setUrl] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const e = (f: string) => fieldErr(submit.errorObject, f);
+  const [local, setLocal] = useState<Record<string, string>>({});
+  const e = (f: string) => local[f] ?? fieldErr(submit.errorObject, f);
   const classes = scopes.data?.classes ?? [];
   const syllabi = scopes.data?.syllabi ?? [];
   // Optional subject: those taught in the chosen class, or every subject you teach for other audiences.
@@ -59,6 +61,17 @@ export const TeacherScheduleLiveClassScreen: React.FC<{ navigation: any }> = ({ 
 
   const onSubmit = async () => {
     setLocalError(null);
+    const found: Record<string, string> = {};
+    const checks: [string, string | null][] = [
+      ['title', required(title) ?? maxLen(title.trim(), LIMITS.liveTitle)],
+      ['description', maxLen(description.trim(), LIMITS.liveDescription)],
+      ['scheduled_at', checkDate(date)],
+      ['duration_min', checkInt(duration, LIMITS.durationMin.min, LIMITS.durationMin.max)],
+      ['meeting_url', provider === 'external' ? checkHttpsUrl(url, LIMITS.meetingUrl) : null],
+    ];
+    checks.forEach(([f, m]) => { if (m) found[f] = m; });
+    setLocal(found);
+    if (Object.keys(found).length) return;
     const iso = toIso(date, time);
     if (!iso) { setLocalError(t('Enter the date as YYYY-MM-DD and the time as HH:MM (24 hour).')); return; }
     const res = await submit.run(() =>
@@ -81,7 +94,7 @@ export const TeacherScheduleLiveClassScreen: React.FC<{ navigation: any }> = ({ 
   };
 
   const fields = ['title', 'description', 'scope_type', 'class_id', 'syllabus_id', 'scheduled_at', 'subject_id', 'duration_min', 'provider', 'meeting_url'];
-  const generic = localError ?? (submit.error && !fields.some(f => e(f)) ? submit.error : null);
+  const generic = localError ?? (submit.error && !Object.keys(local).length && !fields.some(f => e(f)) ? submit.error : null);
 
   return (
     <TeacherScreen title={t('Schedule live class')} onBack={() => navigation.goBack()}>
@@ -91,8 +104,8 @@ export const TeacherScheduleLiveClassScreen: React.FC<{ navigation: any }> = ({ 
         <ErrorState message={scopes.error} onRetry={scopes.refetch} />
       ) : (
         <ScrollView contentContainerStyle={kit.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          <AuthField label={t('TITLE')} icon="video" value={title} onChangeText={setTitle} placeholder={t('e.g. Algebra revision')} autoCapitalize="sentences" autoCorrect error={e('title')} />
-          <AuthField label={t('DESCRIPTION (OPTIONAL)')} icon="edit" value={description} onChangeText={setDescription} multiline autoCorrect error={e('description')} />
+          <AuthField label={t('TITLE')} icon="video" value={title} onChangeText={setTitle} placeholder={t('e.g. Algebra revision')} maxLength={LIMITS.liveTitle} autoCapitalize="sentences" autoCorrect error={e('title')} />
+          <AuthField label={t('DESCRIPTION (OPTIONAL)')} icon="edit" value={description} onChangeText={setDescription} multiline maxLength={LIMITS.liveDescription} autoCorrect error={e('description')} />
 
           <FieldLabel error={e('scope_type')}>{t('AUDIENCE', { ctx: 'who a live class is for' })}</FieldLabel>
           <ChoiceRow<Scope>
@@ -128,8 +141,8 @@ export const TeacherScheduleLiveClassScreen: React.FC<{ navigation: any }> = ({ 
             </>
           )}
 
-          <AuthField label={t('DATE (YYYY-MM-DD)')} icon="calendar" value={date} onChangeText={setDate} keyboardType="numbers-and-punctuation" autoCapitalize="none" error={e('scheduled_at')} />
-          <AuthField label={t('START TIME (HH:MM, 24 HOUR)')} icon="clock" value={time} onChangeText={setTime} placeholder="16:30" keyboardType="numbers-and-punctuation" autoCapitalize="none" />
+          <AuthField label={t('DATE (YYYY-MM-DD)')} icon="calendar" value={date} onChangeText={setDate} maxLength={LIMITS.date} keyboardType="numbers-and-punctuation" autoCapitalize="none" error={e('scheduled_at')} />
+          <AuthField label={t('START TIME (HH:MM, 24 HOUR)')} icon="clock" value={time} onChangeText={setTime} maxLength={5} placeholder="16:30" keyboardType="numbers-and-punctuation" autoCapitalize="none" />
           <NumberField label={t('DURATION (MINUTES)')} icon="clock" value={duration} onChangeText={setDuration} maxLength={3} error={e('duration_min')} />
 
           <FieldLabel error={e('provider')}>{t('MEETING', { ctx: 'where the live class takes place: video call provider' })}</FieldLabel>
@@ -139,7 +152,7 @@ export const TeacherScheduleLiveClassScreen: React.FC<{ navigation: any }> = ({ 
             onChange={setProvider}
           />
           {provider === 'external' && (
-            <AuthField label={t('MEETING LINK')} icon="video" value={url} onChangeText={setUrl} placeholder="https://" keyboardType="url" autoCapitalize="none" error={e('meeting_url')} />
+            <AuthField label={t('MEETING LINK')} icon="video" value={url} onChangeText={setUrl} maxLength={LIMITS.meetingUrl} placeholder="https://" keyboardType="url" autoCapitalize="none" error={e('meeting_url')} />
           )}
 
           {generic ? <Text style={kit.errorText}>{generic}</Text> : null}

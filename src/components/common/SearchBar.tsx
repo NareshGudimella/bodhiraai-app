@@ -3,6 +3,7 @@ import { View, TextInput, StyleSheet, ViewStyle } from 'react-native';
 import { Colors, Radius } from '../../theme';
 import { Icon } from './Icon';
 import { useT } from '../../i18n';
+import { LIMITS } from '../../utils/inputLimits';
 
 interface SearchBarProps {
   placeholder?: string;
@@ -28,6 +29,10 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         placeholderTextColor={Colors.text3}
         value={value}
         onChangeText={onChangeText}
+        maxLength={LIMITS.search}
+        returnKeyType="search"
+        autoCapitalize="none"
+        autoCorrect={false}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       />

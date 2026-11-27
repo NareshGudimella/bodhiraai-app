@@ -21,6 +21,8 @@ import { AdminApi, type ApiAdminSeats, type ApiAdminUserDetail, type ManagedUser
 import { AdminShell, ChipPicker, fieldError, useRoleLabel } from './AdminShell';
 import { Colors } from '../../theme';
 import { useT } from '../../i18n';
+import { PasswordChecklist } from '../../components/common/PasswordChecklist';
+import { LIMITS, USERNAME_RE, checkDob, checkEmail, checkNewPassword, checkPhone, maxLen, required } from '../../utils/inputLimits';
 
 type Props = NativeStackScreenProps<AdminStackParamList, 'AdminUserForm'>;
 
@@ -89,7 +91,8 @@ const UserForm: React.FC<{
 
   const save = useAsyncAction();
   const toggle = useAsyncAction();
-  const err = (f: string) => fieldError(save.errorObject, f);
+  const [local, setLocal] = useState<Record<string, string>>({});
+  const err = (f: string) => local[f] ?? fieldError(save.errorObject, f);
 
   const genders = [
     { value: '', label: t('Not set', { ctx: 'gender not given' }) },
@@ -101,6 +104,19 @@ const UserForm: React.FC<{
   const statusLabel = status === 'active' ? t('Active', { ctx: 'user account status' }) : t('Inactive', { ctx: 'user account status' });
 
   const submit = async () => {
+    const found: Record<string, string> = {};
+    const checks: [string, string | null][] = [
+      ['name', required(name) ?? maxLen(name.trim(), LIMITS.nameRegister)],
+      ['email', checkEmail(email, LIMITS.email, { required: false })],
+      ['phone', checkPhone(phone, { required: false })],
+      ['username', !editing && username.trim() && !USERNAME_RE.test(username.trim()) ? t('Use letters, numbers, dots, dashes and underscores only.') : null],
+      ['grade', maxLen(grade.trim(), LIMITS.grade)],
+      ['dob', checkDob(dob)],
+      ['password', !editing || password ? checkNewPassword(password) : null],
+    ];
+    checks.forEach(([f, m]) => { if (m) found[f] = m; });
+    setLocal(found);
+    if (Object.keys(found).length) return;
     const common = {
       name: name.trim(),
       email: email.trim(),
@@ -153,8 +169,8 @@ const UserForm: React.FC<{
       <FormBanner message={toggle.error} />
 
       <Entrance index={0} style={styles.fields}>
-        <NameField label={t('FULL NAME')} value={name} onChangeText={setName} placeholder={t('Full name')} maxLength={120} error={err('name')} />
-        <EmailField label={t('EMAIL ADDRESS')} value={email} onChangeText={setEmail} placeholder="name@school.edu" maxLength={160} error={err('email')} />
+        <NameField label={t('FULL NAME')} value={name} onChangeText={setName} placeholder={t('Full name')} maxLength={LIMITS.nameRegister} error={err('name')} />
+        <EmailField label={t('EMAIL ADDRESS')} value={email} onChangeText={setEmail} placeholder="name@school.edu" maxLength={LIMITS.email} error={err('email')} />
         <PhoneField label={t('MOBILE NUMBER')} value={phone} onChangeText={setPhone} placeholder="98765 43210" error={err('phone')} />
         {!editing && (
           <AuthField
@@ -164,15 +180,15 @@ const UserForm: React.FC<{
             onChangeText={setUsername}
             placeholder={t('username', { ctx: 'placeholder for a sign-in name' })}
             autoCapitalize="none"
-            maxLength={40}
+            maxLength={LIMITS.username}
             error={err('username')}
           />
         )}
         <ChipPicker label={t('GENDER')} options={genders} value={gender} onChange={setGender} error={err('gender')} />
         {role === 'student' && (
-          <AuthField label={t('GRADE', { ctx: 'school year, e.g. Grade 10' })} icon="school" value={grade} onChangeText={setGrade} placeholder={t('e.g. 8')} autoCapitalize="characters" maxLength={10} error={err('grade')} />
+          <AuthField label={t('GRADE', { ctx: 'school year, e.g. Grade 10' })} icon="school" value={grade} onChangeText={setGrade} placeholder={t('e.g. 8')} autoCapitalize="characters" maxLength={LIMITS.grade} error={err('grade')} />
         )}
-        <AuthField label={t('DATE OF BIRTH (YYYY-MM-DD)')} icon="calendar" value={dob} onChangeText={setDob} placeholder="2012-04-30" keyboardType="numbers-and-punctuation" maxLength={10} error={err('dob')} />
+        <AuthField label={t('DATE OF BIRTH (YYYY-MM-DD)')} icon="calendar" value={dob} onChangeText={setDob} placeholder="2012-04-30" keyboardType="numbers-and-punctuation" maxLength={LIMITS.date} error={err('dob')} />
         <PasswordField
           newPassword
           label={editing ? t('NEW PASSWORD (LEAVE BLANK TO KEEP)') : t('PASSWORD')}
@@ -181,6 +197,7 @@ const UserForm: React.FC<{
           placeholder={t('At least 6 characters')}
           error={err('password')}
         />
+        <PasswordChecklist value={password} />
       </Entrance>
 
       <Button label={editing ? t('Save changes') : addLabel} variant="primary" onPress={submit} loading={save.submitting} style={styles.mt12} />

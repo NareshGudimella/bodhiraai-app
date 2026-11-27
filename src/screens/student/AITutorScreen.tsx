@@ -9,6 +9,8 @@ import { useKeyboard } from '../../hooks/useKeyboard';
 import { StudentApi, ApiError, type ApiAiMessage, type ApiAiSessionSummary, type ApiAiTokens } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { useT } from '../../i18n';
+import { LIMITS } from '../../utils/inputLimits';
+import { CharCount } from '../../components/common/CharCount';
 
 export const AITutorScreen: React.FC<{ navigation: any }> = () => {
   const { user } = useAuth();
@@ -252,6 +254,7 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
               placeholderTextColor={Colors.text3}
               value={input}
               onChangeText={setInput}
+              maxLength={LIMITS.aiBody}
               multiline
               editable={cooldown === 0 && !limitMsg}
             />
@@ -264,6 +267,7 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
             <Icon name="send" size={18} color={Colors.primary} />
           </TouchableOpacity>
         </View>
+        <CharCount value={input} max={LIMITS.aiBody} />
       </View>
 
       <Modal visible={historyOpen} transparent animationType="slide" onRequestClose={() => setHistoryOpen(false)}>

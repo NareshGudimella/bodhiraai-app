@@ -11,6 +11,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { ApiError } from '../../api';
 import { useT } from '../../i18n';
+import { LIMITS, checkPhone, phoneDigits } from '../../utils/inputLimits';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'PhoneLogin'>;
 
@@ -25,9 +26,14 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
   const handleSend = async () => {
     setError(null);
     const trimmed = phone.trim();
+    const phoneErr = checkPhone(trimmed);
+    if (phoneErr) {
+      setError(phoneErr);
+      return;
+    }
     const result = await run(async () => {
       try {
-        return await otpSend(trimmed.startsWith('+') ? trimmed : `+91${trimmed}`);
+        return await otpSend(trimmed);
       } catch (err) {
         if (err instanceof ApiError) {
           setError(
@@ -69,23 +75,23 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
             style={styles.input}
             value={phone}
             onChangeText={v => {
-              setPhone(v.replace(/[^\d\s-]/g, ''));
+              setPhone(phoneDigits(v));
               if (error) setError(null);
             }}
             placeholder="98765 43210"
             placeholderTextColor={Colors.text3}
-            keyboardType="phone-pad"
-            inputMode="tel"
+            keyboardType="number-pad"
+            inputMode="numeric"
             autoComplete="tel"
             textContentType="telephoneNumber"
             autoCorrect={false}
             spellCheck={false}
-            maxLength={12}
+            maxLength={LIMITS.phone}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
           />
         </View>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <Text style={styles.error}>{error}</Text> : <Text style={styles.hintTxt}>{t('10-digit mobile number')}</Text>}
       </Entrance>
 
       <Entrance index={2}>
@@ -94,7 +100,7 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
           variant="primary"
           onPress={handleSend}
           loading={submitting}
-          disabled={submitting || phone.trim().length < 6}
+          disabled={submitting || phone.length < LIMITS.phone}
           style={styles.sendBtn}
         />
       </Entrance>
@@ -125,6 +131,7 @@ const styles = StyleSheet.create({
   ccTxt: { fontSize: 16, fontWeight: '800', color: Colors.text },
   divider: { width: 1, height: 26, backgroundColor: Colors.border },
   input: { flex: 1, fontSize: 17, color: Colors.text, fontWeight: '600', paddingHorizontal: 12, letterSpacing: 1 },
+  hintTxt: { fontSize: 11.5, color: Colors.text3, marginTop: 6, marginLeft: 2 },
   error: { fontSize: 11, color: Colors.danger, marginTop: 6, marginLeft: 2, fontWeight: '500' },
   sendBtn: {
     marginTop: 8,

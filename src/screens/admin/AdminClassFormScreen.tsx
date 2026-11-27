@@ -12,6 +12,7 @@ import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { AdminApi } from '../../api/endpoints/admin';
 import { AdminShell, ChipPicker, fieldError } from './AdminShell';
 import { useT } from '../../i18n';
+import { LIMITS, maxLen, required } from '../../utils/inputLimits';
 
 export const AdminClassFormScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { t } = useT('admin');
@@ -21,9 +22,19 @@ export const AdminClassFormScreen: React.FC<{ navigation: any }> = ({ navigation
   const [teacherId, setTeacherId] = useState('');
   const teachers = useApi(signal => AdminApi.users({ role: 'teacher', per_page: 100 }, signal), []);
   const save = useAsyncAction();
-  const err = (f: string) => fieldError(save.errorObject, f);
+  const [local, setLocal] = useState<Record<string, string>>({});
+  const err = (f: string) => local[f] ?? fieldError(save.errorObject, f);
 
   const submit = async () => {
+    const found: Record<string, string> = {};
+    const checks: [string, string | null][] = [
+      ['grade', required(grade) ?? maxLen(grade.trim(), LIMITS.grade)],
+      ['section', required(section) ?? maxLen(section.trim(), LIMITS.section)],
+      ['academic_year', maxLen(year.trim(), LIMITS.academicYear)],
+    ];
+    checks.forEach(([f, m]) => { if (m) found[f] = m; });
+    setLocal(found);
+    if (Object.keys(found).length) return;
     const created = await save.run(() =>
       AdminApi.createClass({
         grade: grade.trim(),
@@ -42,9 +53,9 @@ export const AdminClassFormScreen: React.FC<{ navigation: any }> = ({ navigation
       <FormBanner message={save.error} />
       {teachers.error ? <FormBanner message={teachers.error} /> : null}
       <Entrance index={0} style={{ gap: 12 }}>
-        <AuthField label={t('GRADE', { ctx: 'school year, e.g. Grade 10' })} icon="school" value={grade} onChangeText={setGrade} placeholder={t('e.g. 8')} autoCapitalize="characters" maxLength={10} error={err('grade')} />
-        <AuthField label={t('SECTION')} icon="school" value={section} onChangeText={setSection} placeholder={t('e.g. A')} autoCapitalize="characters" maxLength={10} error={err('section')} />
-        <AuthField label={t('ACADEMIC YEAR (OPTIONAL)')} icon="school" value={year} onChangeText={setYear} placeholder="2026-27" maxLength={9} error={err('academic_year')} />
+        <AuthField label={t('GRADE', { ctx: 'school year, e.g. Grade 10' })} icon="school" value={grade} onChangeText={setGrade} placeholder={t('e.g. 8')} autoCapitalize="characters" maxLength={LIMITS.grade} error={err('grade')} />
+        <AuthField label={t('SECTION')} icon="school" value={section} onChangeText={setSection} placeholder={t('e.g. A')} autoCapitalize="characters" maxLength={LIMITS.section} error={err('section')} />
+        <AuthField label={t('ACADEMIC YEAR (OPTIONAL)')} icon="school" value={year} onChangeText={setYear} placeholder="2026-27" maxLength={LIMITS.academicYear} error={err('academic_year')} />
         <ChipPicker label={t('CLASS TEACHER (OPTIONAL)')} options={options} value={teacherId} onChange={setTeacherId} error={err('class_teacher_id')} />
       </Entrance>
       <Button label={t('Create class')} variant="primary" onPress={submit} loading={save.submitting} style={{ marginTop: 12 }} />

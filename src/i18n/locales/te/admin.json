@@ -186,5 +186,6 @@
   "{n} subjects": "{n} విషయాలు",
   "{n} teacher": "{n} ఉపాధ్యాయుడు",
   "{n} teachers": "{n} ఉపాధ్యాయులు",
-  "{parent} will no longer be linked to {child}.": "{parent} ఇకపై {child}తో లింక్ అయి ఉండరు."
+  "{parent} will no longer be linked to {child}.": "{parent} ఇకపై {child}తో లింక్ అయి ఉండరు.",
+  "Use letters, numbers, dots, dashes and underscores only.": "అక్షరాలు, అంకెలు, చుక్కలు, డాష్‌లు మరియు అండర్‌స్కోర్‌లు మాత్రమే ఉపయోగించండి."
 }

@@ -13,6 +13,7 @@ import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { ApiError } from '../../api';
 import { Env } from '../../config/env';
 import { useT } from '../../i18n';
+import { checkOtp } from '../../utils/inputLimits';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'OTP'>;
 
@@ -51,7 +52,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
   const handleExpire = useCallback(() => setExpired(true), []);
 
   const submit = async (value: string) => {
-    if (verifiedRef.current || submitting || value.length < OTP_LENGTH) return;
+    if (verifiedRef.current || submitting || checkOtp(value, OTP_LENGTH)) return; // exactly N digits
     setError(null);
     await run(async () => {
       try {

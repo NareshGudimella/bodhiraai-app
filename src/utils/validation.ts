@@ -8,40 +8,23 @@
  * identically.
  */
 import { translate } from '../i18n';
+import { EMAIL_RE, LIMITS, checkEmail, checkNewPassword, checkPhone, maxLen } from './inputLimits';
 
-// Pragmatic email check: something@something.tld — not RFC-perfect on purpose.
-export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+// Rules follow the API (docs/input-limits.md): anything the API accepts must pass here.
+export { EMAIL_RE };
 
-export const validateName = (v: string): string | null => {
+export const validateName = (v: string, max: number = LIMITS.nameRegister): string | null => {
   const t = v.trim();
   if (!t) return translate('auth', 'Please enter your full name.');
-  if (t.length < 2) return translate('auth', 'That name looks too short.');
-  if (!/^[a-zA-Z][a-zA-Z .'-]*$/.test(t)) return translate('auth', 'Use letters only for your name.');
-  return null;
+  return maxLen(t, max);
 };
 
-export const validateEmail = (v: string): string | null => {
-  const t = v.trim();
-  if (!t) return translate('auth', 'Please enter your email address.');
-  if (!EMAIL_RE.test(t)) return translate('auth', 'That doesn’t look like a valid email.');
-  return null;
-};
+export const validateEmail = (v: string, max: number = LIMITS.email): string | null => checkEmail(v, max);
 
-export const validatePhone = (v: string, opts: { required?: boolean } = {}): string | null => {
-  const { required = true } = opts;
-  const digits = v.replace(/\D/g, '');
-  if (!digits) return required ? translate('auth', 'Please enter your mobile number.') : null;
-  if (digits.length < 10) return translate('auth', 'Enter a valid 10-digit mobile number.');
-  if (digits.length > 13) return translate('auth', 'That mobile number is too long.');
-  return null;
-};
+export const validatePhone = (v: string, opts: { required?: boolean } = {}): string | null =>
+  checkPhone(v, { required: opts.required ?? true });
 
-export const validatePassword = (v: string): string | null => {
-  if (!v) return translate('auth', 'Please set a password.');
-  if (v.length < 6) return translate('auth', 'Use at least 6 characters.');
-  if (!/[a-zA-Z]/.test(v) || !/\d/.test(v)) return translate('auth', 'Mix letters and numbers for a stronger password.');
-  return null;
-};
+export const validatePassword = (v: string): string | null => checkNewPassword(v);
 
 export const validateConfirm = (password: string, confirm: string): string | null => {
   if (!confirm) return translate('auth', 'Please re-enter your password.');
@@ -49,16 +32,13 @@ export const validateConfirm = (password: string, confirm: string): string | nul
   return null;
 };
 
-/** Login id may be an email, a phone number, or a username — validate by shape. */
+/** Login id may be an email, a phone number, or a username. Only emails are checked: existing phones and usernames must still sign in. */
 export const validateLoginIdentifier = (v: string): string | null => {
   const t = v.trim();
   if (!t) return translate('auth', 'Please enter your email, phone, or username.');
+  const long = maxLen(t, LIMITS.identifier);
+  if (long) return long;
   if (t.includes('@')) return EMAIL_RE.test(t) ? null : translate('auth', 'That doesn’t look like a valid email.');
-  if (/^[+\d\s-]+$/.test(t)) {
-    const digits = t.replace(/\D/g, '');
-    return digits.length >= 10 ? null : translate('auth', 'Enter a valid 10-digit phone number.');
-  }
-  if (t.length < 3) return translate('auth', 'That username looks too short.');
   return null;
 };
 

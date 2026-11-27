@@ -19,6 +19,7 @@ import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { AdminApi } from '../../api/endpoints/admin';
 import { AdminShell, fieldError } from './AdminShell';
 import { useT } from '../../i18n';
+import { LIMITS } from '../../utils/inputLimits';
 
 type Props = NativeStackScreenProps<AdminStackParamList, 'AdminUserLinks'>;
 
@@ -109,6 +110,7 @@ export const AdminUserLinksScreen: React.FC<Props> = ({ navigation, route }) => 
                 value={find}
                 onChangeText={setFind}
                 placeholder={t('Search by name')}
+                maxLength={LIMITS.search}
                 autoCapitalize="none"
               />
               {linkable.length === 0 ? (
@@ -138,7 +140,7 @@ export const AdminUserLinksScreen: React.FC<Props> = ({ navigation, route }) => 
                 value={relation}
                 onChangeText={setRelation}
                 placeholder={t('e.g. Mother')}
-                maxLength={20}
+                maxLength={LIMITS.relation}
                 error={relationError}
               />
               <Button label={t('Add link')} variant="primary" disabled={pickId == null} onPress={doAdd} loading={add.submitting} />

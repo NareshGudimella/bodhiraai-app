@@ -14,6 +14,8 @@ import { pick, isErrorWithCode, errorCodes, types } from '@react-native-document
 import { StudentApi, ApiError, resolveMediaUrl, type PickedFile, openExternalUrl } from '../../api';
 import { groupLabel, daysMessage, groupOf, longDate } from './assignmentUtils';
 import { useT } from '../../i18n';
+import { LIMITS } from '../../utils/inputLimits';
+import { CharCount } from '../../components/common/CharCount';
 
 type Props = NativeStackScreenProps<StudentStackParamList, 'AssignmentDetail'>;
 
@@ -160,9 +162,10 @@ export const AssignmentDetailScreen: React.FC<Props> = ({ navigation, route }) =
               placeholder={t('Note for your teacher (optional)')}
               placeholderTextColor={Colors.text3}
               multiline
-              maxLength={2000}
+              maxLength={LIMITS.assignmentNote}
               textAlignVertical="top"
             />
+            <CharCount value={note} max={LIMITS.assignmentNote} />
             {noteError ? <Text style={styles.late}>{noteError}</Text> : null}
             {file ? (
               <View style={styles.fileRow}>

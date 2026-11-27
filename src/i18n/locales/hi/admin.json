@@ -186,5 +186,6 @@
   "{n} subjects": "{n} विषय",
   "{n} teacher": "{n} शिक्षक",
   "{n} teachers": "{n} शिक्षक",
-  "{parent} will no longer be linked to {child}.": "{parent} अब {child} से जुड़े नहीं रहेंगे।"
+  "{parent} will no longer be linked to {child}.": "{parent} अब {child} से जुड़े नहीं रहेंगे।",
+  "Use letters, numbers, dots, dashes and underscores only.": "केवल अक्षर, अंक, बिंदु, डैश और अंडरस्कोर का उपयोग करें।"
 }

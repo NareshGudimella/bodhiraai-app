@@ -31,6 +31,7 @@ import {
 import { Colors, Radius } from '../../theme';
 import { Icon, IconName } from './Icon';
 import { useT } from '../../i18n';
+import { LIMITS, nearLimit, charCount, phoneDigits } from '../../utils/inputLimits';
 
 // Animated inline error: a warning glyph + message that slides/fades in. Keyed on
 // the message by the caller so a changed error re-plays the reveal.
@@ -58,6 +59,8 @@ interface Props extends TextInputProps {
   error?: string | null;
   accent?: string;
   rightSlot?: React.ReactNode;
+  /** Small helper text under the field while there is no error. */
+  hint?: string;
   inputStyle?: StyleProp<TextStyle>;
 }
 
@@ -73,6 +76,7 @@ export const AuthField: React.FC<Props> = ({
   error,
   accent = Colors.primary,
   rightSlot,
+  hint,
   inputStyle,
   onFocus,
   onBlur,
@@ -126,7 +130,10 @@ export const AuthField: React.FC<Props> = ({
         />
         {rightSlot}
       </Animated.View>
-      {error ? <FieldError message={error} key={error} /> : null}
+      {typeof input.value === 'string' && input.maxLength && nearLimit(charCount(input.value), input.maxLength) ? (
+        <Text style={styles.count}>{charCount(input.value)}/{input.maxLength}</Text>
+      ) : null}
+      {error ? <FieldError message={error} key={error} /> : hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
   );
 };
@@ -147,6 +154,7 @@ export const NameField: React.FC<FieldProps> = props => (
     autoCapitalize="words"
     autoComplete="name"
     textContentType="name"
+    maxLength={LIMITS.nameRegister}
     {...props}
   />
 );
@@ -162,6 +170,7 @@ export const EmailField: React.FC<FieldProps> = props => (
     autoCapitalize="none"
     autoComplete="email"
     textContentType="emailAddress"
+    maxLength={LIMITS.email}
     {...props}
   />
 );
@@ -177,6 +186,7 @@ export const IdentifierField: React.FC<FieldProps> = props => (
     autoCapitalize="none"
     autoComplete="username"
     textContentType="username"
+    maxLength={LIMITS.identifier}
     {...props}
   />
 );
@@ -185,18 +195,17 @@ export const IdentifierField: React.FC<FieldProps> = props => (
 // PhoneField — phone pad, digits only (strips letters/symbols), tel autofill.
 // ─────────────────────────────────────────────────────────────────────────────
 export const PhoneField: React.FC<FieldProps> = ({ onChangeText, ...props }) => {
-  const handle = useCallback(
-    (t: string) => onChangeText?.(t.replace(/[^\d+\s-]/g, '')),
-    [onChangeText],
-  );
+  const { t } = useT('common');
+  const handle = useCallback((v: string) => onChangeText?.(phoneDigits(v)), [onChangeText]);
   return (
     <AuthField
       icon="phone"
-      keyboardType="phone-pad"
-      inputMode="tel"
+      hint={t('10-digit mobile number')}
+      keyboardType="number-pad"
+      inputMode="numeric"
       autoComplete="tel"
       textContentType="telephoneNumber"
-      maxLength={18}
+      maxLength={LIMITS.phone}
       onChangeText={handle}
       {...props}
     />
@@ -239,6 +248,7 @@ export const PasswordField: React.FC<FieldProps & { newPassword?: boolean }> = (
       icon="lock"
       accent={accent}
       secureTextEntry={!show}
+      maxLength={newPassword ? LIMITS.passwordNew : LIMITS.passwordCurrent}
       autoCapitalize="none"
       autoComplete={newPassword ? 'password-new' : 'password'}
       textContentType={newPassword ? 'newPassword' : 'password'}
@@ -274,6 +284,8 @@ const styles = StyleSheet.create({
   input: { flex: 1, fontSize: 16, color: Colors.text, fontWeight: '500', padding: 0, paddingVertical: 14 },
   passwordInput: { fontSize: 18, letterSpacing: 2 },
   showBtn: { fontSize: 12, fontWeight: '700', paddingLeft: 8 },
+  hint: { marginTop: 6, marginLeft: 2, fontSize: 11.5, color: Colors.text3 },
+  count: { alignSelf: 'flex-end', marginTop: 4, fontSize: 11, color: Colors.text3 },
   errRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6, marginLeft: 2 },
   err: { flex: 1, fontSize: 11.5, color: Colors.danger, fontWeight: '600' },
 });

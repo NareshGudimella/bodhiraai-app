@@ -14,6 +14,7 @@ import { useProfileSave } from '../../hooks/useProfileSave';
 import { useAvatarPicker } from '../../hooks/useAvatarPicker';
 import { ApiError, downloadStudentReport } from '../../api';
 import { useT } from '../../i18n';
+import { LIMITS, phoneDigits } from '../../utils/inputLimits';
 
 const GENDERS = ['male', 'female', 'other'] as const;
 const DOB_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -104,13 +105,13 @@ export const AccountScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
       >
         {bannerError ? <FormBanner message={bannerError} /> : null}
         <Entrance index={1}>
-          <AuthField label={t('FULL NAME')} icon="user" value={name} onChangeText={v => { setName(v); if (error) setError(null); }} placeholder={t('Your name')} error={error ?? fieldError('name')} />
+          <AuthField label={t('FULL NAME')} icon="user" value={name} onChangeText={v => { setName(v); if (error) setError(null); }} placeholder={t('Your name')} maxLength={LIMITS.nameProfile} error={error ?? fieldError('name')} />
         </Entrance>
         <Entrance index={2}>
           <AuthField label={t('EMAIL ADDRESS')} icon="user" value={user?.email ?? ''} editable={false} placeholder="you@email.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
         </Entrance>
         <Entrance index={3}>
-          <AuthField label={t('MOBILE NUMBER')} icon="phone" value={phone} onChangeText={setPhone} placeholder="+91 98765 43210" keyboardType="phone-pad" error={fieldError('phone')} />
+          <AuthField label={t('MOBILE NUMBER')} icon="phone" value={phone} onChangeText={v => setPhone(phoneDigits(v))} placeholder="98765 43210" hint={t('10-digit mobile number')} keyboardType="number-pad" inputMode="numeric" autoComplete="tel" textContentType="telephoneNumber" maxLength={LIMITS.phone} error={fieldError('phone')} />
         </Entrance>
         <Entrance index={4}>
           <AuthField label={t('CLASS / GRADE')} icon="school" value={user?.grade ?? ''} editable={false} placeholder={t('e.g. 11')} />

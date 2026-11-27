@@ -18,6 +18,7 @@ import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { AdminApi } from '../../api/endpoints/admin';
 import { AdminShell, ChipPicker, fieldError } from './AdminShell';
 import { useT } from '../../i18n';
+import { LIMITS } from '../../utils/inputLimits';
 
 const MAX_PICK = 30;
 
@@ -108,7 +109,7 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
           {panel === 'student' ? (
             <View style={styles.panel}>
               <FormBanner message={enrol.error && !fieldError(enrol.errorObject, 'student_id') && !fieldError(enrol.errorObject, 'roll_no') ? enrol.error : null} />
-              <AuthField label={t('FIND STUDENT')} icon="search" value={find} onChangeText={setFind} placeholder={t('Search by name')} autoCapitalize="none" />
+              <AuthField label={t('FIND STUDENT')} icon="search" value={find} onChangeText={setFind} placeholder={t('Search by name')} maxLength={LIMITS.search} autoCapitalize="none" />
               {options.loading && !opts ? <LoadingState /> : options.error && !opts ? <ErrorState message={options.error} onRetry={options.refetch} /> : students.length === 0 ? (
                 <Text style={styles.hint}>{t('No students available to enrol.')}</Text>
               ) : (
@@ -121,7 +122,7 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
               )}
               {students.length > MAX_PICK ? <Text style={styles.hint}>{t('Showing {shown} of {total}. Search to narrow down.', { shown: MAX_PICK, total: students.length })}</Text> : null}
               {fieldError(enrol.errorObject, 'student_id') ? <Text style={styles.err}>{fieldError(enrol.errorObject, 'student_id')}</Text> : null}
-              <AuthField label={t('ROLL NO (OPTIONAL)')} icon="school" value={rollNo} onChangeText={setRollNo} placeholder={t('e.g. 12')} maxLength={20} autoCapitalize="characters" error={fieldError(enrol.errorObject, 'roll_no')} />
+              <AuthField label={t('ROLL NO (OPTIONAL)')} icon="school" value={rollNo} onChangeText={setRollNo} placeholder={t('e.g. 12')} maxLength={LIMITS.rollNoAdmin} autoCapitalize="characters" error={fieldError(enrol.errorObject, 'roll_no')} />
               <Button label={t('Enrol student')} variant="primary" disabled={studentId == null} onPress={doEnrol} loading={enrol.submitting} />
               <Button label={t('Cancel')} variant="ghost" onPress={closePanel} />
             </View>

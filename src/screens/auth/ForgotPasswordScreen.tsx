@@ -11,10 +11,10 @@ import { Entrance } from '../../components/common/anim';
 import { AuthApi, ApiError } from '../../api';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { useT } from '../../i18n';
+import { LIMITS, checkEmail } from '../../utils/inputLimits';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'ForgotPassword'>;
 
-const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
 export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useT('auth');
@@ -44,8 +44,9 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
 
   const send = async () => {
     setError(null);
-    if (!isEmail(email)) {
-      setError(t('Please enter a valid email address.'));
+    const emailErr = checkEmail(email, LIMITS.email);
+    if (emailErr) {
+      setError(emailErr);
       return;
     }
     const result = await run(async () => {

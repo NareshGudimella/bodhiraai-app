@@ -17,6 +17,7 @@ import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { TeacherApi, resolveMediaUrl, openExternalUrl } from '../../api';
 import type { TeacherAssignmentStudent } from '../../api/endpoints/teacher';
 import { useT } from '../../i18n';
+import { LIMITS } from '../../utils/inputLimits';
 import { TeacherScreen, kit, fieldErr, dateTimeLoc } from './teacherKit';
 
 export const TeacherAssignmentDetailScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, route }) => {
@@ -141,6 +142,7 @@ const StudentRow: React.FC<{
             icon="edit"
             value={feedback}
             onChangeText={setFeedback}
+            maxLength={LIMITS.feedback}
             multiline
             autoCorrect
             error={fieldErr(grade.errorObject, 'feedback')}

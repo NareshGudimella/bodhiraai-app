@@ -12,6 +12,8 @@ import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { StudentApi, type AnswerValue, type ApiQuizQuestion } from '../../api';
 import { useT } from '../../i18n';
+import { LIMITS } from '../../utils/inputLimits';
+import { CharCount } from '../../components/common/CharCount';
 
 type Props = NativeStackScreenProps<StudentStackParamList, 'QuizActive'>;
 
@@ -239,6 +241,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
     // Short answer: free text, sent as the typed answer.
     if (q.type === 'short') {
       return (
+        <>
         <TextInput
           style={styles.fillInput}
           placeholder={t('Type your answer…')}
@@ -249,8 +252,11 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
             setStatus(q.id, 'pending');
           }}
           onEndEditing={e => saveAnswer(q, { text: e.nativeEvent.text })}
+          maxLength={LIMITS.quizAnswer}
           multiline
         />
+        <CharCount value={value?.text ?? ''} max={LIMITS.quizAnswer} />
+        </>
       );
     }
 

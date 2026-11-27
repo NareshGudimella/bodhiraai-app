@@ -13,6 +13,7 @@ import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { TeacherApi } from '../../api';
 import { useT } from '../../i18n';
+import { LIMITS, checkDateRange, checkInt, checkUrl, maxLen, required } from '../../utils/inputLimits';
 import { TeacherScreen, ChoiceRow, FieldLabel, kit, fieldErr } from './teacherKit';
 
 export const TeacherCreateAssignmentScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, route }) => {
@@ -40,10 +41,22 @@ export const TeacherCreateAssignmentScreen: React.FC<{ navigation: any; route: a
   const subjects = detail.data?.subjects ?? [];
   useEffect(() => setSubjectId(null), [classId]);
 
-  const e = (f: string) => fieldErr(submit.errorObject, f);
+  const [local, setLocal] = useState<Record<string, string>>({});
+  const e = (f: string) => local[f] ?? fieldErr(submit.errorObject, f);
 
   const onSubmit = async () => {
     if (classId == null) return;
+    const found: Record<string, string> = {};
+    const checks: [string, string | null][] = [
+      ['title', required(title) ?? maxLen(title.trim(), LIMITS.assignmentTitle)],
+      ['description', maxLen(description.trim(), LIMITS.assignmentDescription)],
+      ['due_date', checkDateRange(dueDate)],
+      ['max_marks', checkInt(maxMarks, 1, LIMITS.maxMarks)],
+      ['attachment_url', checkUrl(attachment, LIMITS.url)],
+    ];
+    checks.forEach(([f, m]) => { if (m) found[f] = m; });
+    setLocal(found);
+    if (Object.keys(found).length) return;
     const res = await submit.run(() =>
       TeacherApi.createAssignment({
         class_id: classId,
@@ -63,7 +76,7 @@ export const TeacherCreateAssignmentScreen: React.FC<{ navigation: any; route: a
   };
 
   const generic =
-    submit.error && !['class_id', 'subject_id', 'title', 'description', 'attachment_url', 'due_date', 'max_marks'].some(f => e(f))
+    submit.error && !Object.keys(local).length && !['class_id', 'subject_id', 'title', 'description', 'attachment_url', 'due_date', 'max_marks'].some(f => e(f))
       ? submit.error
       : null;
 
@@ -87,11 +100,11 @@ export const TeacherCreateAssignmentScreen: React.FC<{ navigation: any; route: a
             </>
           )}
 
-          <AuthField label={t('TITLE')} icon="clipboard" value={title} onChangeText={setTitle} placeholder={t('e.g. Chapter 4 worksheet')} autoCapitalize="sentences" autoCorrect error={e('title')} />
-          <AuthField label={t('DESCRIPTION (OPTIONAL)')} icon="edit" value={description} onChangeText={setDescription} multiline autoCorrect error={e('description')} />
-          <AuthField label={t('DUE DATE (OPTIONAL, YYYY-MM-DD)')} icon="calendar" value={dueDate} onChangeText={setDueDate} placeholder="2026-11-15" keyboardType="numbers-and-punctuation" autoCapitalize="none" error={e('due_date')} />
+          <AuthField label={t('TITLE')} icon="clipboard" value={title} onChangeText={setTitle} placeholder={t('e.g. Chapter 4 worksheet')} maxLength={LIMITS.assignmentTitle} autoCapitalize="sentences" autoCorrect error={e('title')} />
+          <AuthField label={t('DESCRIPTION (OPTIONAL)')} icon="edit" value={description} onChangeText={setDescription} multiline maxLength={LIMITS.assignmentDescription} autoCorrect error={e('description')} />
+          <AuthField label={t('DUE DATE (OPTIONAL, YYYY-MM-DD)')} icon="calendar" value={dueDate} onChangeText={setDueDate} maxLength={LIMITS.date} placeholder="2026-11-15" keyboardType="numbers-and-punctuation" autoCapitalize="none" error={e('due_date')} />
           <NumberField label={t('MAX MARKS')} icon="star" value={maxMarks} onChangeText={setMaxMarks} maxLength={4} error={e('max_marks')} />
-          <AuthField label={t('ATTACHMENT LINK (OPTIONAL)')} icon="document" value={attachment} onChangeText={setAttachment} placeholder="https://" keyboardType="url" autoCapitalize="none" error={e('attachment_url')} />
+          <AuthField label={t('ATTACHMENT LINK (OPTIONAL)')} icon="document" value={attachment} onChangeText={setAttachment} maxLength={LIMITS.url} placeholder="https://" keyboardType="url" autoCapitalize="none" error={e('attachment_url')} />
 
           {generic ? <Text style={kit.errorText}>{generic}</Text> : null}
           <View style={{ marginTop: 8 }}>

@@ -18,6 +18,8 @@ import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { TeacherApi } from '../../api';
 import type { StudentAccountStatus, StudentFormInput } from '../../api/endpoints/teacher';
 import { useT } from '../../i18n';
+import { PasswordChecklist } from '../../components/common/PasswordChecklist';
+import { LIMITS, checkDob, checkEmail, checkNewPassword, checkPhone, maxLen, required } from '../../utils/inputLimits';
 import { TeacherScreen, ChoiceRow, FieldLabel, kit, fieldErr } from './teacherKit';
 
 type Gender = NonNullable<StudentFormInput['gender']>;
@@ -68,9 +70,22 @@ export const TeacherStudentFormScreen: React.FC<{ navigation: any; route: any }>
     setStatus(s.status);
   }, [profile.data]);
 
-  const e = (f: string) => fieldErr(save.errorObject, f) ?? fieldErr(statusAction.errorObject, f);
+  const [local, setLocal] = useState<Record<string, string>>({});
+  const e = (f: string) => local[f] ?? fieldErr(save.errorObject, f) ?? fieldErr(statusAction.errorObject, f);
 
   const onSave = async () => {
+    const found: Record<string, string> = {};
+    const checks: [string, string | null][] = [
+      ['name', required(name) ?? maxLen(name.trim(), LIMITS.nameProfile)],
+      ['roll_no', maxLen(roll.trim(), LIMITS.rollNoTeacher)],
+      ['email', checkEmail(email, LIMITS.emailRoster, { required: false })],
+      ['phone', checkPhone(phone, { required: false })],
+      ['dob', checkDob(dob)],
+      ['password', password ? checkNewPassword(password) : null],
+    ];
+    checks.forEach(([f, m]) => { if (m) found[f] = m; });
+    setLocal(found);
+    if (Object.keys(found).length) return;
     const input: StudentFormInput = {
       name: name.trim(),
       roll_no: roll.trim() || null,
@@ -159,7 +174,7 @@ export const TeacherStudentFormScreen: React.FC<{ navigation: any; route: any }>
         <ScrollView contentContainerStyle={kit.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {banner ? <FormBanner message={banner} /> : null}
 
-          <NameField label={t('FULL NAME')} value={name} onChangeText={setName} placeholder={t('e.g. Aarav Sharma')} error={e('name')} />
+          <NameField label={t('FULL NAME')} value={name} onChangeText={setName} placeholder={t('e.g. Aarav Sharma')} maxLength={LIMITS.nameProfile} error={e('name')} />
           <AuthField
             label={t('ROLL NO (OPTIONAL)')}
             icon="user"
@@ -167,10 +182,10 @@ export const TeacherStudentFormScreen: React.FC<{ navigation: any; route: any }>
             onChangeText={setRoll}
             placeholder="09A44"
             autoCapitalize="characters"
-            maxLength={30}
+            maxLength={LIMITS.rollNoTeacher}
             error={e('roll_no')}
           />
-          <EmailField label={t('EMAIL (OPTIONAL)')} value={email} onChangeText={setEmail} placeholder="name@example.com" error={e('email')} />
+          <EmailField label={t('EMAIL (OPTIONAL)')} value={email} onChangeText={setEmail} placeholder="name@example.com" maxLength={LIMITS.emailRoster} error={e('email')} />
           <PhoneField label={t('PHONE (OPTIONAL)')} value={phone} onChangeText={setPhone} placeholder="98765 43210" error={e('phone')} />
 
           <FieldLabel error={e('gender')}>{t('GENDER')}</FieldLabel>
@@ -204,8 +219,11 @@ export const TeacherStudentFormScreen: React.FC<{ navigation: any; route: any }>
             secureTextEntry
             autoCapitalize="none"
             autoComplete="off"
+            textContentType="newPassword"
+            maxLength={LIMITS.passwordNew}
             error={e('password')}
           />
+          <PasswordChecklist value={password} />
           {!editing ? (
             <Text style={kit.muted}>{t('A school login username is generated automatically. The grade is set from this class.')}</Text>
           ) : null}

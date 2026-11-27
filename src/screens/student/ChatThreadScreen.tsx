@@ -11,6 +11,8 @@ import { ChatApi, ApiError } from '../../api';
 import type { ApiChatMessage, ApiChatPartner } from '../../api';
 import { chatDayLabel } from './chatDay';
 import { useT } from '../../i18n';
+import { LIMITS } from '../../utils/inputLimits';
+import { CharCount } from '../../components/common/CharCount';
 
 const initials = (name: string) =>
   name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
@@ -126,6 +128,7 @@ export const ChatThreadScreen: React.FC<{ navigation: any; route: any }> = ({ na
           <View style={styles.inputBar}>
             <TextInput
               style={styles.input}
+              maxLength={LIMITS.chatMessage}
               placeholder={t('Type a message…')}
               placeholderTextColor={Colors.text3}
               value={input}
@@ -141,6 +144,7 @@ export const ChatThreadScreen: React.FC<{ navigation: any; route: any }> = ({ na
               {sending ? <ActivityIndicator color="#fff" size="small" /> : <Icon name="send" size={18} color="#fff" />}
             </TouchableOpacity>
           </View>
+          <CharCount value={input} max={LIMITS.chatMessage} />
         </KeyboardAvoidingView>
       )}
     </SafeAreaView>

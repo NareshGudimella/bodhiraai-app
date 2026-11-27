@@ -17,6 +17,7 @@ import { FormBanner } from '../../components/common/FormBanner';
 import { Avatar } from '../../components/common/Avatar';
 import { useAvatarPicker } from '../../hooks/useAvatarPicker';
 import { useT } from '../../i18n';
+import { LIMITS } from '../../utils/inputLimits';
 
 export const TeacherEditProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user } = useAuth();
@@ -56,7 +57,7 @@ export const TeacherEditProfileScreen: React.FC<{ navigation: any }> = ({ naviga
 
       <ScrollView style={styles.sheet} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {bannerError ? <FormBanner message={bannerError} /> : null}
-        <NameField label={t('FULL NAME')} value={name} onChangeText={setName} placeholder={t('Your name')} error={fieldError('name')} />
+        <NameField label={t('FULL NAME')} value={name} onChangeText={setName} placeholder={t('Your name')} maxLength={LIMITS.nameProfile} error={fieldError('name')} />
         <EmailField label={t('EMAIL ADDRESS')} value={user?.email ?? ''} editable={false} placeholder="you@school.edu" />
         <PhoneField label={t('MOBILE NUMBER')} value={phone} onChangeText={setPhone} placeholder="98765 43210" error={fieldError('phone')} />
 

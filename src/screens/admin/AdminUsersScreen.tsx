@@ -16,6 +16,7 @@ import { BoldIcon as Icon } from '../../components/common/BoldIcon';
 import { useApi } from '../../hooks/useApi';
 import { AdminApi, type ApiAdminUser, type ManagedUserRole } from '../../api/endpoints/admin';
 import { useT } from '../../i18n';
+import { LIMITS } from '../../utils/inputLimits';
 
 const ROLES: ManagedUserRole[] = ['student', 'teacher', 'parent'];
 const PER_PAGE = 100;
@@ -97,7 +98,7 @@ export const AdminUsersScreen: React.FC<{ navigation: any }> = ({ navigation }) 
               autoCorrect={false}
               autoCapitalize="none"
               returnKeyType="search"
-              maxLength={120}
+              maxLength={LIMITS.search}
             />
           </View>
         </Entrance>
