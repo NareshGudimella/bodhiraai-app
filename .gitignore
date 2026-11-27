@@ -75,3 +75,7 @@ yarn-error.log
 !.yarn/versions
 *.mp4
 *.mp4
+
+# Stale/generated JS bundle (release builds generate their own via the Gradle react plugin)
+android/app/src/main/assets/index.android.bundle
+android/app/src/main/assets/*.bundle

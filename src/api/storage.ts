@@ -46,6 +46,18 @@ try {
 /** Legacy AsyncStorage key; the token now lives in the Keychain / Keystore. */
 const TOKEN_KEY = '@bodhira/token';
 const USER_KEY = '@bodhira/user';
+/** Lives in AsyncStorage, which is wiped on uninstall (the iOS Keychain is not). */
+const LAUNCHED_KEY = '@bodhira/launched';
+
+/** Only what the start screens need; PII (email, phone, dob, gender, avatar URL) is never persisted. */
+const CACHED_USER_FIELDS = ['id', 'name', 'role', 'role_label', 'locale', 'grade', 'status', 'school', 'plan', 'visibility'];
+
+function pickCachedUser(user: unknown): Record<string, unknown> {
+  const src = (user ?? {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const k of CACHED_USER_FIELDS) if (k in src) out[k] = src[k];
+  return out;
+}
 
 const KEYCHAIN_SERVICE = 'com.bodhira.auth';
 const KEYCHAIN_OPTIONS = { service: KEYCHAIN_SERVICE } as const;
@@ -71,6 +83,21 @@ async function writeKeychainToken(token: string): Promise<boolean> {
 }
 
 export const Storage = {
+  /**
+   * iOS keeps Keychain items across uninstall. On the first launch after a
+   * (re)install, drop any token left behind. An existing install upgrading to
+   * this version still has its cached user, so it is not signed out.
+   */
+  async resetKeychainOnFirstLaunch(): Promise<void> {
+    try {
+      if (await store.getItem(LAUNCHED_KEY)) return;
+      if (!(await store.getItem(USER_KEY))) await Keychain.resetGenericPassword(KEYCHAIN_OPTIONS);
+      await store.setItem(LAUNCHED_KEY, '1');
+    } catch {
+      /* best-effort */
+    }
+  },
+
   /**
    * The bearer token, from the Keychain (iOS) / Keystore-backed storage
    * (Android). A token left in AsyncStorage by an older version is moved into
@@ -110,7 +137,8 @@ export const Storage = {
   async getUser<T>(): Promise<T | null> {
     try {
       const raw = await store.getItem(USER_KEY);
-      return raw ? (JSON.parse(raw) as T) : null;
+      // Re-sanitise: an older version cached the full profile.
+      return raw ? (pickCachedUser(JSON.parse(raw)) as T) : null;
     } catch {
       return null;
     }
@@ -118,7 +146,7 @@ export const Storage = {
 
   async setUser(user: unknown): Promise<void> {
     try {
-      await store.setItem(USER_KEY, JSON.stringify(user));
+      await store.setItem(USER_KEY, JSON.stringify(pickCachedUser(user)));
     } catch {
       /* best-effort */
     }

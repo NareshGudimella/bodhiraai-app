@@ -201,6 +201,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // verify it against /auth/me.
   useEffect(() => {
     (async () => {
+      await Storage.resetKeychainOnFirstLaunch();
       const stored = await Storage.getToken();
       if (!stored) {
         if (mounted.current) setStatus('unauthenticated');

@@ -51,6 +51,23 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     self.window = window
     factory.startReactNative(withModuleName: "bodhira", in: window, launchOptions: nil)
   }
+
+  // Privacy cover: hides app content in the app-switcher snapshot.
+  private var privacyCover: UIView?
+
+  func sceneWillResignActive(_ scene: UIScene) {
+    guard privacyCover == nil, let window = window else { return }
+    let cover = UIView(frame: window.bounds)
+    cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    cover.backgroundColor = .systemBackground
+    window.addSubview(cover)
+    privacyCover = cover
+  }
+
+  func sceneDidBecomeActive(_ scene: UIScene) {
+    privacyCover?.removeFromSuperview()
+    privacyCover = nil
+  }
 }
 
 class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
