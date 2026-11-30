@@ -3,6 +3,7 @@
  * the ones this school uses. Turning one on makes its subjects visible to the
  * school's students and in the content library; turning it off hides them.
  * Wired to GET /admin/syllabi and POST /admin/syllabi/:id/toggle.
+ * (2026-11-29) Grouped by board, with how many of each board's curricula are in use.
  */
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Alert } from 'react-native';
@@ -60,7 +61,12 @@ export const AdminCurriculaScreen: React.FC<{ navigation: any }> = ({ navigation
         <>
           <Text style={styles.hint}>{t('Turn on the curricula your school follows. Their subjects become visible to your students and appear under Content.')}</Text>
           <FormBanner message={toggle.error} />
-          {data.syllabi.map((s, i) => {
+          {Array.from(new Set(data.syllabi.map(s => s.board))).map(b => {
+            const ofBoard = data.syllabi.filter(s => s.board === b);
+            return (
+          <React.Fragment key={b}>
+          <Text style={styles.board}>{b} · {t('{on} of {n} in use', { on: ofBoard.filter(s => opted.has(s.id)).length, n: ofBoard.length })}</Text>
+          {ofBoard.map((s, i) => {
             const on = opted.has(s.id);
             const busy = busyId === s.id;
             return (
@@ -93,6 +99,9 @@ export const AdminCurriculaScreen: React.FC<{ navigation: any }> = ({ navigation
               </Entrance>
             );
           })}
+          </React.Fragment>
+            );
+          })}
         </>
       )}
     </AdminShell>
@@ -101,6 +110,7 @@ export const AdminCurriculaScreen: React.FC<{ navigation: any }> = ({ navigation
 
 const styles = StyleSheet.create({
   flex1: { flex: 1 },
+  board: { fontSize: 13, fontWeight: '800', color: Colors.text2, marginTop: 6 },
   hint: { fontSize: 12, color: Colors.text2, lineHeight: 18 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.card, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border2, padding: 12, ...Shadow.sm },
   rowOn: { borderColor: Colors.success },

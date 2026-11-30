@@ -6,6 +6,7 @@
  * 25 per page with "Load older". Tapping a notification marks it read (optimistically)
  * and opens its in-app target from `meta` / `type` (a chat, assignments, attendance,
  * reports), falling back to its link; "Mark all" clears every unread item.
+ * 2026-11-29: All / Unread / Assignments / Grades / Other filters with unread counts, as on the web.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, RefreshControl, ActivityIndicator } from 'react-native';
@@ -41,6 +42,9 @@ const metaOf = (n: ApiNotification): Record<string, unknown> =>
   n.meta && !Array.isArray(n.meta) && typeof n.meta === 'object' ? n.meta : {};
 const numOf = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
+type Category = 'assignments' | 'grades' | 'other';
+type Counts = Partial<Record<string, { total: number; unread: number }>>;
+
 export const ParentNotificationsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { t, locale } = useT('parent');
   const { select } = useParentChild();
@@ -51,23 +55,31 @@ export const ParentNotificationsScreen: React.FC<{ navigation: any }> = ({ navig
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
+  const [onlyUnread, setOnlyUnread] = useState(false);
+  const [category, setCategory] = useState<Category | null>(null);
+  const [counts, setCounts] = useState<Counts>({});
+  const filter = { unread: onlyUnread, category };
   const alive = useRef(true);
+  // The latest page-1 request; an older one that finishes later is dropped.
+  const req = useRef(0);
   useEffect(() => () => { alive.current = false; }, []);
 
   const loadFirst = useCallback(async (isRefresh: boolean) => {
-    if (isRefresh) setRefreshing(true); else setLoading(true);
+    const id = ++req.current;
+    if (isRefresh) setRefreshing(true); else { setLoading(true); setItems([]); setMeta(null); }
     setError(null);
     try {
-      const res = await NotificationsApi.list(1);
-      if (!alive.current) return;
+      const res = await NotificationsApi.list(1, undefined, { unread: onlyUnread, category });
+      if (!alive.current || id !== req.current) return;
       setItems(res.items);
       setMeta(res.meta);
+      setCounts(res.categories ?? {});
     } catch (e) {
-      if (alive.current) setError(e instanceof Error ? e.message : translate('parent', 'Could not load notifications.'));
+      if (alive.current && id === req.current) setError(e instanceof Error ? e.message : translate('parent', 'Could not load notifications.'));
     } finally {
-      if (alive.current) { setLoading(false); setRefreshing(false); }
+      if (alive.current && id === req.current) { setLoading(false); setRefreshing(false); }
     }
-  }, []);
+  }, [onlyUnread, category]);
   useEffect(() => { void loadFirst(false); }, [loadFirst]);
 
   const page = meta?.current_page ?? 1;
@@ -77,7 +89,7 @@ export const ParentNotificationsScreen: React.FC<{ navigation: any }> = ({ navig
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
-      const res = await NotificationsApi.list(page + 1);
+      const res = await NotificationsApi.list(page + 1, undefined, filter);
       if (!alive.current) return;
       // Pages can overlap when new items arrive meanwhile: keep each id once.
       setItems(prev => [...prev, ...res.items.filter(n => !prev.some(p => p.id === n.id))]);
@@ -134,6 +146,7 @@ export const ParentNotificationsScreen: React.FC<{ navigation: any }> = ({ navig
       await NotificationsApi.markAllRead();
       setItems(prev => prev.map(n => ({ ...n, read_at: n.read_at ?? new Date().toISOString() })));
       setMeta(prev => (prev ? { ...prev, unread_count: 0 } : prev));
+      setCounts({}); // only unread counts are shown, so none now
     } catch {
       /* ignore */
     } finally {
@@ -159,13 +172,36 @@ export const ParentNotificationsScreen: React.FC<{ navigation: any }> = ({ navig
         </SafeAreaView>
       </LinearGradient>
 
+      <View style={styles.filterWrap}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+          {[
+            { key: 'all', label: t('All', { ctx: 'notification filter' }), on: !onlyUnread && !category, press: () => { setOnlyUnread(false); setCategory(null); } },
+            { key: 'unread', label: unread > 0 ? `${t('Unread')} · ${unread}` : t('Unread'), on: onlyUnread, press: () => setOnlyUnread(!onlyUnread) },
+            ...([
+              ['assignments', t('Assignments')],
+              ['grades', t('Grades')],
+              ['other', t('Other', { ctx: 'notification group' })],
+            ] as const).map(([key, label]) => {
+              const n = counts[key]?.unread ?? 0;
+              return { key, label: n > 0 ? `${label} · ${n}` : label, on: category === key, press: () => setCategory(category === key ? null : key) };
+            }),
+          ].map(c => (
+            <TouchableOpacity key={c.key} onPress={c.press} style={[styles.chip, c.on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: c.on }}>
+              <Text style={[styles.chipTxt, c.on && styles.chipTxtOn]}>{c.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+
       {loading && items.length === 0 ? (
         <View style={styles.sheet}><LoadingState /></View>
       ) : error && items.length === 0 ? (
         <View style={styles.sheet}><ErrorState message={error} onRetry={() => loadFirst(false)} /></View>
       ) : items.length === 0 ? (
         <View style={styles.sheet}>
-          <EmptyState icon="bell" title={t('You’re all caught up')} sub={t('New notifications will show up here.')} />
+          {onlyUnread || category
+            ? <EmptyState icon="bell" title={t('Nothing here')} sub={t('No notifications match this filter.')} />
+            : <EmptyState icon="bell" title={t('You’re all caught up')} sub={t('New notifications will show up here.')} />}
         </View>
       ) : (
         <ScrollView
@@ -202,7 +238,7 @@ export const ParentNotificationsScreen: React.FC<{ navigation: any }> = ({ navig
             <TouchableOpacity style={styles.moreBtn} onPress={loadMore} disabled={loadingMore} activeOpacity={0.8}>
               {loadingMore
                 ? <ActivityIndicator color={Colors.primary} />
-                : <Text style={styles.moreTxt}>{t('Load older')}</Text>}
+                : <Text style={styles.moreTxt}>{t('Load more')}</Text>}
             </TouchableOpacity>
           ) : null}
         </ScrollView>
@@ -223,8 +259,15 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '900', color: '#F5E8D0', letterSpacing: -0.4, marginTop: 8 },
   subtitle: { fontSize: 12.5, color: 'rgba(245,232,208,0.65)', marginTop: 4 },
 
-  sheet: { flex: 1, backgroundColor: Colors.bg, marginTop: -16, borderTopLeftRadius: 26, borderTopRightRadius: 26 },
-  content: { padding: 16, paddingTop: 22, gap: 8, paddingBottom: 32 },
+  // The filter bar takes the sheet's rounded top; the list sits flush under it.
+  filterWrap: { backgroundColor: Colors.bg, marginTop: -16, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 16 },
+  filters: { paddingHorizontal: 16, gap: 8 },
+  chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: Radius.full, backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border2 },
+  chipOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  chipTxt: { fontSize: 12, fontWeight: '700', color: Colors.text2 },
+  chipTxtOn: { color: Colors.brand },
+  sheet: { flex: 1, backgroundColor: Colors.bg },
+  content: { padding: 16, paddingTop: 12, gap: 8, paddingBottom: 32 },
 
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 12,

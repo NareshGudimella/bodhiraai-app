@@ -1,5 +1,5 @@
 /**
- * Parent · Reports — per-subject quiz results and lesson progress. Premium hero
+ * Parent · Reports — per-subject test results ("Tests" in the UI since 2026-11-29) and lesson progress. Premium hero
  * with the overall-average ring.
  *
  * Live data: ParentApi.performance(studentId). The student id comes from a
@@ -36,8 +36,8 @@ const ratingLabel = (t: ReturnType<typeof useT>['t'], r: ParentRating): string =
   r === 'strong' ? t('Strong', { ctx: 'subject performance rating' }) : r === 'fair' ? t('Fair', { ctx: 'subject performance rating' }) : t('Weak', { ctx: 'subject performance rating' });
 
 const heroSub = (t: ReturnType<typeof useT>['t'], s: number, q: number): string => {
-  if (s === 1) return q === 1 ? t('Average quiz score across {s} subject and {q} quiz.', { s, q }) : t('Average quiz score across {s} subject and {q} quizzes.', { s, q });
-  return q === 1 ? t('Average quiz score across {s} subjects and {q} quiz.', { s, q }) : t('Average quiz score across {s} subjects and {q} quizzes.', { s, q });
+  if (s === 1) return q === 1 ? t('Average test score across {s} subject and {q} test.', { s, q }) : t('Average test score across {s} subject and {q} tests.', { s, q });
+  return q === 1 ? t('Average test score across {s} subjects and {q} test.', { s, q }) : t('Average test score across {s} subjects and {q} tests.', { s, q });
 };
 
 export const ParentReportsScreen: React.FC<{ navigation: any; route?: any }> = ({ route }) => {
@@ -80,7 +80,7 @@ export const ParentReportsScreen: React.FC<{ navigation: any; route?: any }> = (
             </CircularProgress>
             <View style={styles.heroInfo}>
               <Text style={styles.heroInfoTitle}>{t('Overall average')}</Text>
-              <Text style={styles.heroInfoSub}>{data ? heroSub(t, data.subjects.length, data.quizzesTotal) : t('Average quiz score across all subjects.')}</Text>
+              <Text style={styles.heroInfoSub}>{data ? heroSub(t, data.subjects.length, data.quizzesTotal) : t('Average test score across all subjects.')}</Text>
             </View>
           </Entrance>
         </SafeAreaView>
@@ -105,7 +105,7 @@ export const ParentReportsScreen: React.FC<{ navigation: any; route?: any }> = (
           <Entrance index={0}><Text style={styles.sectionTitle}>{t('Subjects')}</Text></Entrance>
           {data.subjects.length === 0 ? (
             <Entrance index={1}>
-              <EmptyState icon="clipboard" title={t('No quiz results yet')} sub={t('Subject results appear once your child attempts quizzes.')} />
+              <EmptyState icon="clipboard" title={t('No test results yet')} sub={t('Subject results appear once your child takes tests.')} />
             </Entrance>
           ) : (
             <Entrance index={1} style={styles.gradesCard}>

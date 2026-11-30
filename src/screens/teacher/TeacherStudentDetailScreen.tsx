@@ -1,6 +1,6 @@
 /**
  * Teacher · Student detail — a student's stats, subject performance, recent
- * lessons and quizzes, AI tutor activity and parents (with chat / call / email).
+ * lessons and tests, AI tutor activity and parents (with chat / call / email).
  * Wired to GET /teacher/students/{id} via TeacherApi.student() and
  * POST /chat/with-parent/{id} via ChatApi.startWithParent().
  * Route params: { studentId: number; name?: string }.
@@ -92,7 +92,7 @@ export const TeacherStudentDetailScreen: React.FC<{ navigation: any; route: any 
           {/* Stats */}
           <View style={styles.tiles}>
             <Tile value={`${st.attendancePercent}%`} label={t('Attendance')} note={st.attendancePercent >= 75 ? t('Good standing') : t('Below 75%')} color={st.attendancePercent >= 75 ? Colors.success : Colors.danger} />
-            <Tile value={`${st.avgQuizPercent}%`} label={t('Avg quiz')} note={st.quizzesAttempted === 1 ? t('{n} quiz', { n: st.quizzesAttempted }) : t('{n} quizzes', { n: st.quizzesAttempted })} />
+            <Tile value={`${st.avgQuizPercent}%`} label={t('Avg test')} note={st.quizzesAttempted === 1 ? t('{n} test', { n: st.quizzesAttempted }) : t('{n} tests', { n: st.quizzesAttempted })} />
             <Tile value={String(st.lessonsCompleted)} label={t('Lessons done')} note={t('{n} started', { n: st.lessonsStarted })} />
             <Tile value={String(st.pendingAssignments)} label={t('Pending work')} note={st.pendingAssignments > 0 ? t('Needs attention') : t('All caught up')} color={st.pendingAssignments > 0 ? Colors.warning : undefined} />
           </View>
@@ -103,7 +103,7 @@ export const TeacherStudentDetailScreen: React.FC<{ navigation: any; route: any 
             {data.overallAvg > 0 ? <Text style={kit.muted}>{t('Overall {n}%', { n: data.overallAvg })}</Text> : null}
           </View>
           {data.subjects.length === 0 ? (
-            <Text style={kit.muted}>{t('No quiz attempts yet.')}</Text>
+            <Text style={kit.muted}>{t('No test attempts yet.')}</Text>
           ) : (
             data.subjects.map(r => (
               <View key={r.id} style={kit.card}>
@@ -154,9 +154,9 @@ export const TeacherStudentDetailScreen: React.FC<{ navigation: any; route: any 
           )}
 
           {/* Recent quizzes */}
-          <Text style={kit.sectionTitle}>{t('Recent quiz scores')}</Text>
+          <Text style={kit.sectionTitle}>{t('Recent test scores')}</Text>
           {data.recentQuizzes.length === 0 ? (
-            <Text style={kit.muted}>{t('No quizzes taken yet.')}</Text>
+            <Text style={kit.muted}>{t('No tests taken yet.')}</Text>
           ) : (
             data.recentQuizzes.map((q, i) => (
               <View key={i} style={[kit.card, styles.rowTop]}>

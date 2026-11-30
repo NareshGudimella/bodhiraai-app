@@ -180,7 +180,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
     const remaining = questions.length - answeredCount;
     if (remaining > 0) {
       Alert.alert(
-        t('Submit quiz?'),
+        t('Submit test?'),
         remaining === 1
           ? t('You have 1 unanswered question. Submit anyway?')
           : t('You have {n} unanswered questions. Submit anyway?', { n: remaining }),
@@ -190,7 +190,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
         ],
       );
     } else {
-      Alert.alert(t('Submit quiz?'), t('You can’t change answers after submitting.'), [
+      Alert.alert(t('Submit test?'), t('You can’t change answers after submitting.'), [
         { text: t('Review', { ctx: 'button: go back and check answers' }), style: 'cancel' },
         { text: t('Submit', { ctx: 'button: hand in the quiz' }), onPress: () => void doSubmit() },
       ]);
@@ -198,7 +198,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
   };
 
   const confirmExit = () => {
-    Alert.alert(t('Leave quiz?'), t('Your answers are saved, but the attempt stays in progress.'), [
+    Alert.alert(t('Leave test?'), t('Your answers are saved, but the attempt stays in progress.'), [
       { text: t('Stay'), style: 'cancel' },
       { text: t('Leave'), style: 'destructive', onPress: () => navigation.goBack() },
     ]);
@@ -224,7 +224,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
   if (questions.length === 0) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-        <EmptyState icon="edit" title={t('No questions')} sub={t('This quiz has no questions to attempt.')} />
+        <EmptyState icon="edit" title={t('No questions')} sub={t('This test has no questions to attempt.')} />
       </SafeAreaView>
     );
   }
@@ -307,7 +307,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
         </TouchableOpacity>
         <View style={styles.topCenter}>
           <Text style={styles.quizLabel} numberOfLines={1}>
-            {data?.title ?? title ?? t('Quiz')}
+            {data?.title ?? title ?? t('Test')}
           </Text>
           <ProgressBar
             value={Math.round(((index + 1) / questions.length) * 100)}
@@ -442,7 +442,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
                 </View>
               ) : null}
             </View>
-            <Button label={t('Submit quiz')} variant="primary" onPress={() => { setPadOpen(false); confirmSubmit(); }} />
+            <Button label={t('Submit test')} variant="primary" onPress={() => { setPadOpen(false); confirmSubmit(); }} />
           </View>
         </TouchableOpacity>
       </Modal>

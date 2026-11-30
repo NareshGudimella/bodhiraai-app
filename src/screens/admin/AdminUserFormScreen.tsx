@@ -18,7 +18,8 @@ import { BoldIcon as Icon } from '../../components/common/BoldIcon';
 import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { AdminApi, type ApiAdminSeats, type ApiAdminUserDetail, type ManagedUserRole } from '../../api/endpoints/admin';
-import { AdminShell, ChipPicker, fieldError, useRoleLabel } from './AdminShell';
+import { AdminShell, ChipPicker, fieldError, useBranches, useRoleLabel } from './AdminShell';
+import { useAuth } from '../../context/AuthContext';
 import { Colors } from '../../theme';
 import { useT } from '../../i18n';
 import { PasswordChecklist } from '../../components/common/PasswordChecklist';
@@ -51,7 +52,7 @@ export const AdminUserFormScreen: React.FC<Props> = ({ navigation, route }) => {
 /** Seats used vs the cap for the role being created (students and teachers only). */
 const SeatNote: React.FC<{ role: ManagedUserRole; seats: ApiAdminSeats | null | undefined }> = ({ role, seats }) => {
   const { t, locale } = useT('admin');
-  if (!seats || role === 'parent') return null;
+  if (!seats || role === 'parent' || role === 'branch_manager') return null;
   const used = role === 'student' ? seats.students_used : seats.teachers_used;
   const max = role === 'student' ? seats.students_max : seats.teachers_max;
   const n = (v: number) => v.toLocaleString(locale);
@@ -77,6 +78,12 @@ const UserForm: React.FC<{
   const roleLabel = useRoleLabel();
   const editing = !!initial;
   const role = (initial?.role as ManagedUserRole | null) ?? createRole;
+  const { user } = useAuth();
+  const isBranchManager = role === 'branch_manager';
+  // Only an institution admin picks a branch; a branch manager's users go to its own branch.
+  const { branches } = useBranches(isBranchManager);
+  const [branchId, setBranchId] = useState(initial?.branch_id != null ? String(initial.branch_id) : '');
+  const showBranch = user?.role === 'admin' && branches.length > 0;
   const seats = useApi(signal => (editing ? Promise.resolve(null) : AdminApi.seats(signal)), [editing]);
 
   const [name, setName] = useState(initial?.name ?? '');
@@ -100,7 +107,8 @@ const UserForm: React.FC<{
     { value: 'female', label: t('Female') },
     { value: 'other', label: t('Other', { ctx: 'gender' }) },
   ];
-  const addLabel = role === 'student' ? t('Add student') : role === 'teacher' ? t('Add teacher') : t('Add parent');
+  const addLabel =
+    role === 'student' ? t('Add student') : role === 'teacher' ? t('Add teacher') : role === 'branch_manager' ? t('Add branch manager') : t('Add parent');
   const statusLabel = status === 'active' ? t('Active', { ctx: 'user account status' }) : t('Inactive', { ctx: 'user account status' });
 
   const submit = async () => {
@@ -112,6 +120,7 @@ const UserForm: React.FC<{
       ['username', !editing && username.trim() && !USERNAME_RE.test(username.trim()) ? t('Use letters, numbers, dots, dashes and underscores only.') : null],
       ['grade', maxLen(grade.trim(), LIMITS.grade)],
       ['dob', checkDob(dob)],
+      ['branch_id', isBranchManager && showBranch && !branchId ? t('Choose a branch for the Branch Manager.') : null],
       ['password', !editing || password ? checkNewPassword(password) : null],
     ];
     checks.forEach(([f, m]) => { if (m) found[f] = m; });
@@ -125,6 +134,7 @@ const UserForm: React.FC<{
       gender,
       grade: role === 'student' ? grade.trim() : '',
       dob: dob.trim(),
+      ...(showBranch ? { branch_id: branchId ? Number(branchId) : null } : {}),
     };
     const done = await save.run(() =>
       initial
@@ -182,6 +192,15 @@ const UserForm: React.FC<{
             autoCapitalize="none"
             maxLength={LIMITS.username}
             error={err('username')}
+          />
+        )}
+        {showBranch && (
+          <ChipPicker
+            label={isBranchManager ? t('BRANCH') : t('BRANCH (OPTIONAL)')}
+            options={[...(isBranchManager ? [] : [{ value: '', label: t('None', { ctx: 'no branch chosen' }) }]), ...branches.map(b => ({ value: String(b.id), label: b.name }))]}
+            value={branchId}
+            onChange={setBranchId}
+            error={err('branch_id')}
           />
         )}
         <ChipPicker label={t('GENDER')} options={genders} value={gender} onChange={setGender} error={err('gender')} />

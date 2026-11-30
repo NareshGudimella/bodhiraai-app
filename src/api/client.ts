@@ -1,6 +1,7 @@
 import { Env } from '../config/env';
 import { resolveMock } from './mock';
 import { translate } from '../i18n';
+import { accessClaims, isExpiring } from './jwt';
 import { isTrustedForAuth } from './urls';
 import type { ApiEnvelope, ApiMeta } from './types';
 
@@ -79,12 +80,71 @@ function kindForStatus(status: number): ApiErrorKind {
 // ─────────────────────────────────────────────────────────────────────────────
 
 let authToken: string | null = null;
+/** Opaque refresh token (2026-11-29): trades for a new access token at POST /auth/refresh. */
+let refreshToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 let onSubscriptionInactive: (() => void) | null = null;
+let onTokensRefreshed: ((access: string, refresh: string) => void) | null = null;
+/** The refresh in flight, shared by every request that hit an expired access token. */
+let refreshing: Promise<boolean> | null = null;
 
-/** Set (or clear) the bearer token sent on every authenticated request. */
-export function setAuthToken(token: string | null): void {
+/**
+ * Set (or clear) the bearer token sent on every authenticated request, and the
+ * refresh token that renews it (the access token lasts 15 minutes).
+ */
+export function setAuthToken(token: string | null, refresh?: string | null): void {
   authToken = token;
+  if (refresh !== undefined) refreshToken = refresh;
+  if (token === null) refreshToken = null;
+}
+
+/**
+ * At start-up: renews an access token that has expired (or will within a minute) before it
+ * is used, instead of waiting for a 401. True when a usable token is in place; false when
+ * the session has ended. Network failures throw.
+ */
+export async function renewIfExpiring(): Promise<boolean> {
+  if (!authToken) return false;
+  if (!isExpiring(authToken)) return true;
+  return refreshSession();
+}
+
+/** The role in the current access token (only to choose screens; the API checks access). */
+export function tokenRole(): string | null {
+  return accessClaims(authToken)?.role ?? null;
+}
+
+/** Called with the new pair after a refresh, so the auth layer can store it. */
+export function setTokensRefreshedHandler(handler: ((access: string, refresh: string) => void) | null): void {
+  onTokensRefreshed = handler;
+}
+
+/**
+ * Trades the refresh token for a new access token (one refresh at a time; parallel
+ * callers share it). True when a new pair is in place; false when the session has
+ * ended (sign in again). Network failures throw, so a flaky connection never signs out.
+ */
+export function refreshSession(): Promise<boolean> {
+  if (!refreshToken) return Promise.resolve(false);
+  refreshing ??= (async () => {
+    try {
+      const res = await request<{ access_token: string; refresh_token: string }>('POST', '/auth/refresh', {
+        body: { refresh_token: refreshToken },
+        auth: false,
+        internal: true,
+      });
+      authToken = res.data.access_token;
+      refreshToken = res.data.refresh_token;
+      onTokensRefreshed?.(authToken, refreshToken);
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return false;
+      throw e;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
 }
 
 /** The current bearer token, for native downloads that bypass `fetch`. */
@@ -121,6 +181,10 @@ interface RequestOptions {
   auth?: boolean;
   /** Caller-supplied abort signal (e.g. screen unmount). */
   signal?: AbortSignal;
+  /** Already retried after a refresh (internal). */
+  retried?: boolean;
+  /** The refresh call itself: a 401 is reported to refreshSession, not as a sign-out (internal). */
+  internal?: boolean;
 }
 
 function buildUrl(path: string, query?: Query): string {
@@ -175,7 +239,7 @@ async function request<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<ApiResult<T>> {
-  const { body, query, auth = true, signal } = options;
+  const { body, query, auth = true, signal, retried = false, internal = false } = options;
 
   // UI-design mode: serve from the in-memory mock backend, no network.
   if (Env.useMock) {
@@ -192,7 +256,8 @@ async function request<T>(
   const requestUrl = buildUrl(path, query);
   // Defence in depth: the URL is always built on the API origin, but only ever
   // attach the token after an exact origin check.
-  if (auth && authToken && isTrustedForAuth(requestUrl)) headers.Authorization = `Bearer ${authToken}`;
+  const sentToken = auth ? authToken : null;
+  if (sentToken && isTrustedForAuth(requestUrl)) headers.Authorization = `Bearer ${sentToken}`;
 
   // Compose the caller's signal with an internal timeout.
   const controller = new AbortController();
@@ -241,7 +306,13 @@ async function request<T>(
   }
 
   if (!response.ok || (parsed && parsed.success === false)) {
-    if (response.status === 401) {
+    if (response.status === 401 && sentToken && !retried) {
+      // The access token expired (15 minutes) or another request already renewed it:
+      // renew once and try again. Only a refused refresh ends the session.
+      const renewed = authToken !== sentToken ? !!authToken : await refreshSession();
+      if (renewed) return request<T>(method, path, { ...options, retried: true });
+    }
+    if (response.status === 401 && !internal) {
       // Token rejected mid-session — let the auth layer tear down the session.
       onUnauthorized?.();
     }

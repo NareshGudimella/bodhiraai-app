@@ -1,5 +1,16 @@
 // Public surface of the API layer.
-export { api, ApiError, getAuthToken, setAuthToken, setUnauthorizedHandler, setSubscriptionInactiveHandler } from './client';
+export {
+  api,
+  ApiError,
+  getAuthToken,
+  refreshSession,
+  renewIfExpiring,
+  tokenRole,
+  setAuthToken,
+  setTokensRefreshedHandler,
+  setUnauthorizedHandler,
+  setSubscriptionInactiveHandler,
+} from './client';
 export type { ApiResult, ApiErrorKind } from './client';
 export { Storage } from './storage';
 export { resolveMediaUrl, authedVideoSource, isSignedFileUrl } from './media';
@@ -17,7 +28,7 @@ export { NotificationsApi } from './endpoints/notifications';
 export type { NotificationPage } from './endpoints/notifications';
 export { StudentApi } from './endpoints/student';
 export type { PickedFile } from './endpoints/student';
-export { downloadStudentReport, downloadInvoice, clearDownloadedFiles } from './download';
+export { downloadStudentReport, downloadInvoice, downloadChildReport, clearDownloadedFiles } from './download';
 export { openExternalUrl, telUrl, mailtoUrl, isSameSecureOrigin, isTrustedForAuth } from './urls';
 export { openWebPage } from './webLink';
 export { LessonsApi } from './endpoints/lessons';
@@ -44,6 +55,6 @@ export type {
 export { AdminApi } from './endpoints/admin';
 export { ChatApi } from './endpoints/chat';
 export { AccountApi } from './endpoints/account';
-export type { ProfileInput, PickedImage } from './endpoints/account';
+export type { ProfileInput, PickedImage, SignInSession } from './endpoints/account';
 
 export * from './types';

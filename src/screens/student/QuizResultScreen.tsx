@@ -42,7 +42,7 @@ export const QuizResultScreen: React.FC<Props> = ({ navigation, route }) => {
       <LinearGradient colors={['#1A0A0C', '#2A0E13', '#3D1520']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
         <SafeAreaView edges={['top']} style={styles.header}>
           <Icon name={passed ? 'trophy' : 'book'} size={52} color="#F5E8D0" style={styles.trophy} />
-          <Text style={styles.title}>{t('Quiz Complete!')}</Text>
+          <Text style={styles.title}>{t('Test complete!')}</Text>
           {quizTitle ? <Text style={styles.sub}>{quizTitle}</Text> : null}
 
           <View style={[styles.scoreCircle, { borderColor: gradeColor }]}>
@@ -107,7 +107,7 @@ export const QuizResultScreen: React.FC<Props> = ({ navigation, route }) => {
               {passed === null
                 ? t('You scored {score}/{total} ({pct}%).', { score: result.score, total: result.total_marks, pct })
                 : passed
-                ? t('Nice work — you scored {score}/{total} ({pct}%). Keep the momentum going with another quiz or revisit any tricky topics.', { score: result.score, total: result.total_marks, pct })
+                ? t('Nice work — you scored {score}/{total} ({pct}%). Keep the momentum going with another test or revisit any tricky topics.', { score: result.score, total: result.total_marks, pct })
                 : t("You scored {score}/{total} ({pct}%). Review the chapter and try again — you've got this.", { score: result.score, total: result.total_marks, pct })}
             </Text>
           </View>
@@ -155,7 +155,7 @@ export const QuizResultScreen: React.FC<Props> = ({ navigation, route }) => {
 
           <View style={styles.actions}>
             <Button
-              label={t('More quizzes')}
+              label={t('More tests')}
               variant="outline"
               fullWidth={false}
               style={styles.actionBtn}

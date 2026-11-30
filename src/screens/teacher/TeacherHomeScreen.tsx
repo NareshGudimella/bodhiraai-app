@@ -21,9 +21,10 @@ import { useAuth } from '../../context/AuthContext';
 import { initials } from '../../utils/ui';
 import { untracked, useT } from '../../i18n';
 
-// Where a tile goes. Quiz authoring and lesson upload have no teacher API
-// (quiz/content authoring is super-admin only), so those open the web-only
+// Where a tile goes. Test authoring and lesson upload have no teacher API
+// (test/content authoring is super-admin only), so those open the web-only
 // notice. There is no announcements feature on web or API, so no tile for it.
+// Live classes are not offered to teachers (2026-11-29), so no tile for them.
 type Go = { route: string; params?: object };
 interface ActionDef { icon: IconName; label: string; tint: string; go: Go }
 
@@ -46,11 +47,12 @@ export const TeacherHomeScreen: React.FC<{ navigation: any }> = ({ navigation })
     return t('GOOD EVENING');
   };
   const ACTIONS: ActionDef[] = [
-    { icon: 'attendance', label: t('Attendance'), tint: '#EDFAF4', go: { route: 'TeacherAttendance' } },
+    { icon: 'attendance', label: t('Attendance'), tint: '#EDFAF4', go: { route: 'TeacherAttendanceOverview' } },
     { icon: 'clipboard', label: t('Assignment'), tint: '#EAF2FF', go: { route: 'TeacherCreateAssignment' } },
-    { icon: 'video', label: t('Live class'), tint: '#FDF4E8', go: { route: 'TeacherLiveClasses' } },
+    { icon: 'checkmark', label: t('Grading'), tint: '#FDF4E8', go: { route: 'TeacherGrading' } },
+    { icon: 'group', label: t('All students'), tint: '#EDFAF4', go: { route: 'TeacherStudentsOverview' } },
     { icon: 'chart', label: t('Analytics'), tint: '#EAF2FF', go: { route: 'Reports' } },
-    { icon: 'edit', label: t('Create quiz'), tint: '#F3E8FF', go: { route: 'TeacherWebOnly', params: { feature: t('Create quiz'), detail: t('Quizzes are built on the web.') } } },
+    { icon: 'edit', label: t('Create test'), tint: '#F3E8FF', go: { route: 'TeacherWebOnly', params: { feature: t('Create test'), detail: t('Tests are built on the web.') } } },
     { icon: 'upload', label: t('Upload'), tint: '#EDFAF4', go: { route: 'TeacherWebOnly', params: { feature: t('Upload content'), detail: t('Lessons and files are uploaded on the web.') } } },
     // Replaces "Announce": it pointed at a web announcements feature that doesn't exist.
     { icon: 'chat', label: t('Messages'), tint: '#FFF8ED', go: { route: 'Messages' } },
@@ -99,7 +101,7 @@ export const TeacherHomeScreen: React.FC<{ navigation: any }> = ({ navigation })
               <View style={styles.statDivider} />
               <HeroStat value={String(stats?.students ?? 0)} label={t('Students', { ctx: 'number of students tile' })} />
               <View style={styles.statDivider} />
-              <HeroStat value={String(pending)} label={t('Pending', { ctx: 'submissions waiting to be graded' })} warn />
+              <HeroStat value={String(pending)} label={t('Pending', { ctx: 'submissions waiting to be graded' })} warn onPress={() => navigation.navigate('TeacherGrading')} />
             </View>
           </Entrance>
         </SafeAreaView>
@@ -119,7 +121,7 @@ export const TeacherHomeScreen: React.FC<{ navigation: any }> = ({ navigation })
           {/* Pending alert */}
           {pending > 0 && (
             <Entrance index={0}>
-              <PressableScale style={styles.alertCard} onPress={() => navigation.navigate('Content')}>
+              <PressableScale style={styles.alertCard} onPress={() => navigation.navigate('TeacherGrading')}>
                 <Pulse style={styles.alertIcon}><Icon name="clipboard" size={18} color={Colors.warning} /></Pulse>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.alertTitle}>{pending === 1 ? t('{n} assignment needs review', { n: pending }) : t('{n} assignments need review', { n: pending })}</Text>
@@ -198,7 +200,7 @@ export const TeacherHomeScreen: React.FC<{ navigation: any }> = ({ navigation })
                     : t('You have {n} ungraded submissions waiting. Grading them keeps your class analytics fresh.', { n: ungraded })
                 }
                 actions={[
-                  { label: t('Review submissions'), variant: 'primary', onPress: () => navigation.navigate('Content') },
+                  { label: t('Review submissions'), variant: 'primary', onPress: () => navigation.navigate('TeacherGrading') },
                   { label: t('Dismiss'), variant: 'gray', onPress: () => setInsightDismissed(true) },
                 ]}
               />
@@ -210,11 +212,11 @@ export const TeacherHomeScreen: React.FC<{ navigation: any }> = ({ navigation })
   );
 };
 
-const HeroStat: React.FC<{ value: string; label: string; warn?: boolean }> = ({ value, label, warn }) => (
-  <View style={styles.heroStat}>
+const HeroStat: React.FC<{ value: string; label: string; warn?: boolean; onPress?: () => void }> = ({ value, label, warn, onPress }) => (
+  <PressableScale style={styles.heroStat} onPress={onPress} disabled={!onPress}>
     <AnimatedCounter value={value} style={[styles.heroStatVal, warn && { color: Colors.warning }]} />
     <Text style={styles.heroStatLbl}>{label}</Text>
-  </View>
+  </PressableScale>
 );
 
 const styles = StyleSheet.create({

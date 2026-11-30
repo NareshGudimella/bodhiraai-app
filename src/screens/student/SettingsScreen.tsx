@@ -60,6 +60,7 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
             <Row icon="flag" label={t('Language')} value={languageLabel} onPress={() => navigation.navigate('Language')} />
             <Divider />
             <Row icon="lock" label={t('Change password')} onPress={() => navigation.navigate('ChangePassword')} />
+            <Row icon="desktop" label={t('Signed-in devices')} onPress={() => navigation.navigate('Security')} />
           </View>
         </Entrance>
 

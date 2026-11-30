@@ -12,10 +12,14 @@ import { ParentProfileScreen }    from '../screens/parent/ParentProfileScreen';
 import { ParentEditProfileScreen } from '../screens/parent/ParentEditProfileScreen';
 import { ParentNotificationsScreen } from '../screens/parent/ParentNotificationsScreen';
 import { ParentAssignmentsScreen } from '../screens/parent/ParentAssignmentsScreen';
+import { ParentProgressScreen } from '../screens/parent/ParentProgressScreen';
+import { ParentClassScreen } from '../screens/parent/ParentClassScreen';
 import { ParentChildProvider } from '../screens/parent/ParentChildContext';
 import { ChatListScreen }         from '../screens/student/ChatListScreen';
 import { ChatThreadScreen }       from '../screens/student/ChatThreadScreen';
 import { LanguageScreen }         from '../screens/student/LanguageScreen';
+import { SecurityScreen } from '../screens/misc/SecurityScreen';
+import { ChangePasswordScreen } from '../screens/student/ChangePasswordScreen';
 
 // ── Parent tabs ───────────────────────────────────────────────────────────────
 const Tab = createBottomTabNavigator();
@@ -48,7 +52,12 @@ export const ParentNavigator = () => (
       <Stack.Screen name="ParentEditProfile" component={ParentEditProfileScreen} />
       <Stack.Screen name="ParentNotifications" component={ParentNotificationsScreen} />
       <Stack.Screen name="ParentAssignments" component={ParentAssignmentsScreen} />
+      {/* 2026-11-29: child Progress and Class & teachers, as the web child tabs. */}
+      <Stack.Screen name="ParentProgress" component={ParentProgressScreen} />
+      <Stack.Screen name="ParentClass" component={ParentClassScreen} />
       <Stack.Screen name="Language" component={LanguageScreen} />
+      <Stack.Screen name="Security" component={SecurityScreen} />
+      <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
     </Stack.Navigator>
   </ParentChildProvider>
 );

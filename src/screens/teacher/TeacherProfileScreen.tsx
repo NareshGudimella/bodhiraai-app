@@ -92,18 +92,27 @@ export const TeacherProfileScreen: React.FC<{ navigation: any }> = ({ navigation
           )}
         </Entrance>
 
+        {/* Teaching (2026-11-29) */}
+        <Entrance index={3} style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('Teaching')}</Text>
+          <SettingRow icon="checkmark" label={t('Grading')} sub={t('Hand-ins across your assignments')} onPress={() => navigation.navigate('TeacherGrading')} />
+          <SettingRow icon="group" label={t('All students')} sub={t('Standing across your classes')} onPress={() => navigation.navigate('TeacherStudentsOverview')} />
+          <SettingRow icon="attendance" label={t('Attendance')} sub={t("Today's registers by class")} onPress={() => navigation.navigate('TeacherAttendanceOverview')} />
+        </Entrance>
+
         {/* Account */}
         <Entrance index={3} style={styles.section}>
           <Text style={styles.sectionTitle}>{t('Account')}</Text>
           <SettingRow icon="user" label={t('Personal details')} sub={t('Name, phone and photo')} onPress={() => navigation.navigate('TeacherEditProfile')} />
           <SettingRow icon="flag" label={t('Language', { ctx: 'app display language setting' })} sub={languageLabel} onPress={() => navigation.navigate('Language')} />
-          <SettingRow icon="bell" label={t('Notifications')} sub={t('Submissions, live classes, reminders')} onPress={() => navigation.navigate('Notifications')} />
+          <SettingRow icon="bell" label={t('Notifications')} sub={t('Submissions and reminders')} onPress={() => navigation.navigate('Notifications')} />
+          <SettingRow icon="lock" label={t('Security')} sub={t('Password and signed-in devices')} onPress={() => navigation.navigate('Security')} />
         </Entrance>
 
         {/* Support */}
         <Entrance index={4} style={styles.section}>
           <Text style={styles.sectionTitle}>{t('Support')}</Text>
-          <SettingRow icon="help" label={t('Help & support')} onPress={() => openExternalUrl(`${Env.webOrigin}/help`)} />
+          <SettingRow icon="help" label={t('Help & support')} onPress={() => openExternalUrl(`${Env.webOrigin}/faq`)} />
           <SettingRow icon="document" label={t('Terms & policies')} onPress={() => openExternalUrl(`${Env.webOrigin}/terms`)} />
         </Entrance>
 

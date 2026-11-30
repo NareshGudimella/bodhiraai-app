@@ -13,9 +13,12 @@ import {
   AuthApi,
   clearDownloadedFiles,
   getAuthToken,
+  renewIfExpiring,
   setAuthToken,
+  setTokensRefreshedHandler,
   setUnauthorizedHandler,
   Storage,
+  tokenRole,
   type ApiUser,
   type AuthPayload,
   type LoginInput,
@@ -28,15 +31,20 @@ import { useLanguage } from './LanguageContext';
 import type { RegisterStudentInput } from '../api/endpoints/auth';
 import { translate } from '../i18n';
 
-type AuthStatus = 'booting' | 'authenticated' | 'unauthenticated';
+/**
+ * `offline` (2026-11-29): signed in, but the account couldn't be loaded (no connection,
+ * server down). The session is kept; the app shows a retry screen and tries again.
+ */
+type AuthStatus = 'booting' | 'authenticated' | 'unauthenticated' | 'offline';
 
 /**
  * Every role except Bodhira's own staff may sign in to the app: students,
- * teachers, parents and School Admins (`admin`). Super Admin, content managers
- * and web admins run the platform and the website CMS on the web, so they are
- * not allowed to hold a session in the app.
+ * teachers, parents, Institution Admins (`admin`) and Branch Managers
+ * (`branch_manager`). Super Admin, content managers, sales, accounts and SEO
+ * run the platform and the website on the web, so they are not allowed to hold
+ * a session in the app.
  */
-const MOBILE_ROLES: ReadonlyArray<Role> = ['student', 'teacher', 'parent', 'admin'];
+const MOBILE_ROLES: ReadonlyArray<Role> = ['student', 'teacher', 'parent', 'admin', 'branch_manager'];
 export const isMobileRole = (role?: Role | null): boolean => !!role && MOBILE_ROLES.includes(role);
 
 
@@ -60,6 +68,8 @@ interface AuthContextValue {
   refresh(): Promise<void>;
   /** Patch the in-memory user (e.g. after editing the profile). */
   setUser(user: ApiUser): void;
+  /** Try loading the account again (the offline screen's Retry). */
+  retry(): Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -68,11 +78,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [status, setStatus] = useState<AuthStatus>('booting');
   const [user, setUserState] = useState<ApiUser | null>(null);
   const [token, setTokenState] = useState<string | null>(null);
-  /**
-   * True while the session comes from the device cache and `/auth/me` hasn't
-   * confirmed it yet (offline, timeout, 5xx, 429 on cold start).
-   */
-  const [unverified, setUnverified] = useState(false);
   const mounted = useRef(true);
   const { applyAccountLocale } = useLanguage();
 
@@ -85,14 +90,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   /** Commit a fresh auth payload to memory, the client, and persistent storage. */
   const applySession = useCallback(async (payload: AuthPayload & { token: string }) => {
-    setAuthToken(payload.token);
-    await Storage.setToken(payload.token);
-    await Storage.setUser(payload.user);
+    setAuthToken(payload.token, payload.refresh_token ?? null);
+    await Storage.setToken(payload.token, payload.refresh_token ?? null);
     if (!mounted.current) return;
     setTokenState(payload.token);
     setUserState(payload.user);
     setStatus('authenticated');
-    setUnverified(false);
     applyAccountLocale(payload.user.locale);
   }, [applyAccountLocale]);
 
@@ -138,7 +141,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setTokenState(null);
     setUserState(null);
     setStatus('unauthenticated');
-    setUnverified(false);
   }, []);
 
   // A 401 mid-session means the token expired, was revoked, or the account was
@@ -155,85 +157,82 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => setUnauthorizedHandler(null);
   }, [clearSession]);
 
-  const verifying = useRef(false);
+  // 2026-11-29: the client renews the 15-minute access token itself; keep the new pair.
+  useEffect(() => {
+    setTokensRefreshedHandler((access, refresh) => {
+      void Storage.setToken(access, refresh);
+      if (mounted.current) setTokenState(access);
+    });
+    return () => setTokensRefreshedHandler(null);
+  }, []);
+
+  const loading = useRef(false);
 
   /**
-   * Verify the stored token against /auth/me. Only a 401 ends the session
-   * (the 401 handler clears it); any other failure (offline, timeout, 5xx,
-   * 429, ...) keeps the cached user and token and returns false so the caller
-   * can try again later. (not in legacy: offline-tolerant start)
+   * Loads the signed-in account from the API (2026-11-29: nothing about the user is kept on
+   * the device). Renews the access token first if it has expired, then reads /auth/me.
+   * Only a refused session signs out; no connection or a server error keeps the session
+   * and shows the offline screen (status `offline`), which retries.
    */
-  const verifySession = useCallback(
-    async (storedToken: string): Promise<boolean> => {
-      if (verifying.current) return false;
-      verifying.current = true;
-      try {
-        const fresh = await AuthApi.me();
-        if (!mounted.current) return true;
-        // A web-only role (Super Admin / staff) must not hold a mobile session.
-        if (!isMobileRole(fresh.role)) {
-          await clearSession();
-          return true;
-        }
-        setTokenState(storedToken);
-        setUserState(fresh);
-        await Storage.setUser(fresh);
-        setStatus('authenticated');
-        setUnverified(false);
-        // The language saved on the account wins over the device's last choice.
-        applyAccountLocale(fresh.locale);
-        return true;
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          // Invalid/expired token (the 401 handler has usually cleared it already).
-          await clearSession();
-          return true;
-        }
-        return false;
-      } finally {
-        verifying.current = false;
+  const loadSession = useCallback(async (): Promise<void> => {
+    if (loading.current) return;
+    loading.current = true;
+    try {
+      // A web-only role (Super Admin / staff) never gets a mobile session: known from the token.
+      const role = tokenRole();
+      if (role && !isMobileRole(role as Role)) {
+        await clearSession();
+        return;
       }
-    },
-    [applyAccountLocale, clearSession],
-  );
+      if (!(await renewIfExpiring())) {
+        await clearSession();
+        return;
+      }
+      const fresh = await AuthApi.me();
+      if (!mounted.current) return;
+      if (!isMobileRole(fresh.role)) {
+        await clearSession();
+        return;
+      }
+      setTokenState(getAuthToken());
+      setUserState(fresh);
+      setStatus('authenticated');
+      // The language saved on the account wins over the device's last choice.
+      applyAccountLocale(fresh.locale);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        // The session was refused (the 401 handler has usually cleared it already).
+        await clearSession();
+        return;
+      }
+      if (mounted.current) setStatus('offline');
+    } finally {
+      loading.current = false;
+    }
+  }, [applyAccountLocale, clearSession]);
 
-  // Cold start: restore the token, show the app from the cached user, then
-  // verify it against /auth/me.
+  // Cold start: restore the tokens from the Keychain, then load the account.
   useEffect(() => {
     (async () => {
       await Storage.resetKeychainOnFirstLaunch();
-      const stored = await Storage.getToken();
+      await Storage.dropLegacyUserCache();
+      const [stored, storedRefresh] = await Promise.all([Storage.getToken(), Storage.getRefreshToken()]);
       if (!stored) {
         if (mounted.current) setStatus('unauthenticated');
         return;
       }
-      setAuthToken(stored);
-      // Render instantly from the cached user while we revalidate (mobile roles only).
-      const cached = await Storage.getUser<ApiUser>();
-      const usableCache = !!cached && isMobileRole(cached.role);
-      if (usableCache && mounted.current) {
-        setTokenState(stored);
-        setUserState(cached);
-      }
-      const settled = await verifySession(stored);
-      if (settled || !mounted.current) return;
-      // Couldn't reach the server (or it failed): keep the session. With a cached
-      // user the app opens from cache; without one we stay on the boot screen.
-      // Either way, retry on focus and on a timer (below).
-      if (usableCache) setStatus('authenticated');
-      setUnverified(true);
+      setAuthToken(stored, storedRefresh);
+      await loadSession();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Revalidate an unverified session when the app comes back to the foreground
-  // and every 30 s until it succeeds (covers reconnecting). (not in legacy)
+  // Offline: try again when the app comes back to the foreground and every 30 s.
   useEffect(() => {
-    if (!unverified) return;
+    if (status !== 'offline') return;
     const retry = () => {
-      const stored = getAuthToken();
-      if (stored) void verifySession(stored);
-      else setUnverified(false);
+      if (getAuthToken()) void loadSession();
+      else setStatus('unauthenticated');
     };
     const sub = AppState.addEventListener('change', next => {
       if (next === 'active') retry();
@@ -243,7 +242,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sub.remove();
       clearInterval(timer);
     };
-  }, [unverified, verifySession]);
+  }, [status, loadSession]);
 
   const login = useCallback(
     async (input: LoginInput) => {
@@ -301,12 +300,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const fresh = await AuthApi.me();
     if (!mounted.current) return;
     setUserState(fresh);
-    await Storage.setUser(fresh);
   }, []);
 
   const setUser = useCallback((next: ApiUser) => {
     setUserState(next);
-    void Storage.setUser(next);
   }, []);
 
   const value = useMemo<AuthContextValue>(
@@ -325,8 +322,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logoutAll,
       refresh,
       setUser,
+      retry: loadSession,
     }),
-    [status, user, token, login, register, registerStudent, otpSend, otpVerify, logout, logoutAll, refresh, setUser],
+    [status, user, token, login, register, registerStudent, otpSend, otpVerify, logout, logoutAll, refresh, setUser, loadSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

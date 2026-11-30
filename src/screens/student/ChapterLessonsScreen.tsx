@@ -139,7 +139,7 @@ export const ChapterLessonsScreen: React.FC<Props> = ({ navigation, route }) => 
 
               {qs?.quiz ? (
                 <Entrance index={lessons.length}>
-                  <Text style={styles.pathTitle}>{t('Chapter quiz')}</Text>
+                  <Text style={styles.pathTitle}>{t('Chapter test')}</Text>
                   <View style={styles.quizCard}>
                     <View style={styles.quizIcon}>
                       <Icon name={qs.attempt ? 'trophy' : qs.all_completed ? 'edit' : 'lock'} size={22} color={Colors.primary} />
@@ -155,7 +155,7 @@ export const ChapterLessonsScreen: React.FC<Props> = ({ navigation, route }) => 
                             })
                           : qs.all_completed
                             ? t('{q} questions · {m} min', { q: qs.quiz.questions_count, m: qs.quiz.duration_min })
-                            : t('Finish every lesson in this chapter to unlock the quiz.')}
+                            : t('Finish every lesson in this chapter to unlock the test.')}
                       </Text>
                     </View>
                     {qs.attempt ? (
@@ -167,7 +167,7 @@ export const ChapterLessonsScreen: React.FC<Props> = ({ navigation, route }) => 
                       </TouchableOpacity>
                     ) : qs.all_completed ? (
                       <TouchableOpacity style={styles.quizBtn} onPress={() => navigation.navigate('QuizDetail', { quizId: qs.quiz!.id, title: qs.quiz!.title })}>
-                        <Text style={styles.quizBtnTxt}>{t('Take quiz')}</Text>
+                        <Text style={styles.quizBtnTxt}>{t('Take test')}</Text>
                       </TouchableOpacity>
                     ) : null}
                   </View>

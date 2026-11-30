@@ -4,6 +4,9 @@
  * rounded sheet below it. Same look as AdminEditProfileScreen / the tab screens.
  */
 import React, { useCallback } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { useApi } from '../../hooks/useApi';
+import { AdminApi } from '../../api/endpoints/admin';
 import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, RefreshControl, StyleProp, ViewStyle } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,13 +29,34 @@ export function useRoleLabel() {
         case 'parent':
           return t('Parent', { ctx: 'user role' });
         case 'admin':
-          return t('School Admin', { ctx: 'user role' });
+          return t('Institution Admin', { ctx: 'user role' });
+        case 'branch_manager':
+          return t('Branch Manager', { ctx: 'user role' });
         default:
           return role ?? '';
       }
     },
     [t],
   );
+}
+
+/**
+ * Branches for the pickers: only an institution admin of a multi-branch
+ * institution (`max_branches > 1`) sees them, or one who needs them anyway
+ * (`force`, e.g. creating a Branch Manager). A branch manager has no access to
+ * `/admin/branches` and its branch is implicit, so it never loads them.
+ */
+export function useBranches(force = false) {
+  const { user } = useAuth();
+  const enabled = user?.role === 'admin' && (force || (user.school?.max_branches ?? 1) > 1);
+  const res = useApi(signal => (enabled ? AdminApi.branches(signal) : Promise.resolve(null)), [enabled]);
+  return { branches: res.data?.branches ?? [], loading: enabled && res.loading, error: enabled ? res.error : null };
+}
+
+/** The branch a Branch Manager works in, for the headers (null for everyone else). */
+export function useBranchName(): string | null {
+  const { user } = useAuth();
+  return user?.role === 'branch_manager' ? user.branch?.name ?? null : null;
 }
 
 /** Inline 422 message for a field, from an action's `errorObject`. */
@@ -55,6 +79,8 @@ interface ShellProps {
 export const AdminShell: React.FC<ShellProps> = ({ title, subtitle, onBack, children, refreshing, onRefresh, right, contentStyle }) => {
   const { t } = useT('admin');
   const backLabel = t('Back');
+  const branchName = useBranchName();
+  const sub = [subtitle, branchName].filter(Boolean).join(' · ');
   return (
   <View style={styles.container}>
     <StatusBar barStyle="light-content" backgroundColor="#1A0A0C" />
@@ -67,7 +93,7 @@ export const AdminShell: React.FC<ShellProps> = ({ title, subtitle, onBack, chil
           <Text style={styles.topTitle} numberOfLines={1}>{title}</Text>
           <View style={styles.right}>{right}</View>
         </View>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        {sub ? <Text style={styles.subtitle}>{sub}</Text> : null}
       </SafeAreaView>
     </LinearGradient>
 
@@ -108,6 +134,56 @@ export const ChipPicker: React.FC<{
   </View>
 );
 
+/** (2026-11-29) Single-choice chips in one horizontal line (list filters). */
+export function FilterRow<T extends string>({ options, value, onChange }: { options: Array<{ value: T; label: string }>; value: T; onChange: (v: T) => void }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow} keyboardShouldPersistTaps="handled">
+      {options.map(o => {
+        const active = o.value === value;
+        return (
+          <PressableScale key={o.value} onPress={() => onChange(o.value)} style={[styles.chip, styles.chipSm, active && styles.chipActive]} accessibilityRole="button" accessibilityState={{ selected: active }}>
+            <Text style={[styles.chipTxt, active && styles.chipTxtActive]}>{o.label}</Text>
+          </PressableScale>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** (2026-11-29) A card of numbers, two per row. */
+export const StatGrid: React.FC<{ items: Array<{ label: string; value: string; hint?: string }> }> = ({ items }) => (
+  <View style={styles.statGrid}>
+    {items.map(i => (
+      <View key={i.label} style={styles.statCell}>
+        <Text style={styles.statVal}>{i.value}</Text>
+        <Text style={styles.statLbl}>{i.label}</Text>
+        {i.hint ? <Text style={styles.statHint}>{i.hint}</Text> : null}
+      </View>
+    ))}
+  </View>
+);
+
+/** (2026-11-29) "Today", "3 days ago" or a date for a last sign-in; "Never signed in" when null. */
+export function useSince() {
+  const { t, locale } = useT('admin');
+  return useCallback(
+    (iso?: string | null): string => {
+      if (!iso) return t('Never signed in');
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return '—';
+      const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
+      if (days < 1) return t('Seen today');
+      if (days === 1) return t('Seen yesterday');
+      if (days < 30) return t('Seen {n} days ago', { n: days.toLocaleString(locale) });
+      return t('Seen {date}', { date: d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) });
+    },
+    [t, locale],
+  );
+}
+
+/** "—" for a missing percentage. */
+export const pctOrDash = (n: number | null | undefined) => (n == null ? '—' : `${n}%`);
+
 export const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#1A0A0C' },
   hero: { paddingHorizontal: 16, paddingBottom: 26, overflow: 'hidden' },
@@ -129,4 +205,11 @@ export const styles = StyleSheet.create({
   chipTxt: { fontSize: 12.5, fontWeight: '700', color: Colors.text2 },
   chipTxtActive: { color: Colors.brand },
   err: { fontSize: 12, color: Colors.danger, fontWeight: '600' },
+  filterRow: { gap: 8, paddingRight: 8 },
+  chipSm: { paddingHorizontal: 13, paddingVertical: 7 },
+  statGrid: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: Colors.card, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border2, paddingVertical: 6 },
+  statCell: { width: '50%', paddingHorizontal: 14, paddingVertical: 10 },
+  statVal: { fontSize: 18, fontWeight: '900', color: Colors.text },
+  statLbl: { fontSize: 11, fontWeight: '700', color: Colors.text2, marginTop: 2 },
+  statHint: { fontSize: 10.5, color: Colors.text3, marginTop: 1 },
 });

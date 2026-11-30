@@ -42,7 +42,7 @@ export const AdminLessonScreen: React.FC<Props> = ({ navigation, route }) => {
           </View>
           <Text style={styles.title}>{title}</Text>
         </Entrance>
-        <Text style={styles.hint}>{t('You are watching as a School Admin. This doesn’t count towards any student’s progress.')}</Text>
+        <Text style={styles.hint}>{t('You are watching as an Institution Admin. This doesn’t count towards any student’s progress.')}</Text>
       </ScrollView>
     </View>
   );

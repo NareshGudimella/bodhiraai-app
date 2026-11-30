@@ -14,6 +14,8 @@ import { SearchBar } from '../../components/common/SearchBar';
 import { LoadingState, ErrorState, EmptyState } from '../../components/common/ScreenStates';
 import { useApi } from '../../hooks/useApi';
 import { StudentApi, type ApiSubject } from '../../api';
+import { ChoiceRow } from '../teacher/teacherKit';
+import { ALL_GRADES, gradeView } from './studentExtras';
 import { useAuth } from '../../context/AuthContext';
 import { Icon } from '../../components/common/Icon';
 import { subjectIconName, subjectColor, subjectTint } from '../../utils/ui';
@@ -22,14 +24,17 @@ import { useT } from '../../i18n';
 export const SubjectListScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user } = useAuth();
   const { t } = useT('student');
-  const { data, loading, error, refetch, refreshing } = useApi(signal => StudentApi.subjects(signal), []);
+  // 2026-11-29: every grade's subjects (?grades=all). Other grades show locked: opening one is refused (403).
+  const { data, loading, error, refetch, refreshing } = useApi(signal => StudentApi.subjectsAllGrades(signal), []);
   const [search, setSearch] = useState('');
+  const [picked, setPicked] = useState<string | null>(null);
+  const view = useMemo(() => gradeView(data ?? [], picked), [data, picked]);
+  const gradeLabel = (g: string) => (g === ALL_GRADES ? t('All grades') : t('Grade {grade}', { grade: g, ctx: 'school year, e.g. Grade 10' }));
 
   const filtered = useMemo(() => {
-    const list = data ?? [];
     const q = search.trim().toLowerCase();
-    return q ? list.filter(s => s.name.toLowerCase().includes(q)) : list;
-  }, [data, search]);
+    return q ? view.shown.filter(s => s.name.toLowerCase().includes(q)) : view.shown;
+  }, [view, search]);
 
   const open = (s: ApiSubject) =>
     navigation.navigate('ChapterList', {
@@ -48,7 +53,10 @@ export const SubjectListScreen: React.FC<{ navigation: any }> = ({ navigation })
           <Text style={s.backIcon}>‹</Text>
         </TouchableOpacity>
         <View style={s.headerCenter}>
-          <Text style={s.headerSub}>{user?.grade ? t('Grade {grade}', { grade: user.grade, ctx: 'school year, e.g. Grade 10' }) : t('All subjects')}</Text>
+          <Text style={s.headerSub}>
+            {view.grade ? gradeLabel(view.grade) : user?.grade ? t('Grade {grade}', { grade: user.grade, ctx: 'school year, e.g. Grade 10' }) : t('All subjects')}
+            {view.years.length === 1 ? ` · ${view.years[0]}` : ''}
+          </Text>
           <Text style={s.headerTitle}>{t('My Subjects')}</Text>
         </View>
         <View style={{ width: 36 }} />
@@ -57,6 +65,16 @@ export const SubjectListScreen: React.FC<{ navigation: any }> = ({ navigation })
       <View style={s.searchWrap}>
         <SearchBar placeholder={t('Search subjects, topics…')} value={search} onChangeText={setSearch} />
       </View>
+
+      {view.grades.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.gradesScroll} contentContainerStyle={s.grades}>
+          <ChoiceRow
+            choices={view.grades.map(g => ({ value: g, label: g === view.ownGrade ? `${gradeLabel(g)} · ${t('yours', { ctx: 'your own grade' })}` : `🔒 ${gradeLabel(g)}` }))}
+            value={view.grade}
+            onChange={setPicked}
+          />
+        </ScrollView>
+      )}
 
       {loading && !data ? (
         <LoadingState />
@@ -70,6 +88,12 @@ export const SubjectListScreen: React.FC<{ navigation: any }> = ({ navigation })
           keyboardDismissMode="on-drag"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refetch} tintColor={Colors.primary} />}
         >
+          {view.locked && (
+            <View style={s.lockNote}>
+              <Icon name="lock" size={14} color={Colors.text2} />
+              <Text style={s.lockTxt}>{t('These are another grade’s subjects. Only your grade’s subjects open; ask your school if you need access.')}</Text>
+            </View>
+          )}
           {filtered.length === 0 ? (
             <EmptyState
               icon="search"
@@ -78,7 +102,7 @@ export const SubjectListScreen: React.FC<{ navigation: any }> = ({ navigation })
             />
           ) : (
             filtered.map(sub => (
-              <TouchableOpacity key={sub.id} style={s.row} activeOpacity={0.85} onPress={() => open(sub)}>
+              <TouchableOpacity key={sub.id} style={[s.row, !sub.ownGrade && s.rowLocked]} activeOpacity={0.85} disabled={!sub.ownGrade} onPress={() => open(sub)}>
                 <View style={[s.icon, { backgroundColor: subjectTint(sub.color) }]}>
                   <Icon name={subjectIconName(sub.icon)} size={22} color={subjectColor(sub.color)} />
                 </View>
@@ -87,9 +111,10 @@ export const SubjectListScreen: React.FC<{ navigation: any }> = ({ navigation })
                   <Text style={s.meta}>
                     {sub.chapters_count === 1 ? t('1 chapter') : t('{n} chapters', { n: sub.chapters_count })}
                     {sub.grade ? ` · ${t('Grade {grade}', { grade: sub.grade, ctx: 'school year, e.g. Grade 10' })}` : ''}
+                    {sub.academicYear ? ` · ${sub.academicYear}` : ''}
                   </Text>
                 </View>
-                <Text style={s.chevron}>›</Text>
+                {sub.ownGrade ? <Text style={s.chevron}>›</Text> : <Icon name="lock" size={16} color={Colors.text3} />}
               </TouchableOpacity>
             ))
           )}
@@ -146,4 +171,9 @@ const s = StyleSheet.create({
   name: { fontSize: 13, fontWeight: '700', color: Colors.text },
   meta: { fontSize: 11, color: Colors.text2, marginTop: 3 },
   chevron: { fontSize: 24, color: Colors.text3 },
+  rowLocked: { opacity: 0.7 },
+  gradesScroll: { flexGrow: 0 },
+  grades: { paddingHorizontal: 16, paddingBottom: 10 },
+  lockNote: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: Radius.md, backgroundColor: Colors.bg2 },
+  lockTxt: { flex: 1, fontSize: 12, color: Colors.text2, lineHeight: 17 },
 });

@@ -82,13 +82,15 @@ const Meta: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   </View>
 );
 
-const StudentRow: React.FC<{
+/** Also the grading-queue row (2026-11-29), which passes `extra` lines under the name. */
+export const StudentRow: React.FC<{
   row: TeacherAssignmentStudent;
   maxMarks: number;
   open: boolean;
   onToggle: () => void;
   onGraded: () => void;
-}> = ({ row, maxMarks, open, onToggle, onGraded }) => {
+  extra?: React.ReactNode;
+}> = ({ row, maxMarks, open, onToggle, onGraded, extra }) => {
   const { t } = useT('teacher');
   const [score, setScore] = useState(row.score != null ? String(row.score) : '');
   const [feedback, setFeedback] = useState(row.feedback ?? '');
@@ -118,6 +120,7 @@ const StudentRow: React.FC<{
       <PressableScale onPress={canGrade ? onToggle : undefined} disabled={!canGrade} style={styles.rowTop}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.name} numberOfLines={1}>{row.name}</Text>
+          {extra}
           {row.submittedAt ? <Text style={kit.muted}>{t('Submitted {when}', { when: row.submittedAt, ctx: 'submission time' })}</Text> : null}
         </View>
         {chip}

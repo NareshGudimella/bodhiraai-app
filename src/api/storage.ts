@@ -45,29 +45,47 @@ try {
 
 /** Legacy AsyncStorage key; the token now lives in the Keychain / Keystore. */
 const TOKEN_KEY = '@bodhira/token';
+/** An older version cached the signed-in user here; since 2026-11-29 it comes from /auth/me (dropLegacyUserCache). */
 const USER_KEY = '@bodhira/user';
 /** Lives in AsyncStorage, which is wiped on uninstall (the iOS Keychain is not). */
 const LAUNCHED_KEY = '@bodhira/launched';
 
-/** Only what the start screens need; PII (email, phone, dob, gender, avatar URL) is never persisted. */
-const CACHED_USER_FIELDS = ['id', 'name', 'role', 'role_label', 'locale', 'grade', 'status', 'school', 'plan', 'visibility'];
-
-function pickCachedUser(user: unknown): Record<string, unknown> {
-  const src = (user ?? {}) as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const k of CACHED_USER_FIELDS) if (k in src) out[k] = src[k];
-  return out;
-}
 
 const KEYCHAIN_SERVICE = 'com.bodhira.auth';
 const KEYCHAIN_OPTIONS = { service: KEYCHAIN_SERVICE } as const;
 
 /** In-memory copy for the (dev-only) case where the keychain module is missing. */
 let memoryToken: string | null = null;
+let memoryRefresh: string | null = null;
+
+/**
+ * 2026-11-29: the Keychain entry holds the access and refresh tokens as JSON
+ * (`{"a": …, "r": …}`); a plain string is a token saved by an older version.
+ */
+function unpack(raw: string | null): { access: string | null; refresh: string | null } {
+  if (!raw) return { access: null, refresh: null };
+  if (raw.startsWith('{')) {
+    try {
+      const v = JSON.parse(raw) as { a?: unknown; r?: unknown };
+      return {
+        access: typeof v.a === 'string' ? v.a : null,
+        refresh: typeof v.r === 'string' ? v.r : null,
+      };
+    } catch {
+      /* not ours: treat as a plain token */
+    }
+  }
+  return { access: raw, refresh: null };
+}
 
 async function readKeychainToken(): Promise<string | null> {
   const creds = await Keychain.getGenericPassword(KEYCHAIN_OPTIONS);
-  return creds ? creds.password : null;
+  return creds ? unpack(creds.password).access : null;
+}
+
+async function readKeychainRefresh(): Promise<string | null> {
+  const creds = await Keychain.getGenericPassword(KEYCHAIN_OPTIONS);
+  return creds ? unpack(creds.password).refresh : null;
 }
 
 async function writeKeychainToken(token: string): Promise<boolean> {
@@ -123,9 +141,20 @@ export const Storage = {
     return memoryToken;
   },
 
-  async setToken(token: string): Promise<void> {
+  /** The refresh token saved with the access token (null for a session from an older version). */
+  async getRefreshToken(): Promise<string | null> {
+    try {
+      return (await readKeychainRefresh()) ?? memoryRefresh;
+    } catch {
+      return memoryRefresh;
+    }
+  },
+
+  /** Saves the access token and (2026-11-29) its refresh token together in the Keychain / Keystore. */
+  async setToken(token: string, refresh: string | null = null): Promise<void> {
     memoryToken = token;
-    await writeKeychainToken(token);
+    memoryRefresh = refresh;
+    await writeKeychainToken(refresh ? JSON.stringify({ a: token, r: refresh }) : token);
     try {
       await store.removeItem(TOKEN_KEY); // never leave a plaintext copy behind
     } catch {
@@ -133,20 +162,14 @@ export const Storage = {
     }
   },
 
-  /** Cache the last-known user so the app can render instantly on cold start. */
-  async getUser<T>(): Promise<T | null> {
+  /**
+   * 2026-11-29: nothing about the user is kept on the device any more (it is loaded from
+   * /auth/me at start). Removes the copy an older version cached. Call it after
+   * resetKeychainOnFirstLaunch, which still uses it to tell an upgrade from a reinstall.
+   */
+  async dropLegacyUserCache(): Promise<void> {
     try {
-      const raw = await store.getItem(USER_KEY);
-      // Re-sanitise: an older version cached the full profile.
-      return raw ? (pickCachedUser(JSON.parse(raw)) as T) : null;
-    } catch {
-      return null;
-    }
-  },
-
-  async setUser(user: unknown): Promise<void> {
-    try {
-      await store.setItem(USER_KEY, JSON.stringify(pickCachedUser(user)));
+      await store.removeItem(USER_KEY);
     } catch {
       /* best-effort */
     }
@@ -154,6 +177,7 @@ export const Storage = {
 
   async clear(): Promise<void> {
     memoryToken = null;
+    memoryRefresh = null;
     try {
       await Keychain.resetGenericPassword(KEYCHAIN_OPTIONS);
     } catch {

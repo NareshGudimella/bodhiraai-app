@@ -17,8 +17,9 @@ import { QuizListScreen } from '../screens/student/QuizListScreen';
 import { QuizDetailScreen } from '../screens/student/QuizDetailScreen';
 import { QuizScreen } from '../screens/student/QuizScreen';
 import { QuizResultScreen } from '../screens/student/QuizResultScreen';
-import { LiveClassesScreen } from '../screens/student/LiveClassesScreen';
-import { LiveClassDetailScreen } from '../screens/student/LiveClassDetailScreen';
+import { AttendanceScreen } from '../screens/student/AttendanceScreen';
+import { MyClassScreen } from '../screens/student/MyClassScreen';
+import { PlannerScreen } from '../screens/student/PlannerScreen';
 import { NotificationsScreen } from '../screens/student/NotificationsScreen';
 import { ProfileScreen } from '../screens/student/ProfileScreen';
 import { ProgressScreen } from '../screens/student/ProgressScreen';
@@ -31,6 +32,7 @@ import { AssignmentsScreen } from '../screens/student/AssignmentsScreen';
 import { AssignmentDetailScreen } from '../screens/student/AssignmentDetailScreen';
 import { InvoicesScreen } from '../screens/student/InvoicesScreen';
 import { InvoiceDetailScreen } from '../screens/student/InvoiceDetailScreen';
+import { SecurityScreen } from '../screens/misc/SecurityScreen';
 
 // ── Student Tab Navigator ─────────────────────────────────────────────────────
 const Tab = createBottomTabNavigator<StudentTabParamList>();
@@ -66,8 +68,10 @@ export const StudentNavigator = () => (
     <Stack.Screen name="QuizDetail" component={QuizDetailScreen} />
     <Stack.Screen name="QuizActive" component={QuizScreen} />
     <Stack.Screen name="QuizResult" component={QuizResultScreen} />
-    <Stack.Screen name="LiveClasses" component={LiveClassesScreen} />
-    <Stack.Screen name="LiveClassDetail" component={LiveClassDetailScreen} />
+    {/* 2026-11-29: live classes removed from the student app; attendance, class and planner added. */}
+    <Stack.Screen name="Attendance" component={AttendanceScreen} />
+    <Stack.Screen name="MyClass" component={MyClassScreen} />
+    <Stack.Screen name="Planner" component={PlannerScreen} />
     <Stack.Screen name="Notifications" component={NotificationsScreen} />
     <Stack.Screen name="Subscription" component={SubscriptionScreen} />
     <Stack.Screen name="Settings" component={SettingsScreen} />
@@ -78,5 +82,6 @@ export const StudentNavigator = () => (
     <Stack.Screen name="AssignmentDetail" component={AssignmentDetailScreen} />
     <Stack.Screen name="Invoices" component={InvoicesScreen} />
     <Stack.Screen name="InvoiceDetail" component={InvoiceDetailScreen} />
+    <Stack.Screen name="Security" component={SecurityScreen} />
   </Stack.Navigator>
 );

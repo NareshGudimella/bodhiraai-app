@@ -19,12 +19,15 @@ import { formatVideoTime } from '../../components/common/LessonPlayer';
 import { useApi } from '../../hooks/useApi';
 import { AdminApi, type ApiAdminContentLesson, type ApiAdminContentSubject } from '../../api/endpoints/admin';
 import { useT } from '../../i18n';
+import { useAuth } from '../../context/AuthContext';
 
 const lessonIcon = (type: string): BoldIconName =>
   type === 'video' ? 'video' : type === 'pdf' ? 'pdf' : type === 'quiz' ? 'edit' : 'document';
 
 export const AdminContentScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { t, locale } = useT('admin');
+  // A branch manager can't open curricula (the API refuses /admin/syllabi*).
+  const isAdmin = useAuth().user?.role === 'admin';
   const content = useApi(signal => AdminApi.content(signal), []);
   const groups = useMemo(() => content.data?.syllabi ?? [], [content.data]);
   /** Selected curriculum (index into `groups`); null = all. */
@@ -91,7 +94,7 @@ export const AdminContentScreen: React.FC<{ navigation: any }> = ({ navigation }
         ) : groups.length === 0 ? (
           <>
             <EmptyState icon="video" title={t('No content yet')} sub={t('Turn on a curriculum to see its lessons here.')} />
-            <Button label={t('Curricula')} variant="outline" onPress={() => navigation.navigate('AdminCurricula')} />
+            {isAdmin ? <Button label={t('Curricula')} variant="outline" onPress={() => navigation.navigate('AdminCurricula')} /> : null}
           </>
         ) : (
           shown.map(g => (

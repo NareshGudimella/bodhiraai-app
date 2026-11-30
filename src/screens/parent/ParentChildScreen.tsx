@@ -6,9 +6,10 @@
  * Live data: ParentApi.child(studentId). The student id comes from a `childId`
  * route param when present, else the child selected in the profile switcher
  * (ParentChildContext). Subject mastery uses the full /performance by_subject.
+ * 2026-11-29: links to Progress and Class & teachers, and the Report card PDF.
  */
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, StatusBar, Alert, ActivityIndicator } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
@@ -20,7 +21,7 @@ import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { Icon } from '../../components/common/Icon';
 import { Avatar } from '../../components/common/Avatar';
 import { useApi } from '../../hooks/useApi';
-import { ParentApi, type ParentRating, type ParentSubjectMastery } from '../../api';
+import { ApiError, ParentApi, downloadChildReport, type ParentRating, type ParentSubjectMastery } from '../../api';
 import { useParentChild } from './ParentChildContext';
 import { subjectIconName } from '../../utils/ui';
 import { useT } from '../../i18n';
@@ -70,6 +71,30 @@ export const ParentChildScreen: React.FC<{ navigation: any; route?: any }> = ({ 
   const weakest = [...sorted].reverse().find(s => s.rating !== 'strong') ?? null;
 
   const onRefresh = () => { home.refetch(); detail.refetch(); };
+
+  // 2026-11-29: the child's PDF report card, as the web's "Report card" button.
+  const [reportBusy, setReportBusy] = useState(false);
+  const openReport = async () => {
+    if (reportBusy || !child) return;
+    setReportBusy(true);
+    try {
+      await downloadChildReport(child.id, child.name);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'plan_upgrade_required') {
+        Alert.alert(t('Upgrade needed'), t('PDF report cards are part of Individual Premium. Upgrade your child’s plan to download them.'));
+      } else {
+        Alert.alert(t('Couldn’t get the report card'), err instanceof ApiError ? err.message : t('Please try again.'));
+      }
+    } finally {
+      setReportBusy(false);
+    }
+  };
+  // 2026-11-29: the web's child tabs that have no bottom tab here.
+  const links = [
+    { icon: 'chart' as const, label: t('Progress', { ctx: 'button: child\'s learning progress' }), press: () => navigation.navigate('ParentProgress', { childId: child?.id }) },
+    { icon: 'school' as const, label: t('Class & teachers'), press: () => navigation.navigate('ParentClass', { childId: child?.id }) },
+    { icon: 'pdf' as const, label: t('Report card'), press: openReport, busy: reportBusy },
+  ];
 
   return (
     <View style={styles.container}>
@@ -146,11 +171,22 @@ export const ParentChildScreen: React.FC<{ navigation: any; route?: any }> = ({ 
             </View>
           </Entrance>
 
+          <Entrance index={1} style={styles.linkRow}>
+            {links.map(l => (
+              <PressableScale key={l.label} style={styles.linkTile} onPress={l.press} disabled={l.busy} accessibilityRole="button" accessibilityLabel={l.label}>
+                <View style={styles.linkIcon}>
+                  {l.busy ? <ActivityIndicator size="small" color={Colors.primaryDark} /> : <Icon name={l.icon} size={18} color={Colors.primaryDark} />}
+                </View>
+                <Text style={styles.linkLbl} numberOfLines={2}>{l.label}</Text>
+              </PressableScale>
+            ))}
+          </Entrance>
+
           {/* Subjects */}
           <Entrance index={1}><Text style={styles.sectionTitle}>{t('Subject mastery')}</Text></Entrance>
           {child.subjects.length === 0 ? (
             <Entrance index={2}>
-              <EmptyState icon="chart" title={t('No quiz data yet')} sub={t('Subject mastery appears once your child attempts quizzes.')} />
+              <EmptyState icon="chart" title={t('No test data yet')} sub={t('Subject mastery appears once your child takes tests.')} />
             </Entrance>
           ) : (
             child.subjects.map((s, i) => (
@@ -178,7 +214,7 @@ export const ParentChildScreen: React.FC<{ navigation: any; route?: any }> = ({ 
           <Entrance index={8}><Text style={[styles.sectionTitle, { marginTop: 4 }]}>{t('Recent activity')}</Text></Entrance>
           {child.activity.length === 0 ? (
             <Entrance index={9}>
-              <EmptyState icon="clock" title={t('No recent activity')} sub={t('Lessons and quizzes will show up here.')} />
+              <EmptyState icon="clock" title={t('No recent activity')} sub={t('Lessons and tests will show up here.')} />
             </Entrance>
           ) : (
             <Entrance index={9} style={styles.timelineCard}>
@@ -231,6 +267,11 @@ const styles = StyleSheet.create({
   tagValue: { fontSize: 13, fontWeight: '800', color: Colors.text, marginTop: 1 },
 
   sectionTitle: { fontSize: 15, fontWeight: '800', color: Colors.text },
+
+  linkRow: { flexDirection: 'row', gap: 10 },
+  linkTile: { flex: 1, alignItems: 'center', gap: 7, paddingVertical: 14, paddingHorizontal: 6, backgroundColor: Colors.card, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border2, ...Shadow.sm },
+  linkIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: Colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
+  linkLbl: { fontSize: 11.5, fontWeight: '700', color: Colors.text, textAlign: 'center' },
 
   subjectCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: Colors.card, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border2, padding: 12, ...Shadow.sm },
   subjectIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: Colors.primaryLight, alignItems: 'center', justifyContent: 'center' },

@@ -1,8 +1,9 @@
 /**
  * Teacher · Reports — class analytics, all from the API: the hero ring, headline
- * stats, class list and recent submissions come from GET /teacher/home
- * (TeacherApi.home()); the quiz results list comes from GET /teacher/quizzes
- * (TeacherApi.quizzes()) and opens per-quiz analytics. There is no endpoint for
+ * stats and recent submissions come from GET /teacher/home (TeacherApi.home());
+ * the class list comes from GET /teacher/overview and opens a class report
+ * (2026-11-29); the test results list comes from GET /teacher/tests
+ * (TeacherApi.quizzes()) and opens per-test analytics. There is no endpoint for
  * submissions-by-day or topic mastery, so those sections are not shown.
  */
 import React from 'react';
@@ -22,15 +23,17 @@ export const TeacherReportsScreen: React.FC<{ navigation: any }> = ({ navigation
   const { t } = useT('teacher');
   const home = useApi(signal => TeacherApi.home(signal), []);
   const quizzesReq = useApi(signal => TeacherApi.quizzes(signal), []);
+  const overviewReq = useApi(signal => TeacherApi.overview(signal), []);
   const data = home.data;
   const quizzes = quizzesReq.data ?? [];
   const recent = data?.recentSubmissions ?? [];
-  const onRefresh = () => { home.refetch(); quizzesReq.refetch(); };
+  const onRefresh = () => { home.refetch(); quizzesReq.refetch(); overviewReq.refetch(); };
 
   const stats = data?.stats;
   // Real percentage: present records today ÷ students in the teacher's classes.
   const overall = stats?.attendanceTodayPercent ?? 0;
-  const classes = data?.classes ?? [];
+  const classes = overviewReq.data ?? [];
+  const pct = (v: number | null) => (v == null ? '–' : `${v}%`);
 
   return (
     <View style={styles.container}>
@@ -75,36 +78,52 @@ export const TeacherReportsScreen: React.FC<{ navigation: any }> = ({ navigation
           style={styles.sheet}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={home.refreshing || quizzesReq.refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+          refreshControl={<RefreshControl refreshing={home.refreshing || quizzesReq.refreshing || overviewReq.refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
         >
-          {/* Classes overview (live) */}
+          {/* Class reports (GET /teacher/overview, 2026-11-29): a row opens the class report. */}
           <Entrance index={1} style={styles.card}>
-            <Text style={styles.cardTitle}>{t('Classes overview')}</Text>
-            {classes.length === 0 ? (
+            <Text style={styles.cardTitle}>{t('Class reports')}</Text>
+            {overviewReq.loading && !overviewReq.data ? (
+              <LoadingState />
+            ) : overviewReq.error && !overviewReq.data ? (
+              <ErrorState message={overviewReq.error} onRetry={overviewReq.refetch} />
+            ) : classes.length === 0 ? (
               <EmptyState icon="library" title={t('No classes')} sub={t('Classes assigned to you will appear here.')} />
             ) : (
               classes.map((c, i) => (
-                <View key={c.id} style={[styles.classRow, i < classes.length - 1 && styles.divider]}>
-                  <View style={{ flex: 1 }}>
-                    <View style={styles.classTop}>
-                      <Text style={styles.className}>{c.name}</Text>
-                      <Text style={styles.classPct}>{t('{n} students', { n: c.students })}</Text>
+                <PressableScale
+                  key={c.id}
+                  style={[styles.classRow, i < classes.length - 1 && styles.divider]}
+                  onPress={() => navigation.navigate('TeacherClassReport', { classId: c.id, title: c.label })}
+                >
+                  <View style={styles.classTop}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.className} numberOfLines={1}>{c.label}</Text>
+                      <Text style={styles.subMeta} numberOfLines={2}>
+                        {[
+                          t('{n} students', { n: c.studentsCount }),
+                          t('Attendance {pct}', { pct: pct(c.attendance30dPercent) }),
+                          t('Tests {pct}', { pct: pct(c.avgTestPercent) }),
+                          t('{n} open', { n: c.openAssignments }),
+                        ].join(' · ')}
+                      </Text>
                     </View>
+                    <Text style={[styles.classPct, c.pendingGrading > 0 && { color: Colors.warning }]}>{t('{n} to grade', { n: c.pendingGrading })} ›</Text>
                   </View>
-                </View>
+                </PressableScale>
               ))
             )}
           </Entrance>
 
-          {/* Quiz results (live) */}
+          {/* Test results (live) */}
           <Entrance index={2} style={styles.card}>
-            <Text style={styles.cardTitle}>{t('Quiz results')}</Text>
+            <Text style={styles.cardTitle}>{t('Test results')}</Text>
             {quizzesReq.loading && !quizzesReq.data ? (
               <LoadingState />
             ) : quizzesReq.error && !quizzesReq.data ? (
               <ErrorState message={quizzesReq.error} onRetry={quizzesReq.refetch} />
             ) : quizzes.length === 0 ? (
-              <EmptyState icon="chart" title={t('No quizzes yet')} sub={t('Quizzes you create on the web appear here with their results.')} />
+              <EmptyState icon="chart" title={t('No tests yet')} sub={t('Tests you create on the web appear here with their results.')} />
             ) : (
               quizzes.map((q, i) => (
                 <PressableScale

@@ -10,7 +10,7 @@ import { Entrance } from '../../components/common/anim';
 import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { AdminApi } from '../../api/endpoints/admin';
-import { AdminShell, ChipPicker, fieldError } from './AdminShell';
+import { AdminShell, ChipPicker, fieldError, useBranches } from './AdminShell';
 import { useT } from '../../i18n';
 import { LIMITS, maxLen, required } from '../../utils/inputLimits';
 
@@ -21,6 +21,8 @@ export const AdminClassFormScreen: React.FC<{ navigation: any }> = ({ navigation
   const [year, setYear] = useState('');
   const [teacherId, setTeacherId] = useState('');
   const teachers = useApi(signal => AdminApi.users({ role: 'teacher', per_page: 100 }, signal), []);
+  const [branchId, setBranchId] = useState('');
+  const { branches } = useBranches();
   const save = useAsyncAction();
   const [local, setLocal] = useState<Record<string, string>>({});
   const err = (f: string) => local[f] ?? fieldError(save.errorObject, f);
@@ -41,6 +43,7 @@ export const AdminClassFormScreen: React.FC<{ navigation: any }> = ({ navigation
         section: section.trim(),
         ...(year.trim() ? { academic_year: year.trim() } : {}),
         ...(teacherId ? { class_teacher_id: Number(teacherId) } : {}),
+        ...(branchId ? { branch_id: Number(branchId) } : {}),
       }),
     );
     if (created) navigation.replace('AdminClassDetail', { classId: created.id });
@@ -57,6 +60,15 @@ export const AdminClassFormScreen: React.FC<{ navigation: any }> = ({ navigation
         <AuthField label={t('SECTION')} icon="school" value={section} onChangeText={setSection} placeholder={t('e.g. A')} autoCapitalize="characters" maxLength={LIMITS.section} error={err('section')} />
         <AuthField label={t('ACADEMIC YEAR (OPTIONAL)')} icon="school" value={year} onChangeText={setYear} placeholder="2026-27" maxLength={LIMITS.academicYear} error={err('academic_year')} />
         <ChipPicker label={t('CLASS TEACHER (OPTIONAL)')} options={options} value={teacherId} onChange={setTeacherId} error={err('class_teacher_id')} />
+        {branches.length > 0 && (
+          <ChipPicker
+            label={t('BRANCH (OPTIONAL)')}
+            options={[{ value: '', label: t('None', { ctx: 'no branch chosen' }) }, ...branches.map(b => ({ value: String(b.id), label: b.name }))]}
+            value={branchId}
+            onChange={setBranchId}
+            error={err('branch_id')}
+          />
+        )}
       </Entrance>
       <Button label={t('Create class')} variant="primary" onPress={submit} loading={save.submitting} style={{ marginTop: 12 }} />
     </AdminShell>

@@ -57,6 +57,7 @@ export type StudentStackParamList = {
   QuizDetail: { quizId: number; title?: string };
   QuizActive: { attemptId: number; quizId: number; title?: string; durationMin?: number | null };
   QuizResult: { result: ApiAttemptResult; quizTitle?: string };
+  /** Not registered since 2026-11-29 (live classes left the app); the screen files remain. */
   LiveClasses: undefined;
   LiveClassDetail: { liveId: number; title?: string };
   Notifications: undefined;
@@ -69,6 +70,12 @@ export type StudentStackParamList = {
   AssignmentDetail: { assignmentId: number; title?: string };
   Invoices: undefined;
   InvoiceDetail: { invoiceId: number; number?: string };
+  /** 2026-11-29: password and signed-in devices (screens/misc/SecurityScreen). */
+  Security: undefined;
+  /** 2026-11-29: the student's attendance, class and planner (web parity). */
+  Attendance: undefined;
+  MyClass: undefined;
+  Planner: undefined;
 };
 
 // ── Teacher / Parent / Admin (screens wired in a later pass) ────────────────────

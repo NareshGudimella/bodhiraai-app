@@ -11,8 +11,10 @@ import { useAuth } from '../../context/AuthContext';
 import { useT } from '../../i18n';
 import { LIMITS } from '../../utils/inputLimits';
 import { CharCount } from '../../components/common/CharCount';
+import { PremiumTag, UpgradeCard, usePlanFeatures } from './planGate';
+import { isPlanUpgrade } from './studentExtras';
 
-export const AITutorScreen: React.FC<{ navigation: any }> = () => {
+export const AITutorScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user } = useAuth();
   const { t, locale } = useT('student');
   const theme = useTheme();
@@ -33,6 +35,9 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
   const [tokens, setTokens] = useState<ApiAiTokens | null>(null);
   // Set when the daily allowance is spent: a different case from the per-minute rate limit.
   const [limitMsg, setLimitMsg] = useState<string | null>(null);
+  // 2026-11-29: plans without the AI tutor (Individual Basic) get an upgrade card instead.
+  const gate = usePlanFeatures();
+  const [refused, setRefused] = useState(false);
 
   const tempId = useRef(-1);
   const scrollRef = useRef<ScrollView>(null);
@@ -61,8 +66,9 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
           setTokens(tok);
           if (tok.remaining <= 0) setLimitMsg(t('Daily AI token limit reached. Resets tomorrow.'));
         }
-      } catch {
-        /* the meter is optional */
+      } catch (e) {
+        /* the meter is optional; a plan without the tutor shows the upgrade card */
+        if (active && isPlanUpgrade(e)) setRefused(true);
       }
       try {
         const list = await StudentApi.aiSessions();
@@ -136,6 +142,7 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
     } catch (err) {
       setMessages(prev => prev.filter(m => m.id !== optimistic.id));
       setInput(body);
+      if (isPlanUpgrade(err)) setRefused(true);
       if (err instanceof ApiError && err.kind === 'rate_limited') {
         // The daily token allowance is a 429 too, but it resets tomorrow: no countdown.
         if (/token limit/i.test(err.message)) {
@@ -157,6 +164,28 @@ export const AITutorScreen: React.FC<{ navigation: any }> = () => {
   };
 
   const conversationEmpty = messages.length === 0;
+
+  if (gate.locked('aiTutor') || refused) {
+    return (
+      <View style={styles.container}>
+        <StatusBar barStyle="light-content" backgroundColor={theme.heroSolid} />
+        <LinearGradient colors={theme.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+          <SafeAreaView edges={['top']}>
+            <View style={styles.topbar}>
+              <View style={styles.aiInfo}>
+                <AIMark size={40} glow />
+                <Text style={styles.aiName}>{t('Bodhira AI')}</Text>
+                <PremiumTag />
+              </View>
+            </View>
+          </SafeAreaView>
+        </LinearGradient>
+        <ScrollView contentContainerStyle={styles.messages}>
+          <UpgradeCard reason="ai" plan={gate.features?.plan} onUpgrade={() => navigation.navigate('Subscription')} />
+        </ScrollView>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>

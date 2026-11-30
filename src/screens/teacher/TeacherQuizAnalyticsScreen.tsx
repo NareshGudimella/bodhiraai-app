@@ -1,6 +1,6 @@
 /**
- * Teacher · Quiz analytics — headline stats and the submitted attempts for one
- * quiz. Wired to GET /teacher/quizzes/{id}/analytics via
+ * Teacher · Test analytics — headline stats and the submitted attempts for one
+ * test. Wired to GET /teacher/tests/{id}/analytics via
  * TeacherApi.quizAnalytics(). Route params: { quizId: number; title?: string }.
  */
 import React from 'react';
@@ -22,14 +22,14 @@ export const TeacherQuizAnalyticsScreen: React.FC<{ navigation: any; route: any 
     ? [
         { label: t('Attempts'), value: String(data.stats.attempts) },
         { label: t('Pass rate'), value: `${data.stats.passRate}%` },
-        { label: t('Highest', { ctx: 'highest quiz score' }), value: String(data.stats.highest) },
-        { label: t('Lowest', { ctx: 'lowest quiz score' }), value: String(data.stats.lowest) },
+        { label: t('Highest', { ctx: 'highest test score' }), value: String(data.stats.highest) },
+        { label: t('Lowest', { ctx: 'lowest test score' }), value: String(data.stats.lowest) },
       ]
     : [];
 
   return (
     <TeacherScreen
-      title={data?.quiz.title ?? route.params.title ?? t('Quiz analytics')}
+      title={data?.quiz.title ?? route.params.title ?? t('Test analytics')}
       subtitle={data ? [data.quiz.subject, data.quiz.chapter, t('pass mark {pass}/{total}', { pass: data.quiz.passMarks, total: data.quiz.totalMarks })].filter(Boolean).join(' · ') || undefined : undefined}
       onBack={() => navigation.goBack()}
     >
@@ -73,7 +73,7 @@ export const TeacherQuizAnalyticsScreen: React.FC<{ navigation: any; route: any 
                 <Text style={styles.score}>{a.score}/{a.total}</Text>
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={[styles.pct, { color: a.passed ? Colors.success : Colors.danger }]}>{a.percent}%</Text>
-                  <Text style={[styles.result, { color: a.passed ? Colors.success : Colors.danger }]}>{a.passed ? t('Pass', { ctx: 'quiz result' }) : t('Fail', { ctx: 'quiz result' })}</Text>
+                  <Text style={[styles.result, { color: a.passed ? Colors.success : Colors.danger }]}>{a.passed ? t('Pass', { ctx: 'test result' }) : t('Fail', { ctx: 'test result' })}</Text>
                 </View>
               </View>
             ))

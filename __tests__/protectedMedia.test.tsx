@@ -23,9 +23,12 @@ describe('signed file links', () => {
 
   test('resolve unchanged and play without the bearer token', () => {
     expect(resolveMediaUrl(SIGNED)).toBe(SIGNED);
+    // 2026-11-30: legacy-app files are not carried over.
+    expect(resolveMediaUrl('/media/lessons/1/a.pdf')).toBeNull();
+    expect(resolveMediaUrl('/cloud/2026/06/13/a.jpg')).toBeNull();
     expect(authedVideoSource(SIGNED, 'tok')).toEqual({ uri: SIGNED });
-    expect(authedVideoSource('/media/lessons/1/master.m3u8', 'tok')).toEqual({
-      uri: 'https://bodhiraai.com/media/lessons/1/master.m3u8',
+    expect(authedVideoSource('/uploads/lessons/1/master.m3u8', 'tok')).toEqual({
+      uri: 'https://bodhiraai.com/uploads/lessons/1/master.m3u8',
       headers: { Authorization: 'Bearer tok' },
     });
   });

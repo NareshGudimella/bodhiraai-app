@@ -20,6 +20,8 @@ import { LoadingState, ErrorState, EmptyState } from '../../components/common/Sc
 import { Entrance, PressableScale, AnimatedCounter, Shimmer } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { useParentChild } from './ParentChildContext';
+import { useApi } from '../../hooks/useApi';
+import { ParentApi } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { untracked, useT } from '../../i18n';
 
@@ -43,11 +45,18 @@ const actions = (t: TFn): { icon: IconName; label: string; tint: string; route?:
 
 export const ParentHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user } = useAuth();
-  const { t } = useT('parent');
+  const { t, locale } = useT('parent');
   const { home, children, child, select } = useParentChild();
 
   const parentName = home.data?.parentName || user?.name || t('Parent', { ctx: 'fallback name when the parent has no name' });
   const alerts = home.data?.alerts ?? [];
+  // 2026-11-29: "Coming up" and "Latest test results" for the selected child, as the web dashboard.
+  const childId = child?.id ?? null;
+  const recent = useApi(
+    signal => (childId == null ? Promise.resolve(null) : ParentApi.recent(childId, signal)),
+    [childId],
+  );
+  const onRefresh = () => { home.refetch(); recent.refetch(); };
 
   // Where an alert leads, by type (as the legacy home's View buttons).
   const ALERT_ROUTE: Record<string, string> = { attendance: 'PAttendance', performance: 'PReports', assignment: 'ParentAssignments' };
@@ -98,7 +107,7 @@ export const ParentHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) 
                 <View style={styles.pill}>
                   <Icon name="edit" size={12} color={Colors.warning} />
                   <AnimatedCounter value={child?.quizzesAttempted ?? 0} style={styles.pillVal} />
-                  <Text style={styles.pillLbl}>{t('quizzes', { ctx: 'unit after a number, e.g. 5 quizzes' })}</Text>
+                  <Text style={styles.pillLbl}>{t('tests', { ctx: 'unit after a number, e.g. 5 tests' })}</Text>
                 </View>
                 <View style={styles.pill}>
                   <Icon name="calendar" size={12} color={Colors.success} />
@@ -121,7 +130,7 @@ export const ParentHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) 
           style={styles.sheet}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={home.refreshing} onRefresh={home.refetch} tintColor={Colors.primary} />}
+          refreshControl={<RefreshControl refreshing={home.refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
         >
           {/* Alerts from the backend */}
           {alerts.length > 0 && alerts.map((a, i) => (
@@ -155,7 +164,7 @@ export const ParentHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) 
           {/* This-week stat row (from child stats) */}
           <Entrance index={1} style={styles.statRow}>
             <StatTile icon="book" value={child?.lessonsCompleted ?? 0} label={t('Lessons done')} tint="#FDF4E8" color={Colors.primaryDark} />
-            <StatTile icon="edit" value={child?.quizzesAttempted ?? 0} label={t('Quizzes')} tint="#F3E8FF" color="#7C3AED" />
+            <StatTile icon="edit" value={child?.quizzesAttempted ?? 0} label={t('Tests')} tint="#F3E8FF" color="#7C3AED" />
             <StatTile icon="clipboard" value={child?.pendingAssignments ?? 0} label={t('Pending', { ctx: 'assignments waiting to be done' })} tint="#EDFAF4" color={Colors.success} />
           </Entrance>
 
@@ -180,6 +189,47 @@ export const ParentHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) 
                 </Text>
               </View>
             </Entrance>
+          )}
+
+          {child && recent.data && (
+            <>
+              <Entrance index={3} style={styles.card}>
+                <Text style={styles.cardTitle}>{t('Coming up')}</Text>
+                <Text style={styles.cardSub}>{t('Assignments still to hand in')}</Text>
+                {recent.data.due.length === 0 ? (
+                  <Text style={styles.listEmpty}>{t('Nothing to hand in.')}</Text>
+                ) : recent.data.due.map(a => (
+                  <TouchableOpacity key={a.id} style={styles.listRow} activeOpacity={0.7} onPress={() => navigation.navigate('ParentAssignments')}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.listTitle} numberOfLines={1}>{a.title}</Text>
+                      <Text style={styles.cardSub} numberOfLines={1}>{a.subject}</Text>
+                    </View>
+                    <Text style={[styles.listPill, { color: a.status === 'missed' ? Colors.danger : Colors.warning }]}>
+                      {a.status === 'missed'
+                        ? t('Missed', { ctx: 'assignment status' })
+                        : a.dueDate
+                          ? t('Due {date}', { date: new Date(a.dueDate).toLocaleDateString(locale, { day: 'numeric', month: 'short' }) })
+                          : t('To hand in')}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </Entrance>
+              <Entrance index={3} style={styles.card}>
+                <Text style={styles.cardTitle}>{t('Latest test results')}</Text>
+                <Text style={styles.cardSub}>{t('Most recent first')}</Text>
+                {recent.data.tests.length === 0 ? (
+                  <Text style={styles.listEmpty}>{t('No tests taken yet.')}</Text>
+                ) : recent.data.tests.map((q, i) => (
+                  <View key={i} style={styles.listRow}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.listTitle} numberOfLines={1}>{q.title}</Text>
+                      <Text style={styles.cardSub} numberOfLines={1}>{[q.subject, q.submittedAt].filter(Boolean).join(' · ')}</Text>
+                    </View>
+                    <Text style={[styles.listPill, { color: q.percent >= 75 ? Colors.success : q.percent >= 50 ? Colors.warning : Colors.danger }]}>{q.percent}%</Text>
+                  </View>
+                ))}
+              </Entrance>
+            </>
           )}
 
           {!child && (
@@ -270,6 +320,12 @@ const styles = StyleSheet.create({
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
   cardTitle: { fontSize: 14.5, fontWeight: '800', color: Colors.text },
   cardSub: { fontSize: 11, color: Colors.text2, marginTop: 2 },
+
+  // Coming up / latest tests (2026-11-29)
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1, borderTopColor: Colors.border2, marginTop: 8 },
+  listTitle: { fontSize: 13, fontWeight: '700', color: Colors.text },
+  listPill: { fontSize: 11, fontWeight: '800', backgroundColor: Colors.bg2, paddingHorizontal: 8, paddingVertical: 3, borderRadius: Radius.full, overflow: 'hidden' },
+  listEmpty: { fontSize: 12, color: Colors.text3, marginTop: 10 },
 
   // Sections
   sectionTitle: { fontSize: 15, fontWeight: '800', color: Colors.text },

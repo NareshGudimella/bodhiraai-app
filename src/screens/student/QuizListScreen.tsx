@@ -47,7 +47,7 @@ export const QuizListScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Text style={styles.backIcon}>‹</Text>
         </TouchableOpacity>
-        <Text style={styles.topTitle}>{t('Quizzes', { ctx: 'screen title' })}</Text>
+        <Text style={styles.topTitle}>{t('Tests', { ctx: 'screen title' })}</Text>
         <View style={{ width: 36 }} />
       </View>
 
@@ -62,7 +62,7 @@ export const QuizListScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refetch} tintColor={Colors.primary} />}
         >
           {quizzes.length === 0 ? (
-            <EmptyState icon="edit" title={t('No quizzes yet')} sub={t('New quizzes from your teachers will show up here.')} />
+            <EmptyState icon="edit" title={t('No tests yet')} sub={t('New tests from your teachers will show up here.')} />
           ) : (
             quizzes.map((q, i) => {
               const chip = statusChip(q.status, t);

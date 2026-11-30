@@ -166,6 +166,16 @@ export const TeacherStudentsScreen: React.FC<{ navigation: any; route?: any }> =
               ))}
             </Entrance>
 
+            {/* Every class at once, with standing and filters (2026-11-29). */}
+            <Entrance index={1}>
+              <Button
+                label={t('All students overview')}
+                variant="outline"
+                icon={<Icon name="group" size={16} color={Colors.brand} />}
+                onPress={() => navigation.navigate('TeacherStudentsOverview')}
+              />
+            </Entrance>
+
             {selectedId != null && (
               <Entrance index={1}>
                 <Button
@@ -266,7 +276,7 @@ export const TeacherStudentsScreen: React.FC<{ navigation: any; route?: any }> =
             {d && d.recentScores.length > 0 && (
               <>
                 <Entrance index={4} style={styles.listHeaderRow}>
-                  <Text style={styles.sectionTitle}>{t('Recent quiz scores')}</Text>
+                  <Text style={styles.sectionTitle}>{t('Recent test scores')}</Text>
                 </Entrance>
                 {d.recentScores.map((r, i) => (
                   <View key={i} style={styles.studentRow}>

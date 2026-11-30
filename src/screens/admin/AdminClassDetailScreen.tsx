@@ -2,6 +2,8 @@
  * School Admin · Class detail — enrolled students (enrol / unenrol) and linked subjects
  * (link with an optional teacher / unlink). Wired to GET /admin/classes/:id,
  * GET /admin/classes/:id/options and the POST/DELETE students + subjects routes.
+ * (2026-11-29) Plus GET /admin/classes/:id/insights: attendance, each student's
+ * standing, subjects' content and scores, and coursework.
  */
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Alert } from 'react-native';
@@ -15,8 +17,8 @@ import { LoadingState, ErrorState, EmptyState } from '../../components/common/Sc
 import { Entrance, PressableScale } from '../../components/common/anim';
 import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
-import { AdminApi } from '../../api/endpoints/admin';
-import { AdminShell, ChipPicker, fieldError } from './AdminShell';
+import { AdminApi, type ApiAdminClassInsights } from '../../api/endpoints/admin';
+import { AdminShell, ChipPicker, StatGrid, fieldError, pctOrDash } from './AdminShell';
 import { useT } from '../../i18n';
 import { LIMITS } from '../../utils/inputLimits';
 
@@ -24,9 +26,10 @@ const MAX_PICK = 30;
 
 export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackParamList, 'AdminClassDetail'>> = ({ navigation, route }) => {
   const { classId } = route.params;
-  const { t } = useT('admin');
+  const { t, locale } = useT('admin');
   const detail = useApi(signal => AdminApi.class(classId, signal), [classId]);
   const options = useApi(signal => AdminApi.classOptions(classId, signal), [classId]);
+  const insights = useApi(signal => AdminApi.classInsights(classId, signal), [classId]);
 
   const [panel, setPanel] = useState<'student' | 'subject' | null>(null);
   const [studentId, setStudentId] = useState<number | null>(null);
@@ -42,6 +45,7 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
   const reload = () => {
     detail.refetch();
     options.refetch();
+    insights.refetch();
   };
   const closePanel = () => {
     setPanel(null);
@@ -86,7 +90,25 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
   const d = detail.data;
   const opts = options.data;
   const teacherName = (id: number | null) => (id == null ? null : opts?.teachers.find(x => x.id === id)?.name ?? null);
+  const ins = insights.data;
+  // (2026-11-29) Insight rows by id, for the student and subject lines.
+  const standing = new Map((ins?.students ?? []).map(x => [x.id, x]));
+  const subjectStats = new Map((ins?.subjects ?? []).map(x => [x.id, x]));
   const students = (opts?.available_students ?? []).filter(s => s.name.toLowerCase().includes(find.trim().toLowerCase()));
+
+  const studentLine = (x: ApiAdminClassInsights['students'][number]) =>
+    [
+      t('Attendance {pct}', { pct: pctOrDash(x.attendance_30d_percent) }),
+      t('Quiz avg {pct}', { pct: pctOrDash(x.avg_quiz_percent) }),
+      t('{n} lessons done', { n: x.lessons_completed }),
+      x.parents_count ? null : t('No parent linked'),
+    ].filter(Boolean).join(' · ');
+  const subjectLine = (x: ApiAdminClassInsights['subjects'][number]) =>
+    [
+      x.chapters === 1 ? t('{n} chapter', { n: 1 }) : t('{n} chapters', { n: x.chapters }),
+      x.quizzes === 1 ? t('{n} quiz', { n: 1 }) : t('{n} quizzes', { n: x.quizzes }),
+      t('Quiz avg {pct}', { pct: pctOrDash(x.avg_quiz_percent) }),
+    ].join(' · ');
 
   return (
     <AdminShell
@@ -103,6 +125,22 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
       ) : d ? (
         <>
           <FormBanner message={remove.error} />
+
+          {/* (2026-11-29) Overview */}
+          {ins ? (
+            <Entrance index={0}>
+              <StatGrid
+                items={[
+                  { label: t('Attendance (14 days)'), value: pctOrDash(ins.attendance_14d_percent), hint: t('{n} days marked', { n: ins.attendance_14d.filter(x => x.marked > 0).length }) },
+                  { label: t('Quiz average'), value: pctOrDash(ins.avg_quiz_percent) },
+                  { label: t('Assignments published'), value: String(ins.assignments.published), hint: ins.assignments.overdue ? t('{n} past due', { n: ins.assignments.overdue }) : undefined },
+                  { label: t('Hand-in rate'), value: pctOrDash(ins.assignments.submission_percent), hint: t('latest 8 assignments') },
+                ]}
+              />
+            </Entrance>
+          ) : insights.error ? (
+            <FormBanner message={insights.error} />
+          ) : null}
 
           {/* Students */}
           <Entrance index={0}><Text style={styles.sectionTitle}>{t('Students · {n}', { n: d.students.length })}</Text></Entrance>
@@ -138,6 +176,7 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowName}>{s.name}</Text>
                     <Text style={styles.rowMeta}>{s.roll_no ? t('Roll no. {roll}', { roll: s.roll_no }) : t('No roll number')}</Text>
+                    {standing.get(s.id) ? <Text style={styles.rowMeta}>{studentLine(standing.get(s.id)!)}</Text> : null}
                   </View>
                   <PressableScale style={styles.removeBtn} onPress={() => confirmRemove('remove', s.name, () => AdminApi.unenrollStudent(classId, s.id))}>
                     <Text style={styles.removeTxt}>{t('Remove')}</Text>
@@ -146,6 +185,24 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
               </Entrance>
             ))
           )}
+
+          {/* (2026-11-29) Latest coursework */}
+          {ins && ins.assignments.recent.length ? (
+            <>
+              <Text style={[styles.sectionTitle, styles.mt12]}>{t('Recent assignments')}</Text>
+              {ins.assignments.recent.map(a => (
+                <View key={a.id} style={styles.row}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowName}>{a.title}</Text>
+                    <Text style={styles.rowMeta}>
+                      {[a.subject, a.due_date ? t('Due {date}', { date: new Date(a.due_date).toLocaleDateString(locale, { day: 'numeric', month: 'short' }) }) : null, a.is_published ? null : t('Draft')].filter(Boolean).join(' · ')}
+                    </Text>
+                  </View>
+                  <Text style={styles.rowMeta}>{t('{submitted} in · {graded} graded', { submitted: a.submitted, graded: a.graded })}</Text>
+                </View>
+              ))}
+            </>
+          ) : null}
 
           {/* Subjects */}
           <Text style={[styles.sectionTitle, styles.mt12]}>{t('Subjects · {n}', { n: d.subjects.length })}</Text>
@@ -181,9 +238,10 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
           ) : (
             d.subjects.map(s => (
               <View key={s.id} style={styles.row}>
-                <View style={{ flex: 1 }}>
+                <View style={styles.flex1}>
                   <Text style={styles.rowName}>{s.name}</Text>
-                  <Text style={styles.rowMeta}>{teacherName(s.teacher_id) ?? t('No teacher assigned')}</Text>
+                  <Text style={styles.rowMeta}>{teacherName(s.teacher_id) ?? subjectStats.get(s.id)?.teacher?.name ?? t('No teacher assigned')}</Text>
+                  {subjectStats.get(s.id) ? <Text style={styles.rowMeta}>{subjectLine(subjectStats.get(s.id)!)}</Text> : null}
                 </View>
                 <PressableScale style={styles.removeBtn} onPress={() => confirmRemove('unlink', s.name, () => AdminApi.unlinkSubject(classId, s.id))}>
                   <Text style={styles.removeTxt}>{t('Unlink')}</Text>
@@ -200,6 +258,7 @@ export const AdminClassDetailScreen: React.FC<NativeStackScreenProps<AdminStackP
 const styles = StyleSheet.create({
   sectionTitle: { fontSize: 15, fontWeight: '800', color: Colors.text },
   mt12: { marginTop: 12 },
+  flex1: { flex: 1 },
   panel: { gap: 10, backgroundColor: Colors.card, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border2, padding: 14, ...Shadow.sm },
   pick: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border2, backgroundColor: Colors.bg, padding: 11 },
   pickActive: { borderColor: Colors.primary, backgroundColor: Colors.primaryLight },

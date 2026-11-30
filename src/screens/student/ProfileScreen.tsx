@@ -16,6 +16,7 @@ import { Avatar } from '../../components/common/Avatar';
 import { ConfirmDialog } from '../../components/common/PremiumModals';
 import { Env } from '../../config/env';
 import { useT } from '../../i18n';
+import { usePlanFeatures } from './planGate';
 
 
 export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
@@ -26,6 +27,7 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   const plan = user?.plan ?? null;
   const monthlyDaysLeft = plan?.tier === 'monthly' ? planDaysLeft(plan.expires_at) : null;
   const isPrivate = user?.visibility === 'private';
+  const gate = usePlanFeatures();
 
   const profile = useApi(signal => (isStudent ? StudentApi.profile(signal) : Promise.resolve(null)), [isStudent]);
   const badges = useApi(signal => (isStudent ? StudentApi.badges(signal) : Promise.resolve(null)), [isStudent]);
@@ -47,7 +49,7 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
 
   const heroStats: { value: string; label: string }[] = [
     { value: String(pf.lessons_completed ?? 0), label: t('Lessons', { ctx: 'profile stat: lessons completed' }) },
-    { value: String(pf.quizzes_taken ?? 0), label: t('Quizzes', { ctx: 'profile stat: quizzes taken' }) },
+    { value: String(pf.quizzes_taken ?? 0), label: t('Tests', { ctx: 'profile stat: quizzes taken' }) },
     { value: String(pf.day_streak ?? 0), label: t('Streak', { ctx: 'profile stat: days in a row' }) },
     { value: `${pf.avg_score ?? 0}%`, label: t('Avg score', { ctx: 'profile stat: average quiz score' }) },
   ];
@@ -167,9 +169,10 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
         {/* Quick actions */}
         {isStudent && (
           <Entrance index={1} style={styles.actionsGrid}>
-            <ActionTile icon="robot" label={t('AI Tutor')} onPress={() => navigation.navigate('AITutor')} />
-            <ActionTile icon="edit" label={t('Quizzes', { ctx: 'shortcut tile' })} onPress={() => navigation.navigate('QuizList')} />
-            <ActionTile icon="video" label={t('Live', { ctx: 'shortcut tile for live classes' })} onPress={() => navigation.navigate('LiveClasses')} />
+            <ActionTile icon="robot" label={gate.locked('aiTutor') ? t('AI Tutor · Premium') : t('AI Tutor')} onPress={() => navigation.navigate('AITutor')} />
+            <ActionTile icon="edit" label={t('Tests', { ctx: 'shortcut tile' })} onPress={() => navigation.navigate('QuizList')} />
+            {/* 2026-11-29: live classes left the student app; the planner takes their place. */}
+            <ActionTile icon="calendar" label={t('Planner')} onPress={() => navigation.navigate('Planner')} />
             <ActionTile icon="clipboard" label={t('Homework', { ctx: 'shortcut tile for assignments' })} onPress={() => navigation.navigate('Assignments')} />
           </Entrance>
         )}

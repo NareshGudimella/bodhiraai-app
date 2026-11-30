@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, ActivityIndicator } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '../../theme';
@@ -12,7 +12,7 @@ import { Avatar } from '../../components/common/Avatar';
 import { FormBanner } from '../../components/common/FormBanner';
 import { useProfileSave } from '../../hooks/useProfileSave';
 import { useAvatarPicker } from '../../hooks/useAvatarPicker';
-import { ApiError, downloadStudentReport } from '../../api';
+import { useReportDownload } from './planGate';
 import { useT } from '../../i18n';
 import { LIMITS, phoneDigits } from '../../utils/inputLimits';
 
@@ -25,18 +25,8 @@ export const AccountScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   const { changePhoto, uploading } = useAvatarPicker();
   const { save: saveProfile, saving, fieldError, bannerError } = useProfileSave(() => navigation.goBack());
 
-  const [reportBusy, setReportBusy] = useState(false);
-  const openReport = async () => {
-    if (reportBusy) return;
-    setReportBusy(true);
-    try {
-      await downloadStudentReport();
-    } catch (err) {
-      Alert.alert(t('Couldn’t get your report'), err instanceof ApiError ? err.message : t('Please try again.'));
-    } finally {
-      setReportBusy(false);
-    }
-  };
+  // 2026-11-29: plans without PDF downloads get the upgrade sheet instead.
+  const report = useReportDownload(navigation);
 
   const [name, setName] = useState(user?.name ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
@@ -140,14 +130,15 @@ export const AccountScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
         <Entrance index={6}>
           <Button label={t('Change password')} variant="outline" onPress={() => navigation.navigate('ChangePassword')} style={styles.saveBtn} />
           <Button
-            label={reportBusy ? t('Preparing report…') : t('Download progress report (PDF)')}
+            label={report.busy ? t('Preparing report…') : report.locked ? t('Download progress report (PDF) · Premium') : t('Download progress report (PDF)')}
             variant="outline"
-            loading={reportBusy}
-            onPress={openReport}
+            loading={report.busy}
+            onPress={report.open}
             style={styles.saveBtn}
           />
         </Entrance>
       </ScrollView>
+      {report.modal}
     </View>
   );
 };

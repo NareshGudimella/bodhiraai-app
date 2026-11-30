@@ -16,6 +16,25 @@ export interface PickedImage {
   name: string;
 }
 
+/** One place the account is signed in (2026-11-29: a sign-in session). */
+export interface SignInSession {
+  id: number;
+  /** The device name sent at sign-in: `web`, `android`, `ios`, `impersonation`… */
+  device: string;
+  /** This app's own session. */
+  current: boolean;
+  lastUsedAt: string | null;
+  createdAt: string | null;
+}
+
+interface RawSession {
+  id: number;
+  device: string;
+  current: boolean;
+  last_used_at: string | null;
+  created_at: string | null;
+}
+
 export const AccountApi = {
   /** Saves the signed-in user's profile; resolves to the updated user. */
   async updateProfile(input: ProfileInput): Promise<ApiUser> {
@@ -49,5 +68,27 @@ export const AccountApi = {
   async webHandoff(next: string): Promise<string> {
     const res = await api.post<{ url: string }>('/auth/web-handoff', { next });
     return res.data.url;
+  },
+
+  /** Where the account is signed in (GET /auth/sessions), newest use first. */
+  async sessions(signal?: AbortSignal): Promise<SignInSession[]> {
+    const res = await api.get<RawSession[]>('/auth/sessions', { signal });
+    return res.data.map(s => ({
+      id: s.id,
+      device: s.device,
+      current: s.current,
+      lastUsedAt: s.last_used_at,
+      createdAt: s.created_at,
+    }));
+  },
+
+  /** Signs one of the account's sessions out (DELETE /auth/sessions/{id}). */
+  async revokeSession(id: number): Promise<void> {
+    await api.del(`/auth/sessions/${id}`);
+  },
+
+  /** Signs out everywhere except this device (POST /auth/logout-others). */
+  async logoutOthers(): Promise<void> {
+    await api.post('/auth/logout-others');
   },
 };

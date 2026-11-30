@@ -18,7 +18,8 @@ import { Avatar } from '../../components/common/Avatar';
 import { subjectIconName, subjectColor, subjectTint } from '../../utils/ui';
 import { planDaysLeft } from '../../utils/plan';
 import { untracked, useT } from '../../i18n';
-import { clockTime, relativeUntil } from './studentFormat';
+import { clockTime } from './studentFormat';
+import { usePlanFeatures } from './planGate';
 
 type HomeExtra = {
   overall_percent?: number;
@@ -38,7 +39,8 @@ type HomeExtra = {
 };
 
 export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const { user } = useAuth();
+  const { user, isB2C } = useAuth();
+  const gate = usePlanFeatures();
   const { t, locale } = useT('student');
   const theme = useTheme();
   // Monthly (B2C) plans show a renewal countdown; school plans don't expire.
@@ -183,10 +185,30 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           {/* AI entry */}
           <Entrance index={1}>
             <AIBubble
-              title={t('Bodhira AI')}
+              title={gate.locked('aiTutor') ? t('Bodhira AI · Premium') : t('Bodhira AI')}
               message={t('Stuck on a concept? Ask your AI tutor anything — it answers in seconds.')}
               actions={[{ label: t('Ask a doubt'), variant: 'primary', onPress: () => navigation.navigate('AITutor') }]}
             />
+          </Entrance>
+
+          {/* Planner, attendance and class (2026-11-29, like the web sidebar; the last two for school students only) */}
+          <Entrance index={2} style={styles.linkRow}>
+            <PressableScale style={styles.linkTile} onPress={() => navigation.navigate('Planner')}>
+              <Icon name="calendar" size={20} color={Colors.primaryDark} />
+              <Text style={styles.linkTxt}>{t('Planner')}</Text>
+            </PressableScale>
+            {!isB2C && (
+              <PressableScale style={styles.linkTile} onPress={() => navigation.navigate('Attendance')}>
+                <Icon name="attendance" size={20} color={Colors.primaryDark} />
+                <Text style={styles.linkTxt}>{t('Attendance')}</Text>
+              </PressableScale>
+            )}
+            {!isB2C && (
+              <PressableScale style={styles.linkTile} onPress={() => navigation.navigate('MyClass')}>
+                <Icon name="school" size={20} color={Colors.primaryDark} />
+                <Text style={styles.linkTxt}>{t('My class')}</Text>
+              </PressableScale>
+            )}
           </Entrance>
 
           {/* Assignments */}
@@ -201,33 +223,10 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             </PressableScale>
           </Entrance>
 
-          {/* Today's live classes */}
-          {hd?.todays_classes && hd.todays_classes.length > 0 && (
-            <>
-              <Entrance index={2}><SectionHeader title={t("Today's Live Classes")} actionLabel={t('All', { ctx: 'link to see the full list' })} onAction={() => navigation.navigate('LiveClasses')} /></Entrance>
-              {hd.todays_classes.map((lc, i) => (
-                <Entrance key={lc.id} index={3 + i}>
-                  <PressableScale style={styles.liveCard} onPress={() => navigation.navigate('LiveClassDetail', { liveId: lc.id, title: lc.title })}>
-                    <View style={styles.liveIcon}><Icon name="video" size={20} color={Colors.primary} /></View>
-                    <View style={styles.liveInfo}>
-                      <Text style={styles.liveTitle} numberOfLines={1}>{lc.title}</Text>
-                      <Text style={styles.liveSub}>{lc.host_name} · {clockTime(lc.scheduled_at, locale)}</Text>
-                    </View>
-                    <View style={[styles.liveBadge, lc.live_status === 'live' ? styles.liveBadgeLive : styles.liveBadgeSoon]}>
-                      <Text style={[styles.liveBadgeTxt, lc.live_status === 'live' && { color: Colors.white }]}>
-                        {lc.live_status === 'live' ? t('LIVE', { ctx: 'badge on a class that is on right now' }) : relativeUntil(lc.scheduled_at, t) || t('Soon')}
-                      </Text>
-                    </View>
-                  </PressableScale>
-                </Entrance>
-              ))}
-            </>
-          )}
-
           {/* Next quiz */}
           {hd?.next_quiz && (
             <>
-              <Entrance index={6}><SectionHeader title={t('Next Quiz')} actionLabel={t('All quizzes')} onAction={() => navigation.navigate('QuizList')} /></Entrance>
+              <Entrance index={6}><SectionHeader title={t('Next Test')} actionLabel={t('All tests')} onAction={() => navigation.navigate('QuizList')} /></Entrance>
               <Entrance index={7}>
                 <PressableScale style={styles.quizCard} onPress={() => navigation.navigate('QuizDetail', { quizId: hd.next_quiz!.id, title: hd.next_quiz!.title })}>
                   <View style={styles.quizIcon}><Icon name="edit" size={22} color="#8B5CF6" /></View>
@@ -318,20 +317,17 @@ const styles = StyleSheet.create({
   continueFill: { height: 6, borderRadius: 3, backgroundColor: Colors.primary },
   continuePct: { fontSize: 11, fontWeight: '800', color: Colors.primaryDark },
 
-  liveCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.card, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border2, padding: 10, ...Shadow.sm },
-  liveIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: Colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
   liveInfo: { flex: 1, minWidth: 0 },
-  liveTitle: { fontSize: 13, fontWeight: '700', color: Colors.text },
   liveSub: { fontSize: 11, color: Colors.text2, marginTop: 2 },
-  liveBadge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: Radius.full },
-  liveBadgeLive: { backgroundColor: Colors.danger },
-  liveBadgeSoon: { backgroundColor: Colors.primaryLight },
-  liveBadgeTxt: { fontSize: 10, fontWeight: '800', color: Colors.primary },
 
   quizCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.card, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border2, padding: 10, ...Shadow.sm },
   quizIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: '#F3E8FF', alignItems: 'center', justifyContent: 'center' },
   quizTitle: { fontSize: 13, fontWeight: '700', color: Colors.text },
   chevron: { fontSize: 24, color: Colors.text3 },
+
+  linkRow: { flexDirection: 'row', gap: 8 },
+  linkTile: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: 12, backgroundColor: Colors.card, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border2, ...Shadow.sm },
+  linkTxt: { fontSize: 11.5, fontWeight: '700', color: Colors.text },
 
   subjectsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   subjectTileWrap: { width: '31%' },

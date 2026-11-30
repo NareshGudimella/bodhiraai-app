@@ -105,7 +105,7 @@ test.each([
 });
 
 test('a plain URL lesson keeps the regular player', async () => {
-  jest.spyOn(StudentApi, 'lesson').mockResolvedValue({ ...lesson, playback: 'url', content_url: '/media/lessons/5/master.m3u8' });
+  jest.spyOn(StudentApi, 'lesson').mockResolvedValue({ ...lesson, playback: 'url', content_url: 'https://media.bodhiraai.com/lessons/5/master.m3u8' });
   const playback = jest.spyOn(LessonsApi, 'playback');
   const r = await render();
   expect(playback).not.toHaveBeenCalled();

@@ -3,7 +3,7 @@
  * library stats, filter chips, a "new content" CTA and content cards with
  * type/status. Assignment cards open the assignment (submissions + grading), quiz
  * cards open quiz analytics; the CTA creates an assignment (quiz authoring is
- * web-only) and a shortcut opens live classes. Wired to GET /teacher/assignments and GET /teacher/quizzes via
+ * web-only). Live classes are not offered to teachers (2026-11-29). Wired to GET /teacher/assignments and GET /teacher/tests via
  * TeacherApi.assignments() / TeacherApi.quizzes().
  */
 import React, { useState } from 'react';
@@ -41,7 +41,7 @@ export const TeacherContentScreen: React.FC<{ navigation: any }> = ({ navigation
   const { t } = useT('teacher');
   const [filter, setFilter] = useState<'All' | Type>('All');
   const typeLabel = (v: 'All' | Type): string =>
-    v === 'All' ? t('All', { ctx: 'filter: show every kind of content' }) : v === 'Assignment' ? t('Assignment') : t('Quiz');
+    v === 'All' ? t('All', { ctx: 'filter: show every kind of content' }) : v === 'Assignment' ? t('Assignment') : t('Test');
   const submissionsLabel = (n: number) => (n === 1 ? t('{n} submission', { n }) : t('{n} submissions', { n }));
   const questionsLabel = (n: number) => (n === 1 ? t('{n} question', { n }) : t('{n} questions', { n }));
 
@@ -101,7 +101,7 @@ export const TeacherContentScreen: React.FC<{ navigation: any }> = ({ navigation
             <View style={styles.statSep} />
             <View style={styles.heroStat}>
               <AnimatedCounter value={String(quizzes.length)} style={styles.heroStatVal} />
-              <Text style={styles.heroStatLbl}>{t('Quizzes')}</Text>
+              <Text style={styles.heroStatLbl}>{t('Tests')}</Text>
             </View>
             <View style={styles.statSep} />
             <View style={styles.heroStat}>
@@ -127,19 +127,12 @@ export const TeacherContentScreen: React.FC<{ navigation: any }> = ({ navigation
               Alert.alert(t('New content'), t('What would you like to create?'), [
                 { text: t('Assignment'), onPress: () => navigation.navigate('TeacherCreateAssignment') },
                 {
-                  text: t('Quiz (web only)'),
-                  onPress: () => navigation.navigate('TeacherWebOnly', { feature: t('Create quiz'), detail: t('Quizzes are built on the web.') }),
+                  text: t('Test (web only)'),
+                  onPress: () => navigation.navigate('TeacherWebOnly', { feature: t('Create test'), detail: t('Tests are built on the web.') }),
                 },
                 { text: t('Cancel'), style: 'cancel' },
               ])
             }
-          />
-          <View style={{ height: 8 }} />
-          <Button
-            label={t('Live classes')}
-            variant="outline"
-            icon={<Icon name="video" size={16} color={Colors.brand} />}
-            onPress={() => navigation.navigate('TeacherLiveClasses')}
           />
         </Entrance>
 
@@ -161,7 +154,7 @@ export const TeacherContentScreen: React.FC<{ navigation: any }> = ({ navigation
         ) : error ? (
           <ErrorState message={errorMsg} onRetry={onRetry} />
         ) : list.length === 0 ? (
-          <EmptyState icon="folder" title={t('Nothing here yet')} sub={t('Assignments and quizzes you create will appear here.')} />
+          <EmptyState icon="folder" title={t('Nothing here yet')} sub={t('Assignments and tests you create will appear here.')} />
         ) : (
           list.map((c, i) => (
             <Entrance key={c.key} index={2 + i}>

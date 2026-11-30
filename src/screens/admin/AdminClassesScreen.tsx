@@ -2,6 +2,8 @@
  * School Admin · Classes: every class in the school with its class teacher,
  * headcount and subject count. Grade filter chips, add-class and subjects CTAs.
  * Wired to GET /admin/classes.
+ * (2026-11-29) Grouped by grade, with each class's overview from the API
+ * (30-day attendance, today's register, quiz average, open coursework).
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl } from 'react-native';
@@ -32,6 +34,17 @@ export const AdminClassesScreen: React.FC<{ navigation: any }> = ({ navigation }
 
   const grades = useMemo(() => Array.from(new Set(all.map(c => c.grade))), [all]);
   const list = all.filter(c => grade === null || c.grade === grade);
+  // (2026-11-29) One group per grade, in the API's order.
+  const groups = Array.from(new Set(list.map(c => c.grade))).map(g => ({ grade: g, classes: list.filter(c => c.grade === g) }));
+  const overview = (c: ApiAdminClass) =>
+    [
+      c.attendance_30d_percent != null ? t('Attendance {pct}%', { pct: c.attendance_30d_percent }) : null,
+      c.marked_today === false ? t('Not marked today') : null,
+      c.avg_quiz_percent != null ? t('Quiz avg {pct}%', { pct: c.avg_quiz_percent }) : null,
+      c.open_assignments ? t('{n} open assignments', { n: c.open_assignments }) : null,
+      c.pending_grading ? t('{n} to grade', { n: c.pending_grading }) : null,
+      c.subjects_without_teacher ? t('{n} subjects without a teacher', { n: c.subjects_without_teacher }) : null,
+    ].filter(Boolean).join(' · ');
   const chips: Array<{ value: string | null; label: string }> = [
     { value: null, label: t('All', { ctx: 'filter: every grade' }) },
     ...grades.map(g => ({ value: g, label: t('Grade {grade}', { grade: g }) })),
@@ -92,7 +105,10 @@ export const AdminClassesScreen: React.FC<{ navigation: any }> = ({ navigation }
         ) : list.length === 0 ? (
           <EmptyState icon="school" title={t('No classes yet')} sub={t('Classes you create will appear here.')} />
         ) : (
-          list.map((c, i) => (
+          groups.map(gr => (
+            <React.Fragment key={gr.grade}>
+            <Text style={styles.groupTitle}>{t('Grade {grade}', { grade: gr.grade })} · {gr.classes.length === 1 ? t('{n} class', { n: 1 }) : t('{n} classes', { n: gr.classes.length })}</Text>
+            {gr.classes.map((c, i) => (
             <Entrance key={c.id} index={2 + i}>
               <PressableScale style={styles.classCard} onPress={() => navigation.navigate('AdminClassDetail', { classId: c.id })}>
                 <View style={styles.classIcon}><Icon name="library" size={20} color={Colors.primaryDark} /></View>
@@ -101,11 +117,14 @@ export const AdminClassesScreen: React.FC<{ navigation: any }> = ({ navigation }
                     <Text style={styles.className}>{c.label}</Text>
                     <Text style={styles.classCountTxt}>{c.students_count === 1 ? t('{n} student', { n: c.students_count }) : t('{n} students', { n: c.students_count })}</Text>
                   </View>
-                  <ProgressBar value={c.subjects_count > 0 ? Math.min(c.subjects_count * 20, 100) : 0} color={Colors.warning} height={6} />
+                  <ProgressBar value={c.attendance_30d_percent ?? (c.subjects_count > 0 ? Math.min(c.subjects_count * 20, 100) : 0)} color={c.attendance_30d_percent != null ? Colors.success : Colors.warning} height={6} />
                   <Text style={styles.classMeta}>{[c.class_teacher ?? t('No class teacher'), c.subjects_count === 1 ? t('{n} subject', { n: c.subjects_count }) : t('{n} subjects', { n: c.subjects_count }), c.academic_year].filter(Boolean).join(' · ')}</Text>
+                  {overview(c) ? <Text style={styles.classMeta}>{overview(c)}</Text> : null}
                 </View>
               </PressableScale>
             </Entrance>
+            ))}
+            </React.Fragment>
           ))
         )}
       </ScrollView>
@@ -140,4 +159,5 @@ const styles = StyleSheet.create({
   classCountTxt: { fontSize: 12, fontWeight: '800', color: Colors.text2 },
   classMeta: { fontSize: 11, color: Colors.text2 },
   mt10: { marginTop: 10 },
+  groupTitle: { fontSize: 13, fontWeight: '800', color: Colors.text2, marginTop: 6 },
 });

@@ -14,9 +14,10 @@ import { TeacherAttendanceScreen }       from '../screens/teacher/TeacherAttenda
 import { TeacherCreateAssignmentScreen } from '../screens/teacher/TeacherCreateAssignmentScreen';
 import { TeacherAssignmentDetailScreen } from '../screens/teacher/TeacherAssignmentDetailScreen';
 import { TeacherQuizAnalyticsScreen }    from '../screens/teacher/TeacherQuizAnalyticsScreen';
-import { TeacherLiveClassesScreen }      from '../screens/teacher/TeacherLiveClassesScreen';
-import { TeacherLiveClassDetailScreen }  from '../screens/teacher/TeacherLiveClassDetailScreen';
-import { TeacherScheduleLiveClassScreen } from '../screens/teacher/TeacherScheduleLiveClassScreen';
+import { TeacherGradingScreen }          from '../screens/teacher/TeacherGradingScreen';
+import { TeacherStudentsOverviewScreen } from '../screens/teacher/TeacherStudentsOverviewScreen';
+import { TeacherAttendanceOverviewScreen } from '../screens/teacher/TeacherAttendanceOverviewScreen';
+import { TeacherClassReportScreen }      from '../screens/teacher/TeacherClassReportScreen';
 import { TeacherWebOnlyScreen }          from '../screens/teacher/TeacherWebOnlyScreen';
 import { TeacherStudentFormScreen }     from '../screens/teacher/TeacherStudentFormScreen';
 import { TeacherStudentDetailScreen }   from '../screens/teacher/TeacherStudentDetailScreen';
@@ -24,6 +25,8 @@ import { NotificationsScreen }          from '../screens/student/NotificationsSc
 import { ChatListScreen }           from '../screens/student/ChatListScreen';
 import { ChatThreadScreen }         from '../screens/student/ChatThreadScreen';
 import { LanguageScreen }           from '../screens/student/LanguageScreen';
+import { SecurityScreen } from '../screens/misc/SecurityScreen';
+import { ChangePasswordScreen } from '../screens/student/ChangePasswordScreen';
 
 // ── Teacher tabs ──────────────────────────────────────────────────────────────
 const Tab = createBottomTabNavigator();
@@ -58,13 +61,17 @@ export const TeacherNavigator = () => (
     <Stack.Screen name="TeacherCreateAssignment" component={TeacherCreateAssignmentScreen} />
     <Stack.Screen name="TeacherAssignmentDetail" component={TeacherAssignmentDetailScreen} />
     <Stack.Screen name="TeacherQuizAnalytics" component={TeacherQuizAnalyticsScreen} />
-    <Stack.Screen name="TeacherLiveClasses" component={TeacherLiveClassesScreen} />
-    <Stack.Screen name="TeacherLiveClassDetail" component={TeacherLiveClassDetailScreen} />
-    <Stack.Screen name="TeacherScheduleLiveClass" component={TeacherScheduleLiveClassScreen} />
+    {/* Live classes are not offered to teachers (2026-11-29); their screens stay unregistered. */}
+    <Stack.Screen name="TeacherGrading" component={TeacherGradingScreen} />
+    <Stack.Screen name="TeacherStudentsOverview" component={TeacherStudentsOverviewScreen} />
+    <Stack.Screen name="TeacherAttendanceOverview" component={TeacherAttendanceOverviewScreen} />
+    <Stack.Screen name="TeacherClassReport" component={TeacherClassReportScreen} />
     <Stack.Screen name="TeacherWebOnly" component={TeacherWebOnlyScreen} />
     <Stack.Screen name="TeacherStudentDetail" component={TeacherStudentDetailScreen} />
     <Stack.Screen name="TeacherStudentForm" component={TeacherStudentFormScreen} />
     {/* The student NotificationsScreen, reused as is (GET /me/notifications is shared by every role). */}
     <Stack.Screen name="Notifications" component={NotificationsScreen} />
+    <Stack.Screen name="Security" component={SecurityScreen} />
+    <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
   </Stack.Navigator>
 );

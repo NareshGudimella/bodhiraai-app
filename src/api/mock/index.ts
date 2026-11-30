@@ -69,12 +69,13 @@ const ok = (data: unknown, meta: ApiMeta | null = null, message: string | null =
 /** ISO timestamp `min` minutes from now (negative = in the past). */
 const iso = (min: number): string => new Date(Date.now() + min * 60_000).toISOString();
 
-const ROLES: Role[] = ['student', 'teacher', 'parent', 'admin', 'super_admin'];
+const ROLES: Role[] = ['student', 'teacher', 'parent', 'admin', 'branch_manager', 'super_admin', 'content_manager', 'sales', 'accounts', 'seo'];
+const STAFF_LABELS: Partial<Record<Role, string>> = { super_admin: 'Super Admin', content_manager: 'Content Manager', sales: 'Sales', accounts: 'Accounts', seo: 'SEO' };
 
 // Schools the mock knows about, keyed by login code. Each ships a brand colour so
 // the app re-themes when a student signs in with that school.
 const SCHOOLS: Record<string, School> = {
-  'DPS-DEL': { id: 1, name: 'Delhi Public School', code: 'DPS-DEL', logo: null, theme_color: '#2F6FED' },
+  'DPS-DEL': { id: 1, name: 'Delhi Public School', code: 'DPS-DEL', logo: null, theme_color: '#2F6FED', max_branches: 3 },
   'GIS-MUM': { id: 2, name: 'Greenwood International', code: 'GIS-MUM', logo: null, theme_color: '#0E9E6E' },
   'VIS-HYD': { id: 3, name: 'Vivekananda Intl School', code: 'VIS-HYD', logo: null, theme_color: '#9E2438' },
 };
@@ -133,8 +134,15 @@ function makeUser(role: Role, opts: SessionOpts = {}): ApiUser {
     case 'parent':
       return { ...base, id: 301, name: 'Rajesh Sharma', email: 'rajesh@example.com', phone: '+919800000301', role: 'parent', role_label: 'Parent', grade: null };
     case 'admin':
+      return { ...base, id: 401, name: 'Institution Admin', email: 'admin@dps.edu', phone: '+919800000401', role, role_label: 'Institution Admin', grade: null };
+    case 'branch_manager':
+      return { ...base, id: 402, name: 'Branch Manager', email: 'branch@dps.edu', phone: '+919800000402', role, role_label: 'Branch Manager', grade: null, branch_id: 1, branch: { id: 1, public_id: 'br_mock1', name: 'North Campus', code: 'NC' } };
     case 'super_admin':
-      return { ...base, id: 401, name: 'School Admin', email: 'admin@dps.edu', phone: '+919800000401', role, role_label: role === 'super_admin' ? 'Super Admin' : 'Administrator', grade: null };
+    case 'content_manager':
+    case 'sales':
+    case 'accounts':
+    case 'seo':
+      return { ...base, id: 403, name: STAFF_LABELS[role]!, email: `${role}@bodhiraai.com`, phone: '+919800000403', role, role_label: STAFF_LABELS[role]!, grade: null, school: null };
     case 'student':
     default:
       return { ...base, id: 101, name: personal ? 'Arjun Sharma' : 'Arjun Sharma', email: personal ? 'arjun@gmail.com' : 'arjun@dps.edu', phone: '+919800000101', role: 'student', role_label: 'Student', grade: '11' };
@@ -504,16 +512,16 @@ export function resolveMock(method: string, rawPath: string, ctx: MockCtx): Mock
     const progress: ApiLessonProgress = { status: completed ? 'completed' : 'in_progress', watched_seconds: watched, progress_percent: completed ? 100 : Math.min(95, Math.round(watched / 6)) };
     return ok(progress);
   }
-  if (method === 'GET' && path === 'student/quizzes') return ok(QUIZZES);
-  if (method === 'GET' && /^student\/quizzes\/(\d+)$/.test(path)) return ok(quizDetail(num(/^student\/quizzes\/(\d+)$/)));
-  if (method === 'POST' && /^student\/quizzes\/(\d+)\/start$/.test(path)) {
-    const quizId = num(/^student\/quizzes\/(\d+)\/start$/);
+  if (method === 'GET' && (path === 'student/quizzes' || path === 'student/tests')) return ok(QUIZZES);
+  if (method === 'GET' && /^student\/(?:quizzes|tests)\/(\d+)$/.test(path)) return ok(quizDetail(num(/^student\/(?:quizzes|tests)\/(\d+)$/)));
+  if (method === 'POST' && /^student\/(?:quizzes|tests)\/(\d+)\/start$/.test(path)) {
+    const quizId = num(/^student\/(?:quizzes|tests)\/(\d+)\/start$/);
     const attempt: ApiAttempt = { id: 9000 + quizId, quiz_id: quizId, status: 'in_progress', started_at: iso(0) };
     return ok({ attempt });
   }
-  if (method === 'POST' && /^student\/attempts\/(\d+)\/answer$/.test(path)) return ok(null);
-  if (method === 'POST' && /^student\/attempts\/(\d+)\/submit$/.test(path)) {
-    const attemptId = num(/^student\/attempts\/(\d+)\/submit$/);
+  if (method === 'POST' && /^student\/(?:tests\/)?attempts\/(\d+)\/answer$/.test(path)) return ok(null);
+  if (method === 'POST' && /^student\/(?:tests\/)?attempts\/(\d+)\/submit$/.test(path)) {
+    const attemptId = num(/^student\/(?:tests\/)?attempts\/(\d+)\/submit$/);
     const result: ApiAttemptResult = { attempt_id: attemptId, score: 16, total_marks: 20, percent: 80, submitted_at: iso(0) };
     return ok(result);
   }
@@ -540,7 +548,7 @@ export function resolveMock(method: string, rawPath: string, ctx: MockCtx): Mock
 
   // ── Teacher / Parent generic fallbacks (their home screens use static data) ──
   if (method === 'GET' && (path.startsWith('teacher/') || path.startsWith('parent/'))) {
-    return ok(path.match(/(classes|children|assignments|quizzes|live-classes)$/) ? [] : {});
+    return ok(path.match(/(classes|children|assignments|quizzes|tests|live-classes|overview|students|submissions)$/) ? [] : {});
   }
   if ((method === 'POST' || method === 'PATCH') && (path.startsWith('teacher/') || path.startsWith('parent/'))) {
     return ok({ ok: true });

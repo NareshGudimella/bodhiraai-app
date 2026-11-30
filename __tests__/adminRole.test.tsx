@@ -1,5 +1,5 @@
 /**
- * School Admins (role `admin`) use the app; Super Admin and staff stay on the
+ * Institution Admins (`admin`) and Branch Managers use the app; Super Admin and staff stay on the
  * web. No network: every API call is stubbed and fetch is replaced so nothing
  * can reach the production API.
  */
@@ -43,6 +43,8 @@ async function mount(el: React.ReactElement) {
 
 beforeEach(() => {
   jest.restoreAllMocks();
+  // Admin screens read the signed-in user (branch header); sign-in tests use the real provider.
+  jest.spyOn(AuthContext, 'useAuth').mockReturnValue({ user: ADMIN } as never);
   globalThis.fetch = jest.fn(() => Promise.reject(new Error('network disabled in tests'))) as unknown as typeof fetch;
 });
 
@@ -61,26 +63,26 @@ describe('sign-in', () => {
   };
 
   beforeEach(() => {
+    jest.spyOn(AuthContext, 'useAuth').mockRestore();
     jest.spyOn(Storage, 'getToken').mockResolvedValue(null);
     jest.spyOn(Storage, 'setToken').mockResolvedValue();
-    jest.spyOn(Storage, 'setUser').mockResolvedValue();
     jest.spyOn(Storage, 'clear').mockResolvedValue();
   });
 
   const payload = (role: string): AuthPayload => ({ user: { ...ADMIN, role } as unknown as ApiUser, token: 'tok', token_type: 'Bearer' });
 
-  test('lets a School Admin in', async () => {
-    jest.spyOn(AuthApi, 'login').mockResolvedValue(payload('admin'));
+  test.each(['admin', 'branch_manager'])('lets %s in', async role => {
+    jest.spyOn(AuthApi, 'login').mockResolvedValue(payload(role));
     await mount(<AuthProvider><Probe /></AuthProvider>);
     await ReactTestRenderer.act(async () => {
       await auth.login({ login: 'meera@dps.edu', password: 'secret' } as never);
     });
     expect(auth.status).toBe('authenticated');
-    expect(auth.role).toBe('admin');
-    expect(Storage.setToken).toHaveBeenCalledWith('tok');
+    expect(auth.role).toBe(role);
+    expect(Storage.setToken).toHaveBeenCalledWith('tok', null); // no refresh token in this mocked sign-in
   });
 
-  test.each(['super_admin', 'content_manager', 'web_admin'])('still refuses %s (token revoked, nothing stored)', async role => {
+  test.each(['super_admin', 'content_manager', 'sales', 'accounts', 'seo'])('still refuses %s (token revoked, nothing stored)', async role => {
     jest.spyOn(AuthApi, 'login').mockResolvedValue(payload(role));
     const logout = jest.spyOn(AuthApi, 'logout').mockResolvedValue();
     await mount(<AuthProvider><Probe /></AuthProvider>);
@@ -112,6 +114,16 @@ describe('admin area', () => {
     expect(all).toContain('Delhi Public School');
     expect(all).toContain('Management');
     expect(all).not.toContain('Super Admin tools are on web');
+    expect(all).not.toContain('Staff tools are on web');
+  });
+
+  test('AppNavigator routes a Branch Manager to the admin navigator, with its branch in the header', async () => {
+    const bm = { ...ADMIN, role: 'branch_manager', branch_id: 2, branch: { id: 2, public_id: 'br_2', name: 'North Campus', code: 'NC' } } as unknown as ApiUser;
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({ status: 'authenticated', role: 'branch_manager', user: bm, token: 'tok' } as never);
+    const r = await mount(<AppNavigator />);
+    const all = texts(r);
+    expect(all).toContain('BRANCH MANAGER · North Campus');
+    expect(all).not.toContain('Curricula');
     expect(all).not.toContain('Staff tools are on web');
   });
 

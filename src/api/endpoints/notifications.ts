@@ -4,13 +4,36 @@ import type { ApiMeta, ApiNotification } from '../types';
 export interface NotificationPage {
   items: ApiNotification[];
   meta: ApiMeta | null;
+  /** Per group: all and unread (null when the API didn't send them). */
+  categories?: Record<string, { total: number; unread: number }> | null;
+}
+
+/** 2026-11-29: the web's notification groups (live classes left the app). */
+export type NotificationCategory = 'assignments' | 'grades' | 'other';
+
+export interface NotificationFilter {
+  /** Only unread ones. */
+  unread?: boolean;
+  category?: NotificationCategory | null;
 }
 
 export const NotificationsApi = {
-  /** Paginated, newest first, 25 per page. `meta.unread_count` drives the badge. */
-  async list(page = 1, signal?: AbortSignal): Promise<NotificationPage> {
-    const res = await api.get<ApiNotification[]>('/me/notifications', { query: { page }, signal });
-    return { items: res.data, meta: res.meta };
+  /**
+   * Paginated, newest first, 25 per page. `meta.unread_count` drives the badge;
+   * `categories` has each group's total and unread count (`?with=categories`).
+   */
+  async list(page = 1, signal?: AbortSignal, filter: NotificationFilter = {}): Promise<NotificationPage> {
+    const res = await api.get<ApiNotification[]>('/me/notifications', {
+      query: {
+        page,
+        with: 'categories',
+        ...(filter.unread ? { filter: 'unread' } : {}),
+        ...(filter.category ? { category: filter.category } : {}),
+      },
+      signal,
+    });
+    const categories = (res.meta?.categories ?? null) as NotificationPage['categories'];
+    return { items: res.data, meta: res.meta, categories };
   },
 
   async markRead(id: string): Promise<void> {

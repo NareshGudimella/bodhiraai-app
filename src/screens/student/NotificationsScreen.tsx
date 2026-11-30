@@ -14,6 +14,7 @@ import { Icon } from '../../components/common/Icon';
 import { LoadingState, ErrorState, EmptyState } from '../../components/common/ScreenStates';
 import { useApi } from '../../hooks/useApi';
 import { NotificationsApi, resolveMediaUrl, openWebPage, type ApiNotification, openExternalUrl } from '../../api';
+import type { NotificationCategory } from '../../api/endpoints/notifications';
 import { Env } from '../../config/env';
 import { useT } from '../../i18n';
 import { relativeUntil, dateTimeLabel, type TFn } from './studentFormat';
@@ -40,10 +41,26 @@ function timeAgo(iso: string | null | undefined, t: TFn, locale: string): string
 
 export const NotificationsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { t, locale } = useT('student');
+  // 2026-11-29: All / Unread and a group (assignments, grades, other), as on the web.
+  const [onlyUnread, setOnlyUnread] = useState(false);
+  const [category, setCategory] = useState<NotificationCategory | null>(null);
+  const filter = { unread: onlyUnread, category };
   const { data, loading, error, refetch, refreshing, setData } = useApi(
-    signal => NotificationsApi.list(1, signal),
-    [],
+    signal => NotificationsApi.list(1, signal, filter),
+    [onlyUnread, category],
   );
+  // A new filter starts again from page 1.
+  const choose = (next: { unread?: boolean; category?: NotificationCategory | null }) => {
+    setExtra([]);
+    setPage(1);
+    if (next.unread !== undefined) setOnlyUnread(next.unread);
+    if (next.category !== undefined) setCategory(next.category);
+  };
+  const groups: { key: NotificationCategory; label: string }[] = [
+    { key: 'assignments', label: t('Assignments') },
+    { key: 'grades', label: t('Grades') },
+    { key: 'other', label: t('Other', { ctx: 'notification group' }) },
+  ];
   const [markingAll, setMarkingAll] = useState(false);
   // Pages after the first, appended by "Load more".
   const [extra, setExtra] = useState<ApiNotification[]>([]);
@@ -63,7 +80,7 @@ export const NotificationsScreen: React.FC<{ navigation: any }> = ({ navigation 
   const loadMore = async () => {
     setLoadingMore(true);
     try {
-      const next = await NotificationsApi.list(page + 1);
+      const next = await NotificationsApi.list(page + 1, undefined, filter);
       setExtra(prev => [...prev, ...next.items]);
       setPage(page + 1);
     } catch {
@@ -91,8 +108,9 @@ export const NotificationsScreen: React.FC<{ navigation: any }> = ({ navigation 
   const target = (n: ApiNotification): { name: string; params: object } | null => {
     const m = n.meta ?? {};
     const num = (k: string) => (typeof m[k] === 'number' ? (m[k] as number) : null);
-    if (num('live_class_id') != null) return { name: 'LiveClassDetail', params: { liveId: num('live_class_id') } };
-    if (num('assignment_id') != null) return { name: 'AssignmentDetail', params: { assignmentId: num('assignment_id') } };
+    // Live classes left the app (2026-11-29): their notifications just open as text.
+    // Teachers reuse this screen: a submission notification opens their own assignment page.
+    if (num('assignment_id') != null) return { name: n.type === 'submission.received' ? 'TeacherAssignmentDetail' : 'AssignmentDetail', params: { assignmentId: num('assignment_id') } };
     if (num('quiz_id') != null) return { name: 'QuizDetail', params: { quizId: num('quiz_id') } };
     if (num('lesson_id') != null) return { name: 'LessonDetail', params: { lessonId: num('lesson_id') } };
     return null;
@@ -104,7 +122,8 @@ export const NotificationsScreen: React.FC<{ navigation: any }> = ({ navigation 
       NotificationsApi.markRead(n.id).catch(() => {});
     }
     const dest = target(n);
-    if (dest) {
+    // Only screens this role's stack has; otherwise fall back to the web link.
+    if (dest && (navigation.getState?.()?.routeNames ?? [dest.name]).includes(dest.name)) {
       navigation.navigate(dest.name, dest.params);
     } else if (n.url) {
       const url = resolveMediaUrl(n.url);
@@ -150,12 +169,31 @@ export const NotificationsScreen: React.FC<{ navigation: any }> = ({ navigation 
         </TouchableOpacity>
       </View>
 
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} style={styles.filterBar}>
+        {[
+          { key: 'all', label: t('All', { ctx: 'notification filter' }), on: !onlyUnread && !category, press: () => choose({ unread: false, category: null }) },
+          { key: 'unread', label: unread > 0 ? `${t('Unread')} · ${unread}` : t('Unread'), on: onlyUnread, press: () => choose({ unread: !onlyUnread }) },
+          ...groups.map(g => {
+            const n = data?.categories?.[g.key]?.unread ?? 0;
+            return { key: g.key, label: n > 0 ? `${g.label} · ${n}` : g.label, on: category === g.key, press: () => choose({ category: category === g.key ? null : g.key }) };
+          }),
+        ].map(c => (
+          <TouchableOpacity key={c.key} onPress={c.press} style={[styles.chip, c.on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: c.on }}>
+            <Text style={[styles.chipTxt, c.on && styles.chipTxtOn]}>{c.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
       {loading && !data ? (
         <LoadingState />
       ) : error && !data ? (
         <ErrorState message={error} onRetry={refetch} />
       ) : items.length === 0 ? (
-        <EmptyState icon="bell" title={t("You're all caught up")} sub={t('New notifications will show up here.')} />
+        onlyUnread || category ? (
+          <EmptyState icon="bell" title={t('Nothing here')} sub={t('No notifications match this filter.')} />
+        ) : (
+          <EmptyState icon="bell" title={t("You're all caught up")} sub={t('New notifications will show up here.')} />
+        )
       ) : (
         <ScrollView
           contentContainerStyle={styles.scroll}
@@ -244,4 +282,10 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 13, fontWeight: '700', color: Colors.text },
   time: { fontSize: 10, color: Colors.text3 },
   body: { fontSize: 11, color: Colors.text2, marginTop: 3, lineHeight: 16 },
+  filterBar: { flexGrow: 0 },
+  filters: { paddingHorizontal: 16, paddingBottom: 10, gap: 8 },
+  chip: { borderRadius: 999, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card, paddingHorizontal: 12, paddingVertical: 6 },
+  chipOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  chipTxt: { fontSize: 12.5, fontWeight: '700', color: Colors.text2 },
+  chipTxtOn: { color: Colors.brand },
 });

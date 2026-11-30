@@ -126,12 +126,13 @@ export const ParentProfileScreen: React.FC<{ navigation: any }> = ({ navigation 
           <SettingRow icon="bell" label={t('Contact & notifications')} sub={t('What you get alerted about')} onPress={() => navigation.navigate('ParentNotifications')} />
           <SettingRow icon="book" label={t('Assignments')} sub={t('Homework, grades and feedback')} onPress={() => navigation.navigate('ParentAssignments')} />
           <SettingRow icon="flag" label={t('Language')} sub={languageLabel} onPress={() => navigation.navigate('Language')} />
+          <SettingRow icon="lock" label={t('Security')} sub={t('Password and signed-in devices')} onPress={() => navigation.navigate('Security')} />
         </Entrance>
 
         {/* Support */}
         <Entrance index={4} style={styles.section}>
           <Text style={styles.sectionTitle}>{t('Support')}</Text>
-          <SettingRow icon="help" label={t('Help & support')} onPress={() => openExternalUrl(`${Env.webOrigin}/help`)} />
+          <SettingRow icon="help" label={t('Help & support')} onPress={() => openExternalUrl(`${Env.webOrigin}/faq`)} />
           <SettingRow icon="document" label={t('Terms & policies')} onPress={() => openExternalUrl(`${Env.webOrigin}/terms`)} />
           {schoolPhone ? (
             <SettingRow

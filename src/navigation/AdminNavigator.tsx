@@ -19,9 +19,16 @@ import { AdminClassDetailScreen } from '../screens/admin/AdminClassDetailScreen'
 import { AdminSubjectsScreen }    from '../screens/admin/AdminSubjectsScreen';
 import { AdminCurriculaScreen }   from '../screens/admin/AdminCurriculaScreen';
 import { AdminLessonScreen }      from '../screens/admin/AdminLessonScreen';
+import { AdminUserDetailScreen }  from '../screens/admin/AdminUserDetailScreen';
+import { AdminSchoolScreen }      from '../screens/admin/AdminSchoolScreen';
+import { AdminBillingScreen }     from '../screens/admin/AdminBillingScreen';
+import { AdminBranchesScreen }    from '../screens/admin/AdminBranchesScreen';
+import { AdminImportScreen }      from '../screens/admin/AdminImportScreen';
 import { LanguageScreen }         from '../screens/student/LanguageScreen';
+import { SecurityScreen } from '../screens/misc/SecurityScreen';
+import { ChangePasswordScreen } from '../screens/student/ChangePasswordScreen';
 
-// ── School Admin tabs ─────────────────────────────────────────────────────────
+// ── Institution Admin tabs ─────────────────────────────────────────────────────────
 const Tab = createBottomTabNavigator();
 
 const AdminTabs = () => {
@@ -41,12 +48,12 @@ const AdminTabs = () => {
   );
 };
 
-// ── School Admin stack (tabs + sub-screens) ───────────────────────────────────
+// ── Institution Admin stack (tabs + sub-screens) ───────────────────────────────────
 export type AdminStackParamList = {
   AdminTabs: undefined;
   AdminEditProfile: undefined;
   Language: undefined;
-  AdminUserForm: { role: 'student' | 'teacher' | 'parent'; userId?: number };
+  AdminUserForm: { role: 'student' | 'teacher' | 'parent' | 'branch_manager'; userId?: number };
   /** Parent ↔ child links of a parent or a student. */
   AdminUserLinks: { userId: number; name: string; role: 'parent' | 'student' };
   AdminClassForm: undefined;
@@ -56,6 +63,17 @@ export type AdminStackParamList = {
   AdminCurricula: undefined;
   /** Watch a lesson of the content library (no progress is saved). */
   AdminLesson: { lessonId: number; title: string; subjectName?: string | null; playback: LessonPlayback };
+  /** (2026-11-29) One person's page: details, insights and actions. `role` is the account's. */
+  AdminUserDetail: { userId: number; name: string; role: string };
+  /** (2026-11-29) Institution admin only: contact details, plan view, branches. */
+  AdminSchool: undefined;
+  AdminBilling: undefined;
+  AdminBranches: undefined;
+  /** (2026-11-29) Bulk student import (opens the website). */
+  AdminImport: undefined;
+  /** 2026-11-29: password and signed-in devices (shared screens). */
+  Security: undefined;
+  ChangePassword: undefined;
 };
 const Stack = createNativeStackNavigator<AdminStackParamList>();
 
@@ -70,6 +88,13 @@ export const AdminNavigator = () => (
     <Stack.Screen name="AdminSubjects" component={AdminSubjectsScreen} />
     <Stack.Screen name="AdminCurricula" component={AdminCurriculaScreen} />
     <Stack.Screen name="AdminLesson" component={AdminLessonScreen} options={{ animation: 'fade' }} />
+    <Stack.Screen name="AdminUserDetail" component={AdminUserDetailScreen} />
+    <Stack.Screen name="AdminSchool" component={AdminSchoolScreen} />
+    <Stack.Screen name="AdminBilling" component={AdminBillingScreen} />
+    <Stack.Screen name="AdminBranches" component={AdminBranchesScreen} />
+    <Stack.Screen name="AdminImport" component={AdminImportScreen} />
     <Stack.Screen name="Language" component={LanguageScreen} />
+    <Stack.Screen name="Security" component={SecurityScreen} />
+    <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
   </Stack.Navigator>
 );

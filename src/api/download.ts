@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import { Env } from '../config/env';
 import { translate } from '../i18n';
-import { ApiError, getAuthToken } from './client';
+import { ApiError, getAuthToken, refreshSession } from './client';
 import { isTrustedForAuth } from './urls';
 
 interface PdfOptions {
@@ -41,7 +41,8 @@ export async function clearDownloadedFiles(): Promise<void> {
  * Downloads a PDF from the API (GET, Bearer auth) to app storage and opens it:
  * the system viewer on Android, the preview sheet (with Share) on iOS.
  */
-async function downloadPdf({ path: apiPath, fileName, chooserTitle, failureMessage }: PdfOptions): Promise<void> {
+async function downloadPdf(opts: PdfOptions, retried = false): Promise<void> {
+  const { path: apiPath, fileName, chooserTitle, failureMessage } = opts;
   const token = getAuthToken();
   if (!token) throw new ApiError(translate('student', 'Please sign in again.'), { status: 401, kind: 'auth' });
 
@@ -62,7 +63,18 @@ async function downloadPdf({ path: apiPath, fileName, chooserTitle, failureMessa
   const file = res.path() ?? path;
   const status = res.info().status;
   if (status < 200 || status >= 300) {
+    // The error body (JSON) was saved in place of the PDF: read its code before removing it.
+    const failure = await ReactNativeBlobUtil.fs
+      .readFile(file, 'utf8')
+      .then(text => JSON.parse(text) as { code?: string; message?: string })
+      .catch(() => null);
     await ReactNativeBlobUtil.fs.unlink(file).catch(() => undefined);
+    // 2026-11-29: the plan doesn't include PDF downloads (403 plan_upgrade_required).
+    if (status === 403 && failure?.code === 'plan_upgrade_required') {
+      throw new ApiError(failure.message ?? failureMessage, { status, kind: 'forbidden', code: failure.code });
+    }
+    // The 15-minute access token ran out (2026-11-29): renew it once and download again.
+    if (status === 401 && !retried && (await refreshSession())) return downloadPdf(opts, true);
     throw new ApiError(
       status === 401 ? translate('student', 'Please sign in again.') : failureMessage,
       { status, kind: status === 401 ? 'auth' : status >= 500 ? 'server' : 'http' },
@@ -94,4 +106,13 @@ export const downloadInvoice = (invoiceId: number, number: string) =>
     fileName: `${number.replace(/[^\w.-]/g, '_')}.pdf`,
     chooserTitle: translate('student', 'Open invoice'),
     failureMessage: translate('student', 'Couldn’t download the invoice.'),
+  });
+
+/** 2026-11-29: a parent's PDF report card for one child (`GET /parent/children/:id/report`). */
+export const downloadChildReport = (studentId: number, childName: string) =>
+  downloadPdf({
+    path: `/parent/children/${studentId}/report`,
+    fileName: `report-card-${childName.replace(/[^\w.-]/g, '_')}.pdf`,
+    chooserTitle: translate('parent', 'Open report card'),
+    failureMessage: translate('parent', 'Couldn’t download the report card.'),
   });

@@ -125,6 +125,29 @@ interface RawAssignments {
   totals: { total: number; graded: number; submitted: number; pending: number; missed: number };
 }
 
+
+/** not in legacy (2026-11-29): `/progress`, the child's learning summary (null before any activity). */
+interface RawProgress {
+  lessons: { completed: number; in_progress: number; watch_minutes: number };
+  quizzes: { attempts: number; avg_percent: number | null; best_percent: number | null; pass_percent: number };
+  recent_attempts: Array<{ id: number; quiz: string; subject: string | null; percent: number; passed: boolean; submitted_at: string | null }>;
+  recent_lessons: Array<{ id: number; title: string; status: string; progress: number | null; at: string | null }>;
+  attendance_30d: { percent: number; present: number; late: number; absent: number; excused: number; marked: number };
+  assignments: { assigned: number; submitted: number; graded: number; missing: number; late: number; avg_score_percent: number | null };
+  activity_30d: Array<{ date: string; lessons: number; quizzes: number }>;
+}
+
+/** not in legacy (2026-11-29): `/class`, one row per class the child is in. */
+interface RawClass {
+  id: number;
+  label: string;
+  academic_year: string | null;
+  roll_no: string | null;
+  class_teacher: { name: string; email: string | null } | null;
+  students: number;
+  subjects: Array<{ name: string; icon: string | null; teacher: string | null }>;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // UI-ready shapes (what the parent screens render) — exported for screens.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -279,6 +302,39 @@ export interface ParentAssignments {
   totals: { total: number; graded: number; submitted: number; pending: number; missed: number };
 }
 
+
+/** ParentProgressScreen (2026-11-29). Percentages are null when nothing was taken yet. */
+export interface ParentProgress {
+  lessons: { completed: number; inProgress: number; watchMinutes: number };
+  tests: { attempts: number; avgPercent: number | null; bestPercent: number | null; passPercent: number };
+  recentTests: Array<{ id: number; title: string; subject: string | null; percent: number; passed: boolean; submittedAt: string | null }>;
+  recentLessons: Array<{ id: number; title: string; status: string; progress: number; at: string | null }>;
+  attendance: { percent: number; present: number; late: number; absent: number; excused: number; marked: number };
+  assignments: { assigned: number; submitted: number; graded: number; missing: number; late: number; avgScorePercent: number | null };
+  /** 30 days, oldest first. */
+  activity: Array<{ date: string; lessons: number; tests: number }>;
+}
+
+/** ParentClassScreen (2026-11-29). */
+export interface ParentClass {
+  id: number;
+  label: string;
+  academicYear: string | null;
+  rollNo: string | null;
+  classTeacher: { name: string; email: string | null } | null;
+  /** Classmates, the child excluded. */
+  classmates: number;
+  subjects: Array<{ name: string; icon: string | null; teacher: string | null }>;
+}
+
+/** Home "Coming up" / "Latest test results" (2026-11-29), for one child. */
+export interface ParentRecent {
+  /** Pending or missed assignments, soonest due first (max 6). */
+  due: ParentAssignment[];
+  /** Newest first, as the overview sends them (max 6). */
+  tests: Array<{ title: string; subject: string; percent: number; submittedAt: string }>;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Mapping helpers
 // ─────────────────────────────────────────────────────────────────────────────
@@ -318,6 +374,84 @@ function mapSubjects(by: RawPerformance['by_subject']): ParentSubjectMastery[] {
     rating: s.rating === 'strong' || s.rating === 'fair' ? s.rating : 'weak',
     attempts: s.attempts,
     highest: s.highest,
+  }));
+}
+
+
+function mapAssignment(a: RawAssignments['assignments'][number]): ParentAssignment {
+  return {
+    id: a.id,
+    title: a.title,
+    subject: a.subject,
+    className: a.class,
+    dueDate: a.due_date,
+    maxMarks: a.max_marks,
+    status: a.status,
+    score: a.score,
+    feedback: a.feedback,
+    submittedAt: a.submitted_at,
+  };
+}
+
+/** 2026-11-29: work still to hand in, soonest first (no due date last), as the web dashboard. */
+export function pickDue(list: ParentAssignment[], max = 6): ParentAssignment[] {
+  return list
+    .filter((a) => a.status === 'pending' || a.status === 'missed')
+    .sort((x, y) => (x.dueDate || '9999').localeCompare(y.dueDate || '9999'))
+    .slice(0, max);
+}
+
+export function mapProgress(raw: RawProgress | null): ParentProgress | null {
+  if (!raw) return null;
+  return {
+    lessons: {
+      completed: raw.lessons.completed,
+      inProgress: raw.lessons.in_progress,
+      watchMinutes: raw.lessons.watch_minutes,
+    },
+    tests: {
+      attempts: raw.quizzes.attempts,
+      avgPercent: raw.quizzes.avg_percent,
+      bestPercent: raw.quizzes.best_percent,
+      passPercent: raw.quizzes.pass_percent,
+    },
+    recentTests: (raw.recent_attempts ?? []).map((r) => ({
+      id: r.id,
+      title: r.quiz,
+      subject: r.subject,
+      percent: r.percent,
+      passed: r.passed,
+      submittedAt: r.submitted_at,
+    })),
+    recentLessons: (raw.recent_lessons ?? []).map((l) => ({
+      id: l.id,
+      title: l.title,
+      status: l.status,
+      progress: l.progress ?? 0,
+      at: l.at,
+    })),
+    attendance: raw.attendance_30d,
+    assignments: {
+      assigned: raw.assignments.assigned,
+      submitted: raw.assignments.submitted,
+      graded: raw.assignments.graded,
+      missing: raw.assignments.missing,
+      late: raw.assignments.late,
+      avgScorePercent: raw.assignments.avg_score_percent,
+    },
+    activity: (raw.activity_30d ?? []).map((d) => ({ date: d.date, lessons: d.lessons, tests: d.quizzes })),
+  };
+}
+
+export function mapClasses(raw: RawClass[] | null): ParentClass[] {
+  return (raw ?? []).map((c) => ({
+    id: c.id,
+    label: c.label,
+    academicYear: c.academic_year,
+    rollNo: c.roll_no,
+    classTeacher: c.class_teacher,
+    classmates: Math.max(0, c.students - 1),
+    subjects: c.subjects ?? [],
   }));
 }
 
@@ -384,11 +518,12 @@ export const ParentApi = {
         meta: `${l.subject} · ${l.last_viewed_at}`,
       })),
       ...(raw.recent_quizzes ?? []).map((q) => ({
-        title: translate('parent', 'Quiz: {title} — {score}/{total}', {
+        // 2026-11-29: "Test", as the web calls quizzes.
+        title: translate('parent', 'Test: {title} — {score}/{total}', {
           title: q.title,
           score: q.score,
           total: q.total,
-          ctx: 'recent activity row: quiz title and score',
+          ctx: 'recent activity row: test title and score',
         }),
         meta: `${q.subject} · ${q.submitted_at}`,
       })),
@@ -484,19 +619,36 @@ export const ParentApi = {
       signal,
     });
     return {
-      assignments: (raw.assignments ?? []).map((a) => ({
-        id: a.id,
-        title: a.title,
-        subject: a.subject,
-        className: a.class,
-        dueDate: a.due_date,
-        maxMarks: a.max_marks,
-        status: a.status,
-        score: a.score,
-        feedback: a.feedback,
-        submittedAt: a.submitted_at,
-      })),
+      assignments: (raw.assignments ?? []).map(mapAssignment),
       totals: raw.totals ?? { total: 0, graded: 0, submitted: 0, pending: 0, missed: 0 },
+    };
+  },
+
+  /** not in legacy (2026-11-29): the child's learning summary; null before any activity. */
+  progress: async (studentId: number, signal?: AbortSignal): Promise<ParentProgress | null> =>
+    mapProgress(await api.getData<RawProgress | null>(`/parent/children/${studentId}/progress`, { signal })),
+
+  /** not in legacy (2026-11-29): the child's classes, class teacher and subject teachers. */
+  classes: async (studentId: number, signal?: AbortSignal): Promise<ParentClass[]> =>
+    mapClasses(await api.getData<RawClass[]>(`/parent/children/${studentId}/class`, { signal })),
+
+  /**
+   * 2026-11-29: the home's "Coming up" and "Latest test results" for one child,
+   * from `/assignments` and the overview's `recent_quizzes` (as the web dashboard).
+   */
+  recent: async (studentId: number, signal?: AbortSignal): Promise<ParentRecent> => {
+    const [asg, raw] = await Promise.all([
+      api.getData<RawAssignments>(`/parent/children/${studentId}/assignments`, { signal }),
+      api.getData<RawChildOverview>(`/parent/children/${studentId}`, { signal }),
+    ]);
+    return {
+      due: pickDue((asg.assignments ?? []).map(mapAssignment)),
+      tests: (raw.recent_quizzes ?? []).slice(0, 6).map((q) => ({
+        title: q.title,
+        subject: q.subject,
+        percent: q.percent,
+        submittedAt: q.submitted_at,
+      })),
     };
   },
 };

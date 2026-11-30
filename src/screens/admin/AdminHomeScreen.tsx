@@ -20,13 +20,16 @@ import { useApi } from '../../hooks/useApi';
 import { AdminApi } from '../../api/endpoints/admin';
 import { initials } from '../../utils/ui';
 import { untracked, useT } from '../../i18n';
-import { useRoleLabel } from './AdminShell';
+import { useAuth } from '../../context/AuthContext';
+import { useBranchName, useRoleLabel } from './AdminShell';
 
 const ACTION_TINTS = ['#FDF4E8', '#EAF2FF', '#F3E8FF'];
 
 export const AdminHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { t, locale } = useT('admin');
   const roleLabel = useRoleLabel();
+  const branchName = useBranchName();
+  const isBranchManager = useAuth().user?.role === 'branch_manager';
   const home = useApi(signal => AdminApi.home(signal), []);
   const hd = home.data;
 
@@ -42,7 +45,8 @@ export const AdminHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) =
     { icon: 'user', label: t('Users'), route: 'AUsers' },
     { icon: 'school', label: t('Classes'), route: 'AClasses' },
     { icon: 'video', label: t('Content', { ctx: 'lesson videos and chapters' }), route: 'AContent' },
-    { icon: 'library', label: t('Curricula'), route: 'AdminCurricula' },
+    // A branch manager can't opt into curricula (the API refuses /admin/syllabi*).
+    ...(isBranchManager ? [] : [{ icon: 'library' as IconName, label: t('Curricula'), route: 'AdminCurricula' }]),
     { icon: 'book', label: t('Subjects'), route: 'AdminSubjects' },
     { icon: 'chart', label: t('Analytics'), route: 'AAnalytics' },
   ];
@@ -52,7 +56,9 @@ export const AdminHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) =
     { key: 'sub', icon: 'library', value: num(stats?.subjects), label: t('Subjects'), color: Colors.primaryDark, tint: '#FDF4E8' },
     { key: 'asg', icon: 'clipboard', value: num(stats?.active_assignments), label: t('Assignments'), color: '#2F4DA0', tint: '#EAF2FF' },
   ];
-  const heroLabel = schoolCode ? t('SCHOOL ADMIN · {code}', { code: schoolCode }) : t('SCHOOL ADMIN');
+  const heroLabel = branchName
+    ? t('BRANCH MANAGER · {branch}', { branch: branchName })
+    : schoolCode ? t('INSTITUTION ADMIN · {code}', { code: schoolCode }) : t('INSTITUTION ADMIN');
 
   return (
     <View style={styles.container}>

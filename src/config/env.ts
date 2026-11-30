@@ -7,9 +7,9 @@ import { Platform } from 'react-native';
  *                 `../bodhiraai-api` (`npm run start:dev`, port 4000).
  *   - WEB_HOST:   web pages the app links to (`/help`, `/terms`, `/privacy`).
  *                 Locally the Next.js app in `../bodhiraai-ui` (port 3000).
- *   - MEDIA_HOST: relative media URLs (`/media/...`, `/cloud/...`). These files
- *                 are still served by the legacy Laravel app until they move to
- *                 cloud storage; new uploads come back as absolute URLs.
+ *   - MEDIA_HOST: relative file paths on our host. Uploads come back as absolute
+ *                 URLs (R2) or signed `/files/...` links; legacy-app files
+ *                 (`/media/...`, `/cloud/...`) are not carried over (2026-11-30).
  * Because the emulator/simulator runs in its own VM, the host loopback is
  * reached differently per platform:
  *   - Android emulator → `http://10.0.2.2:<port>`

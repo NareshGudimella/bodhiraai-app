@@ -1,6 +1,6 @@
 import { api } from '../client';
 import type { ApiResult } from '../client';
-import type { ApiMeta, LessonPlayback } from '../types';
+import type { ApiMeta, BranchRef, LessonPlayback } from '../types';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Response shapes of /api/v1/admin/* (School Admin), checked against the Node
@@ -39,7 +39,7 @@ export interface ApiAdminHome {
 }
 
 /** `role` filter of `GET /admin/users` (`in:` every role the API knows). */
-export type AdminUserRole = 'student' | 'teacher' | 'parent' | 'admin' | 'super_admin' | 'content_manager' | 'web_admin';
+export type AdminUserRole = 'student' | 'teacher' | 'parent' | 'admin' | 'branch_manager' | 'super_admin' | 'content_manager' | 'cms_manager' | 'sales' | 'accounts' | 'seo';
 
 export interface ApiAdminUser {
   id: number;
@@ -51,6 +51,45 @@ export interface ApiAdminUser {
   status: string;
   /** Signed file link (expires in ~30 min), or null. */
   avatar?: string | null;
+  branch_id?: number | null;
+  branch?: BranchRef | null;
+  // (2026-11-29) sign-in, join date and the role's details (user-row-details.ts).
+  last_login_at?: string | null;
+  created_at?: string | null;
+  /** Students: their classes. */
+  classes?: Array<{ id: number; slug: string | null; label: string; academic_year: string | null }>;
+  parents_count?: number;
+  lessons_completed?: number;
+  quiz_attempts?: number;
+  avg_quiz_percent?: number | null;
+  /** Teachers: classes and subjects taught. */
+  classes_count?: number;
+  subjects_count?: number;
+  /** Parents: their children. */
+  children?: Array<{ id: number; name: string }>;
+}
+
+/** One branch of `GET /admin/branches` (institution admin only). */
+export interface ApiAdminBranch extends BranchRef {
+  status: 'active' | 'inactive';
+  // (2026-11-29) the list's counts and managers.
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  users_count?: number;
+  classes_count?: number;
+  students_count?: number;
+  teachers_count?: number;
+  parents_count?: number;
+  managers?: Array<{ id: number; name: string; email: string | null; status: string; last_login_at: string | null; branch_id: number }>;
+}
+
+/** `GET /admin/branches`. */
+export interface ApiAdminBranches {
+  max_branches: number;
+  branches: ApiAdminBranch[];
+  /** (2026-11-29) people and classes in no branch. */
+  unassigned?: { users: number; classes: number };
 }
 
 /** `GET /admin/users/seats`: seats used vs the caps the Super Admin set; null without a school. */
@@ -69,12 +108,61 @@ export interface ApiAdminUsersPage {
 
 export interface ApiAdminUsersQuery {
   role?: AdminUserRole;
+  /** Institution admin only: filter by branch (numeric id). */
+  branch_id?: number;
   q?: string;
   per_page?: number;
+  page?: number;
+  // (2026-11-29) list filters of the people pages.
+  status?: 'active' | 'inactive';
+  activity?: 'active_7d' | 'inactive_30d' | 'never';
+  sort?: 'name' | 'newest' | 'last_active';
+  /** A class id, or `none` (students in no class). */
+  class_id?: number | 'none';
+  /** `none`: students with no parent / parents with no child linked. */
+  link?: 'none';
+  /** Students in a class of this academic year, e.g. `2026-27`. */
+  academic_year?: string;
 }
 
-/** Roles an admin can create (`in:student,teacher,parent`). */
-export type ManagedUserRole = 'student' | 'teacher' | 'parent';
+/** (2026-11-29) `GET /admin/users/:id/insights` (user-insights.ts): one key per role. */
+export interface ApiAdminUserInsights {
+  last_login_at: string | null;
+  created_at: string | null;
+  student?: {
+    classes: Array<{ id: number; slug: string | null; label: string; subjects: number; class_teacher: string | null }>;
+    lessons: { completed: number; in_progress: number; watch_minutes: number };
+    quizzes: { attempts: number; avg_percent: number | null; best_percent: number | null; pass_percent: number };
+    recent_attempts: Array<{ id: number; quiz: string | null; subject: string | null; percent: number; passed: boolean; submitted_at: string | null }>;
+    attendance_30d: { percent: number; present: number; late: number; absent: number; excused: number; marked: number };
+    assignments: { assigned: number; submitted: number; graded: number; missing: number; late: number; avg_score_percent: number | null };
+    ai_tutor: { sessions: number; questions_30d: number };
+  };
+  teacher?: {
+    classes: Array<{ id: number; slug: string | null; label: string; is_class_teacher: boolean; students: number; subjects: number }>;
+    students: number;
+    assignments: { created: number; published: number; submissions: number; pending: number };
+    quizzes_created: number;
+    live_classes: { upcoming: number; held: number };
+  };
+  parent?: {
+    children: Array<{
+      id: number;
+      name: string;
+      grade: string | null;
+      status: string;
+      relation: string | null;
+      last_login_at: string | null;
+      avg_quiz_percent: number | null;
+      lessons_completed: number;
+      attendance_30d_percent: number;
+    }>;
+    recent_attempts: Array<{ id: number; child: string; quiz: string | null; percent: number; passed: boolean; submitted_at: string | null }>;
+  };
+}
+
+/** Roles an admin can create. `branch_manager` is for the institution admin only and needs `branch_id`. */
+export type ManagedUserRole = 'student' | 'teacher' | 'parent' | 'branch_manager';
 
 /**
  * `POST /admin/users`. Rules: name required (max 120); email/phone/username
@@ -92,6 +180,8 @@ export interface CreateUserInput {
   grade?: string;
   dob?: string;
   password: string;
+  /** Numeric branch id. Required for `branch_manager`; a branch manager's own users are placed in its branch by the API. */
+  branch_id?: number | null;
 }
 
 /**
@@ -113,6 +203,8 @@ export interface ApiAdminUserDetail {
   grade: string | null;
   dob: string | null;
   status: string;
+  branch_id?: number | null;
+  branch?: BranchRef | null;
 }
 
 /** `GET /admin/classes/:id/options`: what can still be added to a class. */
@@ -129,8 +221,55 @@ export interface ApiAdminClass {
   section: string;
   academic_year: string | null;
   class_teacher: string | null;
+  branch_id?: number | null;
+  branch?: BranchRef | null;
   students_count: number;
   subjects_count: number;
+  // (2026-11-29) the list's overview (academics-insights.ts classesOverview).
+  attendance_30d_percent?: number | null;
+  marked_today?: boolean;
+  avg_quiz_percent?: number | null;
+  open_assignments?: number;
+  pending_grading?: number;
+  subjects_without_teacher?: number;
+}
+
+/** (2026-11-29) `GET /admin/classes/:id/insights` (academics-insights.ts classInsights). */
+export interface ApiAdminClassInsights {
+  attendance_14d: Array<{ date: string; marked: number; percent: number | null }>;
+  attendance_14d_percent: number | null;
+  avg_quiz_percent: number | null;
+  students: Array<{
+    id: number;
+    name: string;
+    status: string;
+    roll_no: string | null;
+    last_login_at: string | null;
+    attendance_30d_percent: number | null;
+    avg_quiz_percent: number | null;
+    quiz_attempts: number;
+    lessons_completed: number;
+    parents_count: number;
+    assignments_handed_in: number;
+  }>;
+  subjects: Array<{
+    id: number;
+    name: string;
+    icon: string | null;
+    color: string | null;
+    teacher: { id: number; name: string | null } | null;
+    chapters: number;
+    lessons: number;
+    quizzes: number;
+    avg_quiz_percent: number | null;
+    quiz_attempts: number;
+  }>;
+  assignments: {
+    published: number;
+    overdue: number;
+    submission_percent: number | null;
+    recent: Array<{ id: number; title: string; subject: string | null; due_date: string | null; is_published: boolean; max_marks: number | null; submitted: number; graded: number }>;
+  };
 }
 
 export interface ApiAdminClassDetail {
@@ -151,6 +290,8 @@ export interface CreateClassInput {
   section: string;
   academic_year?: string;
   class_teacher_id?: number;
+  /** Numeric branch id; a branch manager's classes are placed in its branch by the API. */
+  branch_id?: number | null;
 }
 
 export interface ApiAdminSubject {
@@ -163,6 +304,61 @@ export interface ApiAdminSubject {
   is_active: boolean;
   description?: string | null;
   chapters_count: number;
+  // (2026-11-29) overview and origin, for the per-board view.
+  lessons_count?: number;
+  quizzes_count?: number;
+  classes_count?: number;
+  teachers?: string[];
+  avg_quiz_percent?: number | null;
+  source?: 'curriculum' | 'school';
+  board?: string | null;
+  syllabus?: { id: number; name: string } | null;
+}
+
+/** (2026-11-29) `GET /admin/school` (institution admin only). Only the contact fields can change. */
+export interface ApiAdminSchool {
+  id: number;
+  name: string;
+  code: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  plan: string | null;
+  status: string | null;
+  plan_expires_at: string | null;
+  max_students: number | null;
+  max_teachers: number | null;
+  max_branches: number | null;
+  ai_daily_token_limit: number | null;
+}
+
+/** `PATCH /admin/school`: each nullable; email max 160, phone max 20, address max 255, the rest max 80. */
+export type UpdateSchoolInput = Partial<Record<'email' | 'phone' | 'address' | 'city' | 'state' | 'country', string | null>>;
+
+/** (2026-11-29) one row of `payments` as `GET /admin/billing` returns it. */
+export interface ApiAdminPayment {
+  id: number;
+  gateway: string;
+  plan: string;
+  amount_paise: number;
+  currency: string;
+  status: string;
+  period_start: string | null;
+  period_end: string | null;
+  created_at: string | null;
+}
+
+/** (2026-11-29) `GET /admin/billing` (institution admin only): the plan, the last 20 payments and the monthly price per plan (₹). */
+export interface ApiAdminBilling {
+  school: Pick<ApiAdminSchool, 'name' | 'code' | 'plan' | 'status' | 'plan_expires_at' | 'max_students' | 'max_teachers' | 'ai_daily_token_limit'> | null;
+  payments: ApiAdminPayment[];
+  pricing: Record<string, number>;
+  gateway: string;
+  configured: boolean;
+  students_used: number;
 }
 
 /**
@@ -286,6 +482,11 @@ export const AdminApi = {
     api.patch<{ id: number }>(`/admin/users/${id}`, body).then(r => r.data),
   toggleUser: (id: number) =>
     api.post<{ status: string }>(`/admin/users/${id}/toggle`).then(r => r.data),
+  /** (2026-11-29) one account's summary for its profile page. */
+  userInsights: (id: number, signal?: AbortSignal) =>
+    api.getData<ApiAdminUserInsights>(`/admin/users/${id}/insights`, { signal }),
+  /** The institution's branches (institution admin only; a branch manager gets 403). */
+  branches: (signal?: AbortSignal) => api.getData<ApiAdminBranches>('/admin/branches', { signal }),
   /** Seat usage for the create form (null when the admin has no school). */
   seats: (signal?: AbortSignal) => api.getData<ApiAdminSeats | null>('/admin/users/seats', { signal }),
 
@@ -299,6 +500,9 @@ export const AdminApi = {
   classes: (signal?: AbortSignal) => api.getData<ApiAdminClass[]>('/admin/classes', { signal }),
   class: (id: number, signal?: AbortSignal) =>
     api.getData<ApiAdminClassDetail>(`/admin/classes/${id}`, { signal }),
+  /** (2026-11-29) attendance, student standing, subjects and coursework. */
+  classInsights: (id: number, signal?: AbortSignal) =>
+    api.getData<ApiAdminClassInsights>(`/admin/classes/${id}/insights`, { signal }),
   classOptions: (id: number, signal?: AbortSignal) =>
     api.getData<ApiAdminClassOptions>(`/admin/classes/${id}/options`, { signal }),
   createClass: (body: CreateClassInput) =>
@@ -313,7 +517,9 @@ export const AdminApi = {
     api.del(`/admin/classes/${classId}/subjects/${subjectId}`),
 
   // ── Subjects (read-only) and content ────────────────────────────────────────
-  subjects: (signal?: AbortSignal) => api.getData<ApiAdminSubject[]>('/admin/subjects', { signal }),
+  /** `withCurricula` (2026-11-29): also the subjects of the curricula the school uses. */
+  subjects: (signal?: AbortSignal, withCurricula = false) =>
+    api.getData<ApiAdminSubject[]>('/admin/subjects', { signal, ...(withCurricula ? { query: { include: 'curricula' } } : {}) }),
   content: (signal?: AbortSignal) => api.getData<ApiAdminContent>('/admin/content', { signal }),
 
   // ── Curricula (syllabus opt-in) ──────────────────────────────────────────────
@@ -321,6 +527,11 @@ export const AdminApi = {
   /** Subscribe or unsubscribe; `message` is the API's confirmation text. */
   toggleSyllabus: (id: number) =>
     api.post<{ subscribed: boolean }>(`/admin/syllabi/${id}/toggle`).then(r => ({ subscribed: r.data.subscribed, message: r.message })),
+
+  // ── Institution, billing (2026-11-29; institution admin only) ────────────────
+  school: (signal?: AbortSignal) => api.getData<ApiAdminSchool>('/admin/school', { signal }),
+  updateSchool: (body: UpdateSchoolInput) => api.patch<null>('/admin/school', body),
+  billing: (signal?: AbortSignal) => api.getData<ApiAdminBilling>('/admin/billing', { signal }),
 
   // ── Analytics ────────────────────────────────────────────────────────────────
   analytics: (signal?: AbortSignal) =>

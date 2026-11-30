@@ -25,10 +25,11 @@ import { useRoleLabel } from './AdminShell';
 
 export const AdminProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user, logout } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const { t } = useT('admin');
   const { label: languageLabel } = useLanguage();
   const roleLabel = useRoleLabel();
-  const name = user?.name ?? t('School Admin', { ctx: 'user role' });
+  const name = user?.name ?? t('Institution Admin', { ctx: 'user role' });
   const home = useApi(signal => AdminApi.home(signal), []);
   const stats = home.data?.stats;
 
@@ -90,19 +91,29 @@ export const AdminProfileScreen: React.FC<{ navigation: any }> = ({ navigation }
           <Text style={styles.sectionTitle}>{t('Account')}</Text>
           <SettingRow icon="user" label={t('Personal details')} sub={t('Name, phone and photo')} onPress={() => navigation.navigate('AdminEditProfile')} />
           <SettingRow icon="flag" label={t('Language', { ctx: 'app display language setting' })} sub={languageLabel} onPress={() => navigation.navigate('Language')} />
+          <SettingRow icon="lock" label={t('Security')} sub={t('Password and signed-in devices')} onPress={() => navigation.navigate('Security')} />
         </Entrance>
 
         {/* School setup */}
         <Entrance index={4} style={styles.section}>
           <Text style={styles.sectionTitle}>{t('School setup')}</Text>
-          <SettingRow icon="library" label={t('Curricula')} sub={t('Choose what your students learn')} onPress={() => navigation.navigate('AdminCurricula')} />
           <SettingRow icon="book" label={t('Subjects')} sub={t('From your school’s curricula')} onPress={() => navigation.navigate('AdminSubjects')} />
+          <SettingRow icon="upload" label={t('Import students')} sub={t('Add many students from a CSV file')} onPress={() => navigation.navigate('AdminImport')} />
+          {/* (2026-11-29) Institution admin only (the API refuses a branch manager). */}
+          {isAdmin ? (
+            <>
+              <SettingRow icon="library" label={t('Curricula')} sub={t('Choose what your students learn')} onPress={() => navigation.navigate('AdminCurricula')} />
+              <SettingRow icon="school" label={t('Institution')} sub={t('Contact details and address')} onPress={() => navigation.navigate('AdminSchool')} />
+              <SettingRow icon="card" label={t('Plan & billing')} sub={t('Plan, seats and receipts')} onPress={() => navigation.navigate('AdminBilling')} />
+              {(user?.school?.max_branches ?? 1) > 1 ? <SettingRow icon="group" label={t('Branches')} sub={t('People, classes and managers per branch')} onPress={() => navigation.navigate('AdminBranches')} /> : null}
+            </>
+          ) : null}
         </Entrance>
 
         {/* Support */}
         <Entrance index={5} style={styles.section}>
           <Text style={styles.sectionTitle}>{t('Support')}</Text>
-          <SettingRow icon="help" label={t('Help & support')} onPress={() => openExternalUrl(`${Env.webOrigin}/help`)} />
+          <SettingRow icon="help" label={t('Help & support')} onPress={() => openExternalUrl(`${Env.webOrigin}/faq`)} />
           <SettingRow icon="document" label={t('Terms & policies')} onPress={() => openExternalUrl(`${Env.webOrigin}/terms`)} />
         </Entrance>
 

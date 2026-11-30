@@ -11,7 +11,6 @@ import type {
   ApiAttempt,
   ApiAttemptDetail,
   ApiAttemptResult,
-  ApiLiveClass,
   ApiStudentAssignment,
   ApiBadgeCollection,
   ApiChapterLessons,
@@ -167,22 +166,168 @@ function mapQuizDetail(d: RealQuizDetail): ApiQuizDetail {
   };
 }
 
-/** True when a live class starts on today's date (device-local), or is live now. */
-function isToday(c: ApiLiveClass): boolean {
-  if (c.live_status === 'live') return true;
-  const d = new Date(c.scheduled_at);
-  const now = new Date();
-  return (
-    d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
-  );
-}
-
 /** A document from the picker, as React Native's FormData takes files. */
 export interface PickedFile {
   uri: string;
   type: string;
   name: string;
 }
+
+// ── Student extras (not in legacy, 2026-11-29): plan features, attendance, class,
+// planner, insights and subjects by grade. Mapped to camelCase here. ─────────
+
+/** What the student's plan includes (`GET /student/features`). School students get everything. */
+export interface StudentFeatures {
+  source: 'school' | 'individual';
+  /** individual_basic, individual_premium or trial; null for school students. */
+  plan: string | null;
+  aiTutor: boolean;
+  aiUnlimited: boolean;
+  pdfDownloads: boolean;
+}
+
+export interface AttendanceSummary {
+  marked: number;
+  present: number;
+  late: number;
+  absent: number;
+  excused: number;
+  /** Present + late out of marked days; null before the first register. */
+  percent: number | null;
+}
+
+export interface StudentAttendance {
+  /** First day covered, YYYY-MM-DD. */
+  since: string;
+  summary: AttendanceSummary;
+  /** Newest first. */
+  records: { date: string; status: string; remarks: string | null; className: string }[];
+}
+
+export interface StudentClass {
+  id: number;
+  label: string;
+  academicYear: string | null;
+  rollNo: string | null;
+  classTeacher: { name: string; email: string | null } | null;
+  students: number;
+  subjects: { name: string; icon: string | null; teacher: string | null }[];
+}
+
+/** A lesson for the planner: one in progress (with a percent) or the next new one in a subject. */
+export interface PlannerLesson {
+  lessonId: number;
+  title: string;
+  type: string;
+  subject: string;
+  subjectIcon: string | null;
+  chapter: string;
+  durationSec: number;
+  progressPercent: number;
+}
+
+export interface StudentInsights {
+  lessons: { completed: number; inProgress: number; watchMinutes: number };
+  tests: { attempts: number; avgPercent: number | null; bestPercent: number | null; passPercent: number | null };
+  recentAttempts: { id: number; test: string; subject: string | null; percent: number; passed: boolean; submittedAt: string | null }[];
+  attendance30d: AttendanceSummary;
+  assignments: { assigned: number; submitted: number; graded: number; missing: number; late: number; avgScorePercent: number | null };
+  aiTutor: { sessions: number; questions30d: number };
+  /** Oldest day first, 30 entries. */
+  activity30d: { date: string; lessons: number; tests: number }[];
+}
+
+/** A subject from `GET /student/subjects?grades=all`. */
+export interface GradeSubject extends ApiSubject {
+  /** False for another grade's subject: opening it is refused (403). */
+  ownGrade: boolean;
+  syllabusName: string | null;
+  academicYear: string | null;
+}
+
+// Wire rows are untyped here; each mapper reads them field by field.
+export const mapFeatures = (r: any): StudentFeatures => ({
+  source: r.source === 'school' ? 'school' : 'individual',
+  plan: r.plan ?? null,
+  aiTutor: r.ai_tutor !== false,
+  aiUnlimited: r.ai_unlimited === true,
+  pdfDownloads: r.pdf_downloads !== false,
+});
+
+const mapSummary = (s: any = {}): AttendanceSummary => ({
+  marked: s.marked ?? 0,
+  present: s.present ?? 0,
+  late: s.late ?? 0,
+  absent: s.absent ?? 0,
+  excused: s.excused ?? 0,
+  percent: s.percent ?? null,
+});
+
+export const mapAttendance = (r: any): StudentAttendance => ({
+  since: r.since,
+  summary: mapSummary(r.summary),
+  records: (r.records ?? []).map((x: any) => ({ date: x.date, status: x.status, remarks: x.remarks ?? null, className: x.class ?? '' })),
+});
+
+export const mapClass = (c: any): StudentClass => ({
+  id: c.id,
+  label: c.label,
+  academicYear: c.academic_year ?? null,
+  rollNo: c.roll_no ?? null,
+  classTeacher: c.class_teacher ? { name: c.class_teacher.name, email: c.class_teacher.email ?? null } : null,
+  students: c.students ?? 0,
+  subjects: c.subjects ?? [],
+});
+
+export const mapNextLesson = (l: any): PlannerLesson => ({
+  lessonId: l.lesson_id,
+  title: l.title,
+  type: l.type ?? 'video',
+  subject: l.subject,
+  subjectIcon: l.subject_icon ?? null,
+  chapter: l.chapter,
+  durationSec: l.duration_sec ?? 0,
+  progressPercent: 0,
+});
+
+export const mapInsights = (r: any): StudentInsights | null =>
+  r
+    ? {
+        lessons: { completed: r.lessons?.completed ?? 0, inProgress: r.lessons?.in_progress ?? 0, watchMinutes: r.lessons?.watch_minutes ?? 0 },
+        tests: {
+          attempts: r.quizzes?.attempts ?? 0,
+          avgPercent: r.quizzes?.avg_percent ?? null,
+          bestPercent: r.quizzes?.best_percent ?? null,
+          passPercent: r.quizzes?.pass_percent ?? null,
+        },
+        recentAttempts: (r.recent_attempts ?? []).map((a: any) => ({
+          id: a.id,
+          test: a.quiz,
+          subject: a.subject ?? null,
+          percent: a.percent ?? 0,
+          passed: !!a.passed,
+          submittedAt: a.submitted_at ?? null,
+        })),
+        attendance30d: mapSummary(r.attendance_30d),
+        assignments: {
+          assigned: r.assignments?.assigned ?? 0,
+          submitted: r.assignments?.submitted ?? 0,
+          graded: r.assignments?.graded ?? 0,
+          missing: r.assignments?.missing ?? 0,
+          late: r.assignments?.late ?? 0,
+          avgScorePercent: r.assignments?.avg_score_percent ?? null,
+        },
+        aiTutor: { sessions: r.ai_tutor?.sessions ?? 0, questions30d: r.ai_tutor?.questions_30d ?? 0 },
+        activity30d: (r.activity_30d ?? []).map((d: any) => ({ date: d.date, lessons: d.lessons ?? 0, tests: d.quizzes ?? 0 })),
+      }
+    : null;
+
+export const mapGradeSubject = (s: any): GradeSubject => ({
+  ...s,
+  ownGrade: s.own_grade !== false,
+  syllabusName: s.syllabus?.name ?? null,
+  academicYear: s.syllabus?.academic_year ?? null,
+});
 
 export const StudentApi = {
   // ── Home / profile ────────────────────────────────────────────────────────
@@ -193,11 +338,8 @@ export const StudentApi = {
    * chapters_count, next_quiz). Flatten + reshape here.
    */
   home: async (signal?: AbortSignal): Promise<ApiStudentHome> => {
-    const [r, live] = await Promise.all([
-      api.getData<RealStudentHome>('/student/home', { signal }),
-      // Today's classes come from the live-class list; a failure just hides the section.
-      api.getData<ApiLiveClassBuckets>('/student/live-classes', { signal }).catch(() => null),
-    ]);
+    // Live classes are no longer part of the student app (2026-11-29), so no live-class fetch.
+    const r = await api.getData<RealStudentHome>('/student/home', { signal });
     const stats = r.stats ?? {};
     const subjects: ApiSubject[] = (r.subjects ?? []).map(s => ({
       id: s.id,
@@ -230,8 +372,6 @@ export const StudentApi = {
       ? { id: q.id, title: q.title, starts_at: q.starts_at ?? null }
       : null;
 
-    const todays_classes = live ? [...live.live_now, ...live.upcoming.filter(isToday)] : [];
-
     return {
       greeting: '',
       streak_days: stats.streak_days ?? 0,
@@ -243,7 +383,7 @@ export const StudentApi = {
       lessons_today: stats.lessons_today ?? 0,
       continue_lesson,
       subjects,
-      todays_classes,
+      todays_classes: [],
       pending_assignments: 0,
       next_quiz,
     } as ApiStudentHome;
@@ -324,15 +464,15 @@ export const StudentApi = {
 
   // ── Quizzes ─────────────────────────────────────────────────────────────────
   // quizzes (list) already matches the wire summary shape — pass through.
-  quizzes: (signal?: AbortSignal) => api.getData<ApiQuizSummary[]>('/student/quizzes', { signal }),
+  quizzes: (signal?: AbortSignal) => api.getData<ApiQuizSummary[]>('/student/tests', { signal }),
   /** Real quiz: subject is an object, questions use `body`, options use letter
    *  `key`. Map to the screen's shape (subject string, `text`, numeric option ids). */
   quiz: async (id: number, signal?: AbortSignal): Promise<ApiQuizDetail> => {
-    const r = await api.getData<RealQuizDetail>(`/student/quizzes/${id}`, { signal });
+    const r = await api.getData<RealQuizDetail>(`/student/tests/${id}`, { signal });
     return mapQuizDetail(r);
   },
   startQuiz: (id: number) =>
-    api.post<{ attempt: ApiAttempt } | ApiAttempt>(`/student/quizzes/${id}/start`).then(r => {
+    api.post<{ attempt: ApiAttempt } | ApiAttempt>(`/student/tests/${id}/start`).then(r => {
       const d = r.data as { attempt?: ApiAttempt } & Partial<ApiAttempt>;
       return (d.attempt ?? (d as ApiAttempt));
     }),
@@ -351,13 +491,13 @@ export const StudentApi = {
     } else {
       answer = [];
     }
-    return api.post(`/student/attempts/${attemptId}/answer`, { question_id: body.question_id, answer });
+    return api.post(`/student/tests/attempts/${attemptId}/answer`, { question_id: body.question_id, answer });
   },
   submit: (attemptId: number) =>
-    api.post<ApiAttemptResult>(`/student/attempts/${attemptId}/submit`).then(r => r.data),
+    api.post<ApiAttemptResult>(`/student/tests/attempts/${attemptId}/submit`).then(r => r.data),
   /** The result with the answer review (`GET /student/attempts/:id`, not in legacy). */
   attempt: (attemptId: number, signal?: AbortSignal) =>
-    api.getData<ApiAttemptDetail>(`/student/attempts/${attemptId}`, { signal }),
+    api.getData<ApiAttemptDetail>(`/student/tests/attempts/${attemptId}`, { signal }),
 
   // ── AI doubt solver (throttle:ai — 30/min) ──────────────────────────────────
   /** Real session summaries carry `updated_at` instead of `created_at`; alias it
@@ -448,4 +588,35 @@ export const StudentApi = {
 
   /** `GET /billing/invoices/:id`. */
   invoice: (id: number, signal?: AbortSignal) => api.getData<ApiInvoice>(`/billing/invoices/${id}`, { signal }),
+  // ── Student extras (not in legacy, 2026-11-29) ─────────────────────────────
+  /** `GET /student/features`: what the plan includes (AI tutor, PDF downloads). */
+  features: (signal?: AbortSignal) => api.getData<unknown>('/student/features', { signal }).then(mapFeatures),
+  /** `GET /student/attendance`: own register for the last `days` days (7-400, default 180). */
+  attendance: (days = 180, signal?: AbortSignal) =>
+    api.getData<unknown>('/student/attendance', { query: { days }, signal }).then(mapAttendance),
+  /** `GET /student/class`: the student's classes, newest academic year first. */
+  myClass: (signal?: AbortSignal) =>
+    api.getData<unknown[]>('/student/class', { signal }).then(r => (r ?? []).map(mapClass)),
+  /** `GET /student/next-lessons`: the first unopened lesson in each subject. */
+  nextLessons: (signal?: AbortSignal) =>
+    api.getData<unknown[]>('/student/next-lessons', { signal }).then(r => (r ?? []).map(mapNextLesson)),
+  /** Lessons started and not finished: the home page's `continue_learning`. */
+  inProgressLessons: async (signal?: AbortSignal): Promise<PlannerLesson[]> => {
+    const r = await api.getData<RealStudentHome>('/student/home', { signal });
+    return (r.continue_learning ?? []).map(l => ({
+      lessonId: l.lesson_id,
+      title: l.title,
+      type: l.type ?? 'video',
+      subject: l.subject,
+      subjectIcon: null,
+      chapter: l.chapter,
+      durationSec: 0,
+      progressPercent: l.progress_percent,
+    }));
+  },
+  /** `GET /student/insights`: tests, lessons, attendance, assignments and 30-day activity. */
+  insights: (signal?: AbortSignal) => api.getData<unknown>('/student/insights', { signal }).then(mapInsights),
+  /** `GET /student/subjects?grades=all`: every grade's subjects; other grades are locked. */
+  subjectsAllGrades: (signal?: AbortSignal) =>
+    api.getData<unknown[]>('/student/subjects', { query: { grades: 'all' }, signal }).then(r => (r ?? []).map(mapGradeSubject)),
 };

@@ -50,7 +50,7 @@ export function lessonTypeLabel(type: string, t: TFn): string {
     case 'pdf':
       return t('PDF', { ctx: 'lesson type badge' });
     case 'quiz':
-      return t('QUIZ', { ctx: 'lesson type badge' });
+      return t('TEST', { ctx: 'lesson type badge' });
     default:
       return type.toUpperCase();
   }

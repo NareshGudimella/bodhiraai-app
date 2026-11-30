@@ -26,6 +26,8 @@ export function isSignedFileUrl(url: string | null | undefined): boolean {
  */
 export function resolveMediaUrl(url: string | null | undefined): string | null {
   if (!url) return null;
+  // not in legacy (2026-11-30): legacy-app files (/media/..., /cloud/...) are not carried over.
+  if (/^\/(media|cloud)\//.test(url)) return null;
   if (/^https?:\/\//i.test(url)) return url;
   // A single leading slash is a path on our host; `//host/...` is protocol-relative.
   if (url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/\\')) {

@@ -20,6 +20,12 @@ import { api } from '../client';
  *   TeacherAssignment*    → assignment, createAssignment, gradeSubmission
  *   TeacherQuizAnalytics  → quizAnalytics
  *   TeacherLiveClass*     → liveClasses, liveClass, liveScopes, scheduleLiveClass, cancelLiveClass
+ *                           (no longer registered in the navigator, 2026-11-29)
+ * Not in legacy's API (2026-11-29):
+ *   TeacherGrading            → submissions, gradeSubmission
+ *   TeacherStudentsOverview   → students
+ *   TeacherAttendanceOverview → overview
+ *   TeacherReportsScreen      → overview (class list); TeacherClassReport → classInsights
  */
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -282,6 +288,85 @@ export interface TeacherQuizAnalytics {
   attempts: { id: number; student: string | null; score: number; total: number; percent: number; passed: boolean; submittedAt: string }[];
 }
 
+/** GET /teacher/overview row (2026-11-29): a class with its 30-day attendance, today's register and coursework. */
+export interface TeacherClassOverview {
+  id: number;
+  label: string;
+  studentsCount: number;
+  markedToday: boolean;
+  attendance30dPercent: number | null;
+  avgTestPercent: number | null;
+  openAssignments: number;
+  pendingGrading: number;
+}
+
+/** A student's standing in one class (GET /teacher/students and class insights, 2026-11-29). */
+export interface TeacherStudentStanding {
+  id: number;
+  name: string;
+  avatar: string | null;
+  rollNo: string | null;
+  lastLoginAt: string | null;
+  attendance30dPercent: number | null;
+  avgTestPercent: number | null;
+  lessonsCompleted: number;
+  parentsCount: number;
+  assignmentsHandedIn: number;
+  /** Only on GET /teacher/students. */
+  class?: { id: number; slug: string | null; label: string };
+}
+
+/** GET /teacher/classes/{id}/insights (2026-11-29). */
+export interface TeacherClassInsights {
+  attendance14d: { date: string; marked: number; percent: number | null }[];
+  attendance14dPercent: number | null;
+  avgTestPercent: number | null;
+  students: TeacherStudentStanding[];
+  subjects: { id: number; name: string; color: string | null; teacher: string | null; testAttempts: number; avgTestPercent: number | null }[];
+  assignments: {
+    published: number;
+    overdue: number;
+    submissionPercent: number | null;
+    recent: { id: number; title: string; subject: string | null; dueDate: string | null; published: boolean; submitted: number; graded: number }[];
+  };
+}
+
+/** One hand-in in the grading queue (GET /teacher/submissions, 2026-11-29). */
+export interface TeacherQueueItem {
+  id: number;
+  score: number | null;
+  feedback: string | null;
+  note: string | null;
+  fileUrl: string | null;
+  submittedAt: string | null;
+  graded: boolean;
+  late: boolean;
+  assignment: { id: number; title: string; subject: string | null; maxMarks: number; className: string | null };
+  student: { id: number; name: string; avatar: string | null };
+}
+export interface TeacherQueuePage {
+  items: TeacherQueueItem[];
+  page: number;
+  lastPage: number;
+  pending: number;
+  graded: number;
+}
+
+export type StudentSort = 'name' | 'attention' | 'test' | 'attendance';
+
+/** The weaker of attendance and test average; unknowns count as fine (same rule as the web). */
+const worry = (s: TeacherStudentStanding) => Math.min(s.attendance30dPercent ?? 100, s.avgTestPercent ?? 100);
+/** "Needs attention": under 60% attendance or test average (the web Students page's rule). */
+export const needsAttention = (s: TeacherStudentStanding) => worry(s) < 60;
+/** Sorted copy, as the web Students page sorts: name A–Z, most worrying first, or best first. */
+export const sortStudents = (rows: TeacherStudentStanding[], by: StudentSort): TeacherStudentStanding[] =>
+  [...rows].sort((a, b) =>
+    by === 'attention' ? worry(a) - worry(b)
+    : by === 'test' ? (b.avgTestPercent ?? -1) - (a.avgTestPercent ?? -1)
+    : by === 'attendance' ? (b.attendance30dPercent ?? -1) - (a.attendance30dPercent ?? -1)
+    : a.name.localeCompare(b.name),
+  );
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Raw wire shapes (what the backend actually returns) — kept local & minimal
 // ─────────────────────────────────────────────────────────────────────────────
@@ -460,6 +545,55 @@ interface RawQuizAnalytics {
   attempts: { id: number; student: string; score: number; total: number; percent: number; submitted_at: string }[];
 }
 
+interface RawStanding {
+  id: number;
+  name: string;
+  avatar: string | null;
+  roll_no: string | null;
+  last_login_at: string | null;
+  attendance_30d_percent: number | null;
+  avg_quiz_percent: number | null;
+  lessons_completed: number;
+  parents_count: number;
+  assignments_handed_in: number;
+  class?: { id: number; slug: string | null; label: string };
+}
+interface RawOverview {
+  id: number;
+  label: string;
+  students_count: number;
+  marked_today?: boolean;
+  attendance_30d_percent?: number | null;
+  avg_quiz_percent?: number | null;
+  open_assignments?: number;
+  pending_grading?: number;
+}
+interface RawInsights {
+  attendance_14d: { date: string; marked: number; percent: number | null }[];
+  attendance_14d_percent: number | null;
+  avg_quiz_percent: number | null;
+  students: RawStanding[];
+  subjects: { id: number; name: string; color: string | null; teacher: { name: string } | null; quiz_attempts: number; avg_quiz_percent: number | null }[];
+  assignments: {
+    published: number;
+    overdue: number;
+    submission_percent: number | null;
+    recent: { id: number; title: string; subject: string | null; due_date: string | null; is_published: boolean; submitted: number; graded: number }[];
+  };
+}
+interface RawQueueItem {
+  id: number;
+  score: number | null;
+  feedback: string | null;
+  note: string | null;
+  file_url: string | null;
+  submitted_at: string | null;
+  graded_at: string | null;
+  late: boolean;
+  assignment: { id: number; title: string; subject: string | null; max_marks: number | null; class: string | null };
+  student: { id: number; name: string; avatar: string | null };
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Mappers
 // ─────────────────────────────────────────────────────────────────────────────
@@ -475,6 +609,20 @@ const mapClassCard = (c: RawClassRow): TeacherClassCard => ({
   students: c.students_count ?? 0,
   academicYear: c.academic_year ?? null,
   classTeacher: c.class_teacher ?? null,
+});
+
+const mapStanding = (s: RawStanding): TeacherStudentStanding => ({
+  id: s.id,
+  name: s.name,
+  avatar: s.avatar,
+  rollNo: s.roll_no,
+  lastLoginAt: s.last_login_at,
+  attendance30dPercent: s.attendance_30d_percent,
+  avgTestPercent: s.avg_quiz_percent,
+  lessonsCompleted: s.lessons_completed,
+  parentsCount: s.parents_count,
+  assignmentsHandedIn: s.assignments_handed_in,
+  ...(s.class ? { class: s.class } : {}),
 });
 
 /** Fields of POST/PUT /teacher/classes/{class}/students[/{student}]. Empty values go as null. */
@@ -765,7 +913,7 @@ export const TeacherApi = {
       .then(r => r.data),
 
   quizzes: async (signal?: AbortSignal): Promise<TeacherQuizCard[]> => {
-    const rows = await api.getData<RawQuiz[]>('/teacher/quizzes', { signal });
+    const rows = await api.getData<RawQuiz[]>('/teacher/tests', { signal });
     return rows.map(q => ({
       id: q.id,
       title: q.title,
@@ -780,7 +928,7 @@ export const TeacherApi = {
   },
 
   quizAnalytics: async (quizId: number, signal?: AbortSignal): Promise<TeacherQuizAnalytics> => {
-    const d = await api.getData<RawQuizAnalytics>(`/teacher/quizzes/${quizId}/analytics`, { signal });
+    const d = await api.getData<RawQuizAnalytics>(`/teacher/tests/${quizId}/analytics`, { signal });
     return {
       quiz: {
         id: d.quiz.id,
@@ -842,6 +990,86 @@ export const TeacherApi = {
   cancelLiveClass: async (id: number): Promise<TeacherLiveClassCard> => {
     const d = (await api.post<RawLiveClass>(`/teacher/live-classes/${id}/cancel`)).data;
     return mapLiveClass(d);
+  },
+
+  // ── Teacher panel insights (not in legacy's API, 2026-11-29) ──
+
+  overview: async (signal?: AbortSignal): Promise<TeacherClassOverview[]> => {
+    const rows = await api.getData<RawOverview[]>('/teacher/overview', { signal });
+    return rows.map(c => ({
+      id: c.id,
+      label: c.label,
+      studentsCount: c.students_count,
+      markedToday: c.marked_today ?? false,
+      attendance30dPercent: c.attendance_30d_percent ?? null,
+      avgTestPercent: c.avg_quiz_percent ?? null,
+      openAssignments: c.open_assignments ?? 0,
+      pendingGrading: c.pending_grading ?? 0,
+    }));
+  },
+
+  students: async (signal?: AbortSignal): Promise<TeacherStudentStanding[]> =>
+    (await api.getData<RawStanding[]>('/teacher/students', { signal })).map(mapStanding),
+
+  classInsights: async (classId: number, signal?: AbortSignal): Promise<TeacherClassInsights> => {
+    const d = await api.getData<RawInsights>(`/teacher/classes/${classId}/insights`, { signal });
+    return {
+      attendance14d: d.attendance_14d,
+      attendance14dPercent: d.attendance_14d_percent,
+      avgTestPercent: d.avg_quiz_percent,
+      students: d.students.map(mapStanding),
+      subjects: d.subjects.map(s => ({
+        id: s.id,
+        name: s.name,
+        color: s.color,
+        teacher: s.teacher?.name ?? null,
+        testAttempts: s.quiz_attempts,
+        avgTestPercent: s.avg_quiz_percent,
+      })),
+      assignments: {
+        published: d.assignments.published,
+        overdue: d.assignments.overdue,
+        submissionPercent: d.assignments.submission_percent,
+        recent: d.assignments.recent.map(a => ({
+          id: a.id,
+          title: a.title,
+          subject: a.subject,
+          dueDate: a.due_date,
+          published: a.is_published,
+          submitted: a.submitted,
+          graded: a.graded,
+        })),
+      },
+    };
+  },
+
+  /** GET /teacher/submissions: the grading queue, 20 a page (pending oldest first, graded newest first). */
+  submissions: async (status: 'pending' | 'graded', page: number, signal?: AbortSignal): Promise<TeacherQueuePage> => {
+    const { data, meta } = await api.get<RawQueueItem[]>('/teacher/submissions', { query: { status, page }, signal });
+    return {
+      items: data.map(r => ({
+        id: r.id,
+        score: r.score,
+        feedback: r.feedback,
+        note: r.note,
+        fileUrl: r.file_url,
+        submittedAt: r.submitted_at,
+        graded: r.graded_at != null,
+        late: r.late,
+        assignment: {
+          id: r.assignment.id,
+          title: r.assignment.title,
+          subject: r.assignment.subject,
+          maxMarks: r.assignment.max_marks ?? 100,
+          className: r.assignment.class,
+        },
+        student: r.student,
+      })),
+      page: meta?.current_page ?? page,
+      lastPage: meta?.last_page ?? page,
+      pending: Number(meta?.pending ?? 0),
+      graded: Number(meta?.graded ?? 0),
+    };
   },
 
   // ── Class roster management (not in legacy's API; ports of the web TeacherController) ──

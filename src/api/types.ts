@@ -43,11 +43,23 @@ export type ApiEnvelope<T> = ApiSuccess<T> | ApiFailure;
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Every role the API knows. `admin` is the School Admin. `super_admin`,
- * `content_manager` and `web_admin` are Bodhira staff: their tools are the
- * platform and the website CMS, so the app refuses them (AuthContext).
+ * Every role the API knows. `admin` is the Institution Admin and `branch_manager`
+ * runs one branch of an institution; both use the app. `super_admin`,
+ * `content_manager`, `cms_manager`, `sales`, `accounts` and `seo` are Bodhira staff: their tools
+ * are the platform and the website, so the app refuses them (AuthContext).
+ * (`web_admin` is retired: the API turned those users into content managers.)
  */
-export type Role = 'student' | 'teacher' | 'parent' | 'admin' | 'super_admin' | 'content_manager' | 'web_admin';
+export type Role =
+  | 'student' | 'teacher' | 'parent' | 'admin' | 'branch_manager'
+  | 'super_admin' | 'content_manager' | 'cms_manager' | 'sales' | 'accounts' | 'seo';
+
+/** A branch of an institution, as shown on a user or class. */
+export interface BranchRef {
+  id: number;
+  public_id: string;
+  name: string;
+  code: string | null;
+}
 
 export interface School {
   id: number;
@@ -56,6 +68,8 @@ export interface School {
   logo: string | null;
   /** Hex brand colour the school's app theme is built from (e.g. "#2F4DA0"). */
   theme_color?: string | null;
+  /** Branches the institution may have (> 1 means multi-branch). */
+  max_branches?: number;
 }
 
 /** Billing plan attached to a user (B2C students). */
@@ -87,6 +101,9 @@ export interface ApiUser {
   dob: string | null;
   status: string;
   school: School | null;
+  /** Set for a branch manager (and for users placed in a branch). */
+  branch_id?: number | null;
+  branch?: BranchRef | null;
   plan: UserPlan | null;
   visibility: Visibility;
   /** App language chosen on the account (`en`, `hi`, `te`). */
@@ -101,6 +118,9 @@ export interface AuthPayload {
   /** Null for a teacher/parent sign-up awaiting school approval. */
   token: string | null;
   token_type: 'Bearer';
+  /** 2026-11-29: `token` is a 15-minute access token; this renews it (POST /auth/refresh). */
+  refresh_token?: string;
+  expires_in?: number;
   pending_approval?: boolean;
 }
 

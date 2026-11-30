@@ -51,11 +51,11 @@ export const QuizDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
               <Text style={styles.backIcon}>‹</Text>
             </TouchableOpacity>
-            <Text style={[styles.topLabel, untracked(t('QUIZ', { ctx: 'screen label above the quiz title' }))]}>{t('QUIZ', { ctx: 'screen label above the quiz title' })}</Text>
+            <Text style={[styles.topLabel, untracked(t('TEST', { ctx: 'screen label above the quiz title' }))]}>{t('TEST', { ctx: 'screen label above the quiz title' })}</Text>
             <View style={{ width: 36 }} />
           </View>
           <View style={styles.heroBody}>
-            <Text style={styles.heroTitle}>{data?.title ?? title ?? t('Quiz')}</Text>
+            <Text style={styles.heroTitle}>{data?.title ?? title ?? t('Test')}</Text>
             {data?.subject ? <Text style={styles.heroSub}>{data.subject}</Text> : null}
           </View>
         </SafeAreaView>
@@ -77,7 +77,7 @@ export const QuizDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
               {data?.description ? (
                 <View style={styles.descCard}>
-                  <Text style={styles.descTitle}>{t('About this quiz')}</Text>
+                  <Text style={styles.descTitle}>{t('About this test')}</Text>
                   <Text style={styles.descText}>{data.description}</Text>
                 </View>
               ) : null}
@@ -100,7 +100,7 @@ export const QuizDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             <View style={styles.cta}>
               {start.error ? <Text style={styles.ctaError}>{start.error}</Text> : null}
               <Button
-                label={start.submitting ? t('Starting…') : t('Start quiz →')}
+                label={start.submitting ? t('Starting…') : t('Start test →')}
                 variant="primary"
                 loading={start.submitting}
                 disabled={start.submitting}

@@ -14,6 +14,9 @@ import { useAuth } from '../../context/AuthContext';
 import { Icon, IconName } from '../../components/common/Icon';
 import { subjectIconName, subjectColor, subjectTint } from '../../utils/ui';
 import { useT } from '../../i18n';
+import { Button } from '../../components/common/Button';
+import type { StudentInsights } from '../../api/endpoints/student';
+import { PremiumTag, useReportDownload } from './planGate';
 
 
 /** A single achievement medal — gradient ring when earned, dimmed + lock when not. */
@@ -39,8 +42,8 @@ const BadgeMedal: React.FC<{ badge: ApiBadge; index: number }> = ({ badge, index
   </Entrance>
 );
 
-export const ProgressScreen: React.FC<{ navigation: any }> = () => {
-  const { role } = useAuth();
+export const ProgressScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+  const { role, isB2C } = useAuth();
   const { t } = useT('student');
   const theme = useTheme();
   const isStudent = role === 'student';
@@ -48,12 +51,15 @@ export const ProgressScreen: React.FC<{ navigation: any }> = () => {
   const profile = useApi(signal => (isStudent ? StudentApi.profile(signal) : Promise.resolve(null)), [isStudent]);
   const subjects = useApi(signal => (isStudent ? StudentApi.subjects(signal) : Promise.resolve([])), [isStudent]);
   const badges = useApi(signal => (isStudent ? StudentApi.badges(signal) : Promise.resolve(null)), [isStudent]);
+  // 2026-11-29: the learning summary from the web progress page; a failure only hides it.
+  const insights = useApi(signal => (isStudent ? StudentApi.insights(signal).catch(() => null) : Promise.resolve(null)), [isStudent]);
+  const report = useReportDownload(navigation);
 
   const p = (profile.data ?? {}) as Record<string, number>;
   const avg = Number(p.avg_score ?? 0);
   const overview: { icon: IconName; label: string; value: number }[] = [
     { icon: 'book', label: t('Lessons done'), value: Number(p.lessons_completed ?? 0) },
-    { icon: 'edit', label: t('Quizzes taken'), value: Number(p.quizzes_taken ?? 0) },
+    { icon: 'edit', label: t('Tests taken'), value: Number(p.quizzes_taken ?? 0) },
     { icon: 'fire', label: t('Day streak'), value: Number(p.day_streak ?? 0) },
   ];
 
@@ -110,9 +116,22 @@ export const ProgressScreen: React.FC<{ navigation: any }> = () => {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={profile.refreshing || subjects.refreshing || badges.refreshing} onRefresh={() => { profile.refetch(); subjects.refetch(); badges.refetch(); }} tintColor={Colors.primary} />
+            <RefreshControl refreshing={profile.refreshing || subjects.refreshing || badges.refreshing || insights.refreshing} onRefresh={() => { profile.refetch(); subjects.refetch(); badges.refetch(); insights.refetch(); }} tintColor={Colors.primary} />
           }
         >
+          {insights.data && <Insights data={insights.data} school={!isB2C} />}
+
+          <View style={styles.reportRow}>
+            <Button
+              label={report.busy ? t('Preparing report…') : t('Download progress report (PDF)')}
+              variant="outline"
+              loading={report.busy}
+              onPress={report.open}
+              style={styles.reportBtn}
+            />
+            {report.locked && <PremiumTag />}
+          </View>
+
           <Text style={styles.sectionTitle}>{t('Subject progress')}</Text>
           {subjectList.length === 0 ? (
             <EmptyState icon="library" title={t('No subjects yet')} />
@@ -167,7 +186,76 @@ export const ProgressScreen: React.FC<{ navigation: any }> = () => {
           )}
         </ScrollView>
       )}
+      {report.modal}
     </View>
+  );
+};
+
+const pctText = (n: number | null) => (n == null ? '–' : `${n}%`);
+
+/** Tests, 30-day activity, recent results, and (school students) attendance and assignments. */
+const Insights: React.FC<{ data: StudentInsights; school: boolean }> = ({ data, school }) => {
+  const { t, locale } = useT('student');
+  const max = Math.max(1, ...data.activity30d.map(d => d.lessons + d.tests));
+  const facts: [string, string][] = [
+    [t('Test average'), pctText(data.tests.avgPercent)],
+    [t('Best test'), pctText(data.tests.bestPercent)],
+    [t('Tests passed'), pctText(data.tests.passPercent)],
+    [t('Watch time'), t('{n} min', { n: data.lessons.watchMinutes })],
+    [t('AI tutor questions (30 days)'), String(data.aiTutor.questions30d)],
+    ...(school
+      ? ([
+          [t('Attendance (30 days)'), pctText(data.attendance30d.percent)],
+          [t('Assignments handed in'), `${data.assignments.submitted}/${data.assignments.assigned}`],
+          [t('Assignments missing'), String(data.assignments.missing)],
+        ] as [string, string][])
+      : []),
+  ];
+  return (
+    <>
+      <Text style={styles.sectionTitle}>{t('Learning activity')}</Text>
+      <View style={styles.card}>
+        <Text style={styles.subjectMeta}>{t('Last 30 days: lessons completed and tests submitted')}</Text>
+        <View style={styles.bars}>
+          {data.activity30d.map(d => (
+            <View key={d.date} style={styles.barCol}>
+              <View style={[styles.bar, styles.barTests, { height: (d.tests / max) * 60 }]} />
+              <View style={[styles.bar, styles.barLessons, { height: (d.lessons / max) * 60 }]} />
+            </View>
+          ))}
+        </View>
+        <View style={styles.legend}>
+          <View style={[styles.dot, styles.barLessons]} /><Text style={styles.subjectMeta}>{t('Lessons')}</Text>
+          <View style={[styles.dot, styles.barTests]} /><Text style={styles.subjectMeta}>{t('Tests')}</Text>
+        </View>
+      </View>
+
+      <View style={styles.card}>
+        {facts.map(([k, v]) => (
+          <View key={k} style={styles.fact}>
+            <Text style={styles.factKey}>{k}</Text>
+            <Text style={styles.factVal}>{v}</Text>
+          </View>
+        ))}
+      </View>
+
+      {data.recentAttempts.length > 0 && (
+        <>
+          <Text style={styles.sectionTitle}>{t('Test results')}</Text>
+          {data.recentAttempts.map(a => (
+            <View key={a.id} style={styles.subjectRow}>
+              <View style={styles.subjectInfo}>
+                <Text style={styles.subjectName} numberOfLines={1}>{a.test}</Text>
+                <Text style={styles.subjectMeta}>
+                  {[a.subject, a.submittedAt ? new Date(a.submittedAt).toLocaleDateString(locale, { day: 'numeric', month: 'short' }) : null].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+              <Text style={[styles.subjectPct, { color: a.passed ? Colors.success : Colors.danger }]}>{a.percent}%</Text>
+            </View>
+          ))}
+        </>
+      )}
+    </>
   );
 };
 
@@ -210,6 +298,20 @@ const styles = StyleSheet.create({
   subjectName: { fontSize: 13.5, fontWeight: '700', color: Colors.text },
   subjectMeta: { fontSize: 11, color: Colors.text2, marginTop: 2 },
   subjectPct: { fontSize: 15, fontWeight: '900' },
+
+  card: { backgroundColor: Colors.card, borderRadius: Radius.md, padding: 12, borderWidth: 1, borderColor: Colors.border2, gap: 8, ...Shadow.sm },
+  bars: { flexDirection: 'row', alignItems: 'flex-end', height: 64, gap: 2 },
+  barCol: { flex: 1, justifyContent: 'flex-end' },
+  bar: { borderRadius: 2 },
+  barLessons: { backgroundColor: Colors.primary },
+  barTests: { backgroundColor: '#8B5CF6' },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  fact: { flexDirection: 'row', justifyContent: 'space-between' },
+  factKey: { fontSize: 12.5, color: Colors.text2 },
+  factVal: { fontSize: 12.5, fontWeight: '800', color: Colors.text },
+  reportRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  reportBtn: { flex: 1 },
 
   // Achievements
   badgeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, marginBottom: 4 },

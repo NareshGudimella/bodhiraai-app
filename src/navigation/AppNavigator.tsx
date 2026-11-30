@@ -4,6 +4,7 @@ import { setSubscriptionInactiveHandler } from '../api';
 import { useAuth } from '../context/AuthContext';
 
 import { BootScreen } from '../screens/auth/BootScreen';
+import { OfflineScreen } from '../screens/auth/OfflineScreen';
 import { AuthNavigator } from './AuthNavigator';
 import { StudentNavigator } from './StudentNavigator';
 import { TeacherNavigator } from './TeacherNavigator';
@@ -39,6 +40,11 @@ export const AppNavigator: React.FC = () => {
     return <BootScreen />;
   }
 
+  // Signed in, but the account couldn't be loaded (no connection): retry screen.
+  if (status === 'offline') {
+    return <OfflineScreen />;
+  }
+
   return (
     <NavigationContainer ref={navigationRef}>
       {status === 'unauthenticated' || !role ? (
@@ -49,10 +55,10 @@ export const AppNavigator: React.FC = () => {
         <TeacherNavigator />
       ) : role === 'parent' ? (
         <ParentNavigator />
-      ) : role === 'admin' ? (
+      ) : role === 'admin' || role === 'branch_manager' ? (
         <AdminNavigator />
       ) : (
-        // Super Admin / content manager / web admin are web-only: the auth layer
+        // Super Admin / content manager / sales / accounts / SEO are web-only: the auth layer
         // blocks them before they get here; this is the defensive fallback.
         <WebOnlyScreen />
       )}
