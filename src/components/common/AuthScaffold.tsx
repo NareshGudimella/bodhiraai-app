@@ -8,6 +8,7 @@
 import React, { useEffect, useRef } from 'react';
 import {
   View,
+  Image,
   Text,
   StyleSheet,
   StatusBar,
@@ -30,6 +31,8 @@ interface Props {
   title: string;
   subtitle?: React.ReactNode;
   badge?: IconName;
+  /** not in legacy (2026-12-05): an institution's logo shown in place of the badge icon. */
+  logoUri?: string | null;
   accent?: string;
   onBack?: () => void;
   children: React.ReactNode;
@@ -40,6 +43,7 @@ export const AuthScaffold: React.FC<Props> = ({
   title,
   subtitle,
   badge = 'brain',
+  logoUri,
   accent = Colors.primary,
   onBack,
   children,
@@ -91,7 +95,11 @@ export const AuthScaffold: React.FC<Props> = ({
               <OrbitRing size={96} opacity={0.4} />
             </Animated.View>
             <Pulse style={[styles.badge, { borderColor: accent + '5A' }]}>
-              <Icon name={badge} size={26} color={accent} />
+              {logoUri ? (
+                <Image source={{ uri: logoUri }} style={styles.logo} resizeMode="contain" accessibilityIgnoresInvertColors />
+              ) : (
+                <Icon name={badge} size={26} color={accent} />
+              )}
             </Pulse>
           </View>
           <Text style={styles.title}>{title}</Text>
@@ -135,6 +143,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  logo: { width: 44, height: 44, borderRadius: 10 },
   title: { fontSize: 26, fontWeight: '900', color: '#F5E8D0', letterSpacing: -0.6, textAlign: 'center' },
   subtitle: { fontSize: 13, color: 'rgba(245,232,208,0.72)', marginTop: 8, lineHeight: 20, textAlign: 'center', paddingHorizontal: 12 },
 

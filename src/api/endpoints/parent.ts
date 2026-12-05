@@ -1,5 +1,6 @@
 import { api } from '../client';
 import { translate } from '../../i18n';
+import type { ApiStudyNote } from '../types';
 
 /**
  * Parent endpoints (`role:parent`). All `{student}` calls 403 if the parent
@@ -627,6 +628,10 @@ export const ParentApi = {
   /** not in legacy (2026-11-29): the child's learning summary; null before any activity. */
   progress: async (studentId: number, signal?: AbortSignal): Promise<ParentProgress | null> =>
     mapProgress(await api.getData<RawProgress | null>(`/parent/children/${studentId}/progress`, { signal })),
+
+  /** not in legacy (2026-12-05): the published study notes of the child's classes, newest first. */
+  notes: (studentId: number, signal?: AbortSignal) =>
+    api.getData<ApiStudyNote[]>(`/parent/children/${studentId}/notes`, { signal }),
 
   /** not in legacy (2026-11-29): the child's classes, class teacher and subject teachers. */
   classes: async (studentId: number, signal?: AbortSignal): Promise<ParentClass[]> =>

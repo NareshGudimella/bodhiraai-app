@@ -29,6 +29,7 @@
   "The new password must be different from the current one.": "కొత్త పాస్‌వర్డ్ ప్రస్తుత పాస్‌వర్డ్‌కు భిన్నంగా ఉండాలి.",
   "The passwords do not match.": "పాస్‌వర్డ్‌లు సరిపోలడం లేదు.",
   "Password changed": "పాస్‌వర్డ్ మార్చబడింది",
+  "Your school gave you a temporary password. Choose your own to continue.": "మీ పాఠశాల మీకు తాత్కాలిక పాస్‌వర్డ్ ఇచ్చింది. కొనసాగడానికి మీ స్వంత పాస్‌వర్డ్‌ను ఎంచుకోండి.",
   "Your password has been updated.": "మీ పాస్‌వర్డ్ అప్‌డేట్ అయింది.",
   "OK": "సరే",
   "CURRENT PASSWORD": "ప్రస్తుత పాస్‌వర్డ్",
@@ -533,5 +534,12 @@
   "{n} min": "{n} నిమి",
   "{n} questions": "{n} ప్రశ్నలు",
   "{present} of {marked} days present in the last six months": "గత ఆరు నెలల్లో {marked} రోజుల్లో {present} రోజులు హాజరు",
-  "✦ INDIVIDUAL PREMIUM": "✦ INDIVIDUAL PREMIUM"
+  "✦ INDIVIDUAL PREMIUM": "✦ INDIVIDUAL PREMIUM",
+  "Notes|study notes from teachers": "నోట్స్",
+  "General|notes without a subject": "సాధారణం",
+  "Search notes": "నోట్స్ వెతకండి",
+  "No notes match your search.": "మీ శోధనకు సరిపోయే నోట్స్ లేవు.",
+  "Download": "డౌన్‌లోడ్ చేయండి",
+  "No notes yet": "ఇంకా నోట్స్ లేవు",
+  "Notes your teachers share with the class appear here.": "మీ ఉపాధ్యాయులు తరగతితో పంచుకునే నోట్స్ ఇక్కడ కనిపిస్తాయి."
 }

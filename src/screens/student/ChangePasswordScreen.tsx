@@ -8,12 +8,18 @@ import { FormBanner } from '../../components/common/FormBanner';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { AuthApi, ApiError } from '../../api';
 import { useT } from '../../i18n';
+import { useAuth } from '../../context/AuthContext';
 import { checkNewPassword } from '../../utils/inputLimits';
 import { PasswordChecklist } from '../../components/common/PasswordChecklist';
 
-/** `POST /me/password`: current password, then a new one (6+ with upper, lower, digit and symbol; different; confirmed). */
-export const ChangePasswordScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+/**
+ * `POST /me/password`: current password, then a new one (6+ with upper, lower, digit and symbol; different; confirmed).
+ * not in legacy (2026-12-05): `forced` is the gate AppNavigator shows while staff's temporary password is set
+ * (`must_change_password`): no back button, a sign-out link, and the app opens once the account reloads.
+ */
+export const ChangePasswordScreen: React.FC<{ navigation?: any; forced?: boolean }> = ({ navigation, forced }) => {
   const { t } = useT('student');
+  const { refresh, logout } = useAuth();
   const action = useAsyncAction();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -36,26 +42,33 @@ export const ChangePasswordScreen: React.FC<{ navigation: any }> = ({ navigation
       await AuthApi.changePassword({ current_password: current, password: next, password_confirmation: confirm });
       return true;
     });
-    if (done) Alert.alert(t('Password changed'), t('Your password has been updated.'), [{ text: t('OK'), onPress: () => navigation.goBack() }]);
+    if (done && forced) await refresh();
+    else if (done) Alert.alert(t('Password changed'), t('Your password has been updated.'), [{ text: t('OK'), onPress: () => navigation.goBack() }]);
   };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <StatusBar barStyle="dark-content" backgroundColor={Colors.bg} />
       <View style={styles.topbar}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Text style={styles.backIcon}>‹</Text>
-        </TouchableOpacity>
+        {forced ? (
+          <View style={styles.spacer} />
+        ) : (
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+            <Text style={styles.backIcon}>‹</Text>
+          </TouchableOpacity>
+        )}
         <Text style={styles.topTitle}>{t('Change password')}</Text>
         <View style={styles.spacer} />
       </View>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        {forced && <Text style={styles.note}>{t('Your school gave you a temporary password. Choose your own to continue.')}</Text>}
         <FormBanner message={api?.kind === 'validation' ? null : action.error} />
         <PasswordField label={t('CURRENT PASSWORD')} value={current} onChangeText={setCurrent} placeholder="••••••••••" error={err('current_password')} />
         <PasswordField label={t('NEW PASSWORD')} value={next} onChangeText={setNext} placeholder={t('At least 6 characters')} newPassword error={err('password')} />
         <PasswordChecklist value={next} />
         <PasswordField label={t('CONFIRM NEW PASSWORD')} value={confirm} onChangeText={setConfirm} placeholder="••••••••••" newPassword error={err('password_confirmation')} />
         <Button label={action.submitting ? t('Saving…') : t('Change password')} loading={action.submitting} onPress={save} style={styles.btn} />
+        {forced && <Button label={t('Sign out')} variant="ghost" onPress={logout} style={styles.btn} />}
       </ScrollView>
     </SafeAreaView>
   );
@@ -70,4 +83,5 @@ const styles = StyleSheet.create({
   spacer: { width: 36 },
   scroll: { padding: 20, paddingBottom: 40 },
   btn: { marginTop: 8 },
+  note: { fontSize: 14, color: Colors.text, marginBottom: 12 },
 });

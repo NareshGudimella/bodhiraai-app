@@ -12,6 +12,7 @@ import type {
   ApiAttemptDetail,
   ApiAttemptResult,
   ApiStudentAssignment,
+  ApiStudyNote,
   ApiBadgeCollection,
   ApiChapterLessons,
   ApiPaywall,
@@ -562,6 +563,11 @@ export const StudentApi = {
     api.getData<ApiLiveClassDetail>(`/student/live-classes/${id}`, { signal }),
   joinLiveClass: (id: number) =>
     api.post<ApiJoinResult>(`/student/live-classes/${id}/join`).then(r => r.data),
+
+  // ── Study notes (not in legacy, 2026-12-05) ─────────────────────────────────
+  /** Published notes of the student's classes, newest first; `subject_id` / `chapter_id` narrow them. */
+  notes: (query: { subject_id?: number; chapter_id?: number } = {}, signal?: AbortSignal) =>
+    api.getData<ApiStudyNote[]>('/student/notes', { query, signal }),
 
   // ── Assignments (not in the legacy API; same data as the web) ──────────────
   assignments: (signal?: AbortSignal) =>

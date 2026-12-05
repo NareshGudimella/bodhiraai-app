@@ -49,7 +49,29 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     let window = UIWindow(windowScene: windowScene)
     self.window = window
-    factory.startReactNative(withModuleName: "bodhira", in: window, launchOptions: nil)
+    // not in legacy (2026-12-05): with scenes, UIKit does not pass the launching link in
+    // launchOptions, so hand it to React Native for Linking.getInitialURL().
+    var launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    if let url = connectionOptions.urlContexts.first?.url {
+      launchOptions = [.url: url]
+    } else if let activity = connectionOptions.userActivities.first(where: { $0.activityType == NSUserActivityTypeBrowsingWeb }) {
+      launchOptions = [.userActivityDictionary: [
+        UIApplication.LaunchOptionsKey.userActivityType.rawValue: NSUserActivityTypeBrowsingWeb,
+        "UIApplicationLaunchOptionsUserActivityKey": activity,
+      ]]
+    }
+    factory.startReactNative(withModuleName: "bodhira", in: window, launchOptions: launchOptions)
+  }
+
+  // Links that arrive while the app is running (custom scheme, universal link).
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    for context in URLContexts {
+      RCTLinkingManager.application(UIApplication.shared, open: context.url, options: [:])
+    }
+  }
+
+  func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    RCTLinkingManager.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
   }
 
   // Privacy cover: hides app content in the app-switcher snapshot.

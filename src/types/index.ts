@@ -67,6 +67,8 @@ export type StudentStackParamList = {
   ChangePassword: undefined;
   Language: undefined;
   Assignments: undefined;
+  /** not in legacy (2026-12-05): study notes. */
+  Notes: undefined;
   AssignmentDetail: { assignmentId: number; title?: string };
   Invoices: undefined;
   InvoiceDetail: { invoiceId: number; number?: string };

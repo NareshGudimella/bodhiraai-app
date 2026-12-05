@@ -1,4 +1,6 @@
 import { api } from '../client';
+import { getStoredReferralCode, REFERRAL_CODE_KEY } from '../../native/installReferrer';
+import { Storage } from '../storage';
 import type { ApiSignupOptions, ApiUser, AuthPayload, Role } from '../types';
 
 export interface RegisterInput {
@@ -23,6 +25,8 @@ export interface RegisterStudentInput {
   plan_key?: string;
   cycle?: 'monthly' | 'yearly';
   accept: boolean;
+  /** not in legacy (2026-12-05): set from the Play install referrer; invalid values are ignored by the API. */
+  referral_code?: string;
 }
 
 /** An individual plan from the public `GET /pricing`. */
@@ -48,6 +52,8 @@ export interface LoginInput {
   device?: string;
   /** Present when a student signs in *with their school* (vs a personal account). */
   school_code?: string;
+  /** not in legacy (2026-12-05): school slug from an institution sign-in link; only that school's accounts can sign in. */
+  school?: string;
   /**
    * UI-design/mock only — lets the mock backend return the selected role so you
    * can preview each role's app. The real backend ignores/validates this and
@@ -62,7 +68,20 @@ export interface OtpVerifyInput {
   device?: string;
 }
 
+/** `GET /schools/:slug/login-branding` (public): what the institution's sign-in page shows. */
+export interface LoginBranding {
+  slug: string;
+  name: string;
+  logo: string | null;
+  theme: Record<'primary' | 'primary_dark' | 'primary_light' | 'brand' | 'brand_mid' | 'brand_lift' | 'accent' | 'on_brand', string>;
+}
+
 export const AuthApi = {
+  /** not in legacy (2026-12-05): 404 when the school has no sign-in page. */
+  async loginBranding(slug: string): Promise<LoginBranding> {
+    return (await api.get<LoginBranding>(`/schools/${slug}/login-branding`, { auth: false })).data;
+  },
+
   /** Self-service B2C registration. Returns the same shape as login. */
   async register(input: RegisterInput): Promise<AuthPayload> {
     return (await api.post<AuthPayload>('/auth/register', input, { auth: false })).data;
@@ -81,7 +100,11 @@ export const AuthApi = {
 
   /** Real B2C sign-up. Returns the session like login (plus `checkout` for a paid plan). */
   async registerStudent(input: RegisterStudentInput): Promise<AuthPayload> {
-    return (await api.post<AuthPayload>('/auth/register/student', input, { auth: false })).data;
+    const referral_code = input.referral_code ?? (await getStoredReferralCode()) ?? undefined;
+    const res = (await api.post<AuthPayload>('/auth/register/student', { ...input, referral_code }, { auth: false })).data;
+    // The referral counted once: a later sign-up on this phone doesn't reuse it.
+    if (referral_code) await Storage.removeItem(REFERRAL_CODE_KEY);
+    return res;
   },
 
   /** `POST /me/password`: current password, then the new one twice (min 8, different). */

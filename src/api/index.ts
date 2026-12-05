@@ -22,6 +22,7 @@ export type {
   ChangePasswordInput,
   PublicPlan,
   LoginInput,
+  LoginBranding,
   OtpVerifyInput,
 } from './endpoints/auth';
 export { NotificationsApi } from './endpoints/notifications';

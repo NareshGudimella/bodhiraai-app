@@ -8,7 +8,7 @@ import com.facebook.react.uimanager.ViewManager
 class OrientationPackage : ReactPackage {
     @Suppress("DEPRECATION")
     override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-        listOf(OrientationModule(reactContext))
+        listOf(OrientationModule(reactContext), InstallReferrerModule(reactContext))
 
     @Suppress("DEPRECATION")
     override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =

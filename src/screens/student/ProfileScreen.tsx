@@ -173,6 +173,7 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
             <ActionTile icon="edit" label={t('Tests', { ctx: 'shortcut tile' })} onPress={() => navigation.navigate('QuizList')} />
             {/* 2026-11-29: live classes left the student app; the planner takes their place. */}
             <ActionTile icon="calendar" label={t('Planner')} onPress={() => navigation.navigate('Planner')} />
+            <ActionTile icon="book" label={t('Notes', { ctx: 'study notes from teachers' })} onPress={() => navigation.navigate('Notes')} />
             <ActionTile icon="clipboard" label={t('Homework', { ctx: 'shortcut tile for assignments' })} onPress={() => navigation.navigate('Assignments')} />
           </Entrance>
         )}

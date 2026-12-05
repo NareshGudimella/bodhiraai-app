@@ -207,4 +207,12 @@ export const Storage = {
       /* best-effort */
     }
   },
+
+  async removeItem(key: string): Promise<void> {
+    try {
+      await store.removeItem(key);
+    } catch {
+      /* best-effort */
+    }
+  },
 };

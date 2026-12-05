@@ -164,5 +164,8 @@
   "{n} days marked": "{n} दिन दर्ज",
   "{n} in progress": "{n} जारी",
   "{n} missing": "{n} छूटे",
-  "{n} tests taken": "{n} टेस्ट दिए"
+  "{n} tests taken": "{n} टेस्ट दिए",
+  "Notes|study notes from teachers": "नोट्स",
+  "No notes yet|study notes": "अभी कोई नोट्स नहीं",
+  "Notes the teachers share with the class appear here.": "शिक्षक कक्षा के साथ जो नोट्स साझा करते हैं, वे यहाँ दिखेंगे।"
 }

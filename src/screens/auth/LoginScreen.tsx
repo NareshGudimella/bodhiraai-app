@@ -11,6 +11,7 @@ import { IdentifierField, PasswordField } from '../../components/common/AuthFiel
 import { FormBanner } from '../../components/common/FormBanner';
 import { validateLoginIdentifier, validateRequired } from '../../utils/validation';
 import { useAuth } from '../../context/AuthContext';
+import { useLoginSchool } from '../../context/LoginSchoolContext';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { ApiError } from '../../api';
 import { useT } from '../../i18n';
@@ -26,12 +27,27 @@ const ACCENT = '#C49560';
 const ACCENT_DARK = '#A87840';
 const ON_ACCENT = '#1A0A0C';
 
+const HEX = /^#[0-9a-f]{6}$/i;
+/** Near-black or white, whichever reads better on `hex` (WCAG relative luminance). */
+const onColour = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map(i => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? ON_ACCENT : '#FFFFFF';
+};
+
 export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const { login } = useAuth();
   const { t } = useT('auth');
   const { submitting, run } = useAsyncAction();
 
-  const role = { accent: ACCENT, accentDark: ACCENT_DARK, onAccent: ON_ACCENT };
+  const { school, clear: clearSchool } = useLoginSchool();
+  // not in legacy (2026-12-05): an institution's sign-in link tints the screen with its colour.
+  const tint = school && HEX.test(school.theme?.primary) ? school.theme.primary : null;
+  const role = tint
+    ? { accent: tint, accentDark: HEX.test(school!.theme.primary_dark) ? school!.theme.primary_dark : tint, onAccent: onColour(tint) }
+    : { accent: ACCENT, accentDark: ACCENT_DARK, onAccent: ON_ACCENT };
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -72,7 +88,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
     if (idErr || pwErr) return;
     await run(async () => {
       try {
-        await login({ identifier: identifier.trim(), password });
+        await login({ identifier: identifier.trim(), password, ...(school ? { school: school.slug } : {}) });
       } catch (err) {
         if (err instanceof ApiError) {
           if (err.kind === 'validation') setFieldError(err.fieldError('identifier') ?? err.message);
@@ -111,7 +127,13 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const disabled = submitting || cooldown > 0 || !identifier.trim() || !password;
 
   return (
-    <AuthScaffold title={t('Welcome back')} subtitle={t('Sign in to continue')} badge="user" accent={role.accent}>
+    <AuthScaffold
+      title={school ? school.name : t('Welcome back')}
+      subtitle={school ? t('Sign in to continue to {name}', { name: school.name }) : t('Sign in to continue')}
+      badge="user"
+      logoUri={school?.logoUrl}
+      accent={role.accent}
+    >
       <View style={styles.fields}>
         <IdentifierField
           label={t('EMAIL, PHONE, OR USERNAME')}
@@ -177,12 +199,20 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
         </>
       ) : null}
 
+      {school ? (
+        <TouchableOpacity onPress={clearSchool} accessibilityRole="button" style={styles.signupRow}>
+          <Text style={[styles.signupLink, { color: role.accentDark }]}>
+            {t('Not from {name}? Use the standard sign-in', { name: school.name })}
+          </Text>
+        </TouchableOpacity>
+      ) : (
       <View style={styles.signupRow}>
         <Text style={styles.signupText}>{t('Don’t have an account?')} </Text>
         <TouchableOpacity onPress={() => navigation.navigate('SignUp')}>
           <Text style={[styles.signupLink, { color: role.accentDark }]}>{t('Sign up free')}</Text>
         </TouchableOpacity>
       </View>
+      )}
     </AuthScaffold>
   );
 };

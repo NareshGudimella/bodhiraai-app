@@ -29,6 +29,7 @@
   "The new password must be different from the current one.": "नया पासवर्ड मौजूदा पासवर्ड से अलग होना चाहिए।",
   "The passwords do not match.": "पासवर्ड मेल नहीं खाते।",
   "Password changed": "पासवर्ड बदल गया",
+  "Your school gave you a temporary password. Choose your own to continue.": "आपके स्कूल ने आपको एक अस्थायी पासवर्ड दिया है। जारी रखने के लिए अपना पासवर्ड चुनें।",
   "Your password has been updated.": "आपका पासवर्ड अपडेट हो गया है।",
   "OK": "ठीक है",
   "CURRENT PASSWORD": "मौजूदा पासवर्ड",
@@ -533,5 +534,12 @@
   "{n} min": "{n} मिनट",
   "{n} questions": "{n} प्रश्न",
   "{present} of {marked} days present in the last six months": "पिछले छह महीनों में {marked} में से {present} दिन उपस्थित",
-  "✦ INDIVIDUAL PREMIUM": "✦ INDIVIDUAL PREMIUM"
+  "✦ INDIVIDUAL PREMIUM": "✦ INDIVIDUAL PREMIUM",
+  "Notes|study notes from teachers": "नोट्स",
+  "General|notes without a subject": "सामान्य",
+  "Search notes": "नोट्स खोजें",
+  "No notes match your search.": "आपकी खोज से कोई नोट्स नहीं मिले।",
+  "Download": "डाउनलोड करें",
+  "No notes yet": "अभी कोई नोट्स नहीं",
+  "Notes your teachers share with the class appear here.": "आपके शिक्षक कक्षा के साथ जो नोट्स साझा करते हैं, वे यहाँ दिखेंगे।"
 }

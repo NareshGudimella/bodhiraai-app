@@ -13,6 +13,7 @@ import { ParentEditProfileScreen } from '../screens/parent/ParentEditProfileScre
 import { ParentNotificationsScreen } from '../screens/parent/ParentNotificationsScreen';
 import { ParentAssignmentsScreen } from '../screens/parent/ParentAssignmentsScreen';
 import { ParentProgressScreen } from '../screens/parent/ParentProgressScreen';
+import { ParentNotesScreen } from '../screens/parent/ParentNotesScreen';
 import { ParentClassScreen } from '../screens/parent/ParentClassScreen';
 import { ParentChildProvider } from '../screens/parent/ParentChildContext';
 import { ChatListScreen }         from '../screens/student/ChatListScreen';
@@ -55,6 +56,8 @@ export const ParentNavigator = () => (
       {/* 2026-11-29: child Progress and Class & teachers, as the web child tabs. */}
       <Stack.Screen name="ParentProgress" component={ParentProgressScreen} />
       <Stack.Screen name="ParentClass" component={ParentClassScreen} />
+      {/* not in legacy (2026-12-05): the child's study notes. */}
+      <Stack.Screen name="ParentNotes" component={ParentNotesScreen} />
       <Stack.Screen name="Language" component={LanguageScreen} />
       <Stack.Screen name="Security" component={SecurityScreen} />
       <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />

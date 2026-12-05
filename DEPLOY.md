@@ -91,3 +91,62 @@ Shared contract: lesson videos play as self-hosted encrypted HLS with a moving w
 ### Signed file links
 
 Avatars, logos, thumbnails, lesson PDFs, attachments and submissions come back as absolute `https://bodhiraai.com/files/...?exp=...&sig=...` links that expire after about 30 minutes. The app uses the URL from the latest response, never stores it, and doesn't attach the bearer token to it. For a local API, set its `FILES_BASE_URL` to a host the emulator can reach (for example `http://10.0.2.2:4000`).
+
+## Institution sign-in links (not in legacy, 2026-12-05)
+
+`https://bodhiraai.com/login/<slug>` and `bodhira://login/<slug>` open the app's login screen with that institution's logo and name (`src/utils/loginLink.ts`, `src/context/LoginSchoolContext.tsx`). Only these two shapes are read, only while signed out. The app fetches `GET /api/v1/schools/<slug>/login-branding` (404 or no connection: normal login) and sends `school: <slug>` with `POST /auth/login`. The slug is remembered in AsyncStorage (`@bodhira/login_school`) until the user taps "Not from <name>? Use the standard sign-in".
+
+The custom scheme works as soon as the app is installed. The https links open the app only after the verification files below are live on the website and the app is built with the matching ids:
+
+- **Android** (`applicationId` `com.bodhiraai.app`): `AndroidManifest.xml` has the `autoVerify` filter for `https://bodhiraai.com/login/`. Publish `https://bodhiraai.com/.well-known/assetlinks.json` (served as `application/json`, no redirect). Use the **Play App Signing** SHA-256 (Play Console, Setup, App signing), and add the upload key's too if you test sideloaded release builds:
+  ```json
+  [{
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.bodhiraai.app",
+      "sha256_cert_fingerprints": ["<SHA256_FINGERPRINT>"]
+    }
+  }]
+  ```
+- **iOS**: `Info.plist` registers the `bodhira` scheme and `ios/bodhira/bodhira.entitlements` holds `applinks:bodhiraai.com`, but the file is **not wired** into the project yet (the project has no Apple team or signing set up yet; the bundle id is `com.bodhiraai.app`). In Xcode: target bodhira, Signing & Capabilities, add "Associated Domains" with `applinks:bodhiraai.com` (or set `CODE_SIGN_ENTITLEMENTS = bodhira/bodhira.entitlements` in both build configurations). Publish `https://bodhiraai.com/.well-known/apple-app-site-association` (no extension, `application/json`, no redirect):
+  ```json
+  {
+    "applinks": {
+      "details": [{
+        "appIDs": ["<TEAM_ID>.com.bodhiraai.app"],
+        "components": [{ "/": "/login/*" }]
+      }]
+    }
+  }
+  ```
+  The bundle id is `com.bodhiraai.app`. `SceneDelegate` forwards cold-start and running links to React Native (`Linking`).
+
+Do not add these files to the website until the Team ID and the release fingerprint are known.
+
+Test the custom scheme (use a slug whose sign-in page is enabled; an unknown slug just shows the normal login):
+
+```sh
+adb shell am start -a android.intent.action.VIEW -d "bodhira://login/bodhira-demo"
+xcrun simctl openurl booted "bodhira://login/bodhira-demo"
+```
+
+Android https check once `assetlinks.json` is live: `adb shell pm verify-app-links --re-verify com.bodhiraai.app`, then `adb shell pm get-app-links com.bodhiraai.app` should show `bodhiraai.com: verified`, and `adb shell am start -a android.intent.action.VIEW -d "https://bodhiraai.com/login/bodhira-demo"` opens the app.
+
+## Play Install Referrer: school and referral from /get-app (not in legacy, 2026-12-05)
+
+The website's `/get-app[/<school>]?ref=<code>` sends Android visitors to the Play listing with `&referrer=utm_source%3Dbodhira%26...%26school%3D<slug>%26ref%3D<code>`. On the **first launch only**, the app reads it with Google's Install Referrer library (`com.android.installreferrer:installreferrer:2.2`, `InstallReferrerModule.kt`, JS side `src/native/installReferrer.ts`):
+
+- `school` (`^[a-z0-9][a-z0-9-]{0,79}$`) is handled like an opened login link (branded login, only while signed out).
+- `ref` (`^[A-Za-z0-9_-]{3,32}$`) is kept in AsyncStorage (`@bodhira/referral_code`) and sent as `referral_code` with the student sign-up (`AuthApi.registerStudent`). The API ignores invalid values.
+- Everything else (`utm_*`) is ignored. Any error, no Play Store, not installed from Play, or an 8 s timeout means "no referrer": the app starts normally. iOS does nothing. The "checked" flag is `@bodhira/install_referrer_checked`.
+
+### Testing
+
+The referrer exists only for installs **from Google Play**, so sideloaded APKs and `adb install` give nothing.
+
+1. Upload a build to the **internal testing** track and add your Google account as a tester.
+2. Open the opt-in link on a phone, then open `https://<site>/get-app/<slug>?ref=TEST123` in the phone's browser (Android UA, so it redirects to the Play listing with the `referrer`). Install from Play (uninstall any earlier copy first, and clear the Play Store cache if the old listing shows), open the app: the branded login for `<slug>` shows, and `TEST123` goes out with the student sign-up.
+3. Re-test: uninstall, then install again from the link. A reopened app does not re-read the referrer.
+4. Without Play, simulate the referrer broadcast is not possible for this API; to check the website side, run `curl -sI -A "Mozilla/5.0 (Linux; Android 14)" "https://<site>/get-app/<slug>?ref=TEST123"` and read the `location` header.
+5. Logs: `adb logcat -s ReactNativeJS:V InstallReferrer:V` (the library logs under `InstallReferrerClient`: `adb logcat | grep -i installreferrer`). To see what is stored, use a debug build and `adb shell run-as com.bodhiraai.app ls databases` (AsyncStorage keys are in `RKStorage`). To retest first launch on a debug build: `adb shell pm clear com.bodhiraai.app`.

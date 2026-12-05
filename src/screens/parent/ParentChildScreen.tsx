@@ -93,6 +93,7 @@ export const ParentChildScreen: React.FC<{ navigation: any; route?: any }> = ({ 
   const links = [
     { icon: 'chart' as const, label: t('Progress', { ctx: 'button: child\'s learning progress' }), press: () => navigation.navigate('ParentProgress', { childId: child?.id }) },
     { icon: 'school' as const, label: t('Class & teachers'), press: () => navigation.navigate('ParentClass', { childId: child?.id }) },
+    { icon: 'book' as const, label: t('Notes', { ctx: 'study notes from teachers' }), press: () => navigation.navigate('ParentNotes', { childId: child?.id }) },
     { icon: 'pdf' as const, label: t('Report card'), press: openReport, busy: reportBusy },
   ];
 

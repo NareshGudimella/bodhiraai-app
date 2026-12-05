@@ -7,6 +7,7 @@ import React from 'react';
 import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from './src/context/AuthContext';
+import { LoginSchoolProvider } from './src/context/LoginSchoolContext';
 import { LanguageProvider } from './src/context/LanguageContext';
 import { ThemeProvider } from './src/theme';
 import { AppNavigator } from './src/navigation/AppNavigator';
@@ -20,9 +21,11 @@ function App(): React.JSX.Element {
         {/* security: not in legacy. Covers the app while the iOS screen is captured. */}
         <ScreenShield>
           <AuthProvider>
-            <ThemeProvider>
-              <AppNavigator />
-            </ThemeProvider>
+            <LoginSchoolProvider>
+              <ThemeProvider>
+                <AppNavigator />
+              </ThemeProvider>
+            </LoginSchoolProvider>
           </AuthProvider>
         </ScreenShield>
       </LanguageProvider>

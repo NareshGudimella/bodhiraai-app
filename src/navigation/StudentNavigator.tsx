@@ -29,6 +29,7 @@ import { AccountScreen } from '../screens/student/AccountScreen';
 import { LanguageScreen } from '../screens/student/LanguageScreen';
 import { ChangePasswordScreen } from '../screens/student/ChangePasswordScreen';
 import { AssignmentsScreen } from '../screens/student/AssignmentsScreen';
+import { NotesScreen } from '../screens/student/NotesScreen';
 import { AssignmentDetailScreen } from '../screens/student/AssignmentDetailScreen';
 import { InvoicesScreen } from '../screens/student/InvoicesScreen';
 import { InvoiceDetailScreen } from '../screens/student/InvoiceDetailScreen';
@@ -80,6 +81,7 @@ export const StudentNavigator = () => (
     <Stack.Screen name="Language" component={LanguageScreen} />
     <Stack.Screen name="Assignments" component={AssignmentsScreen} />
     <Stack.Screen name="AssignmentDetail" component={AssignmentDetailScreen} />
+    <Stack.Screen name="Notes" component={NotesScreen} />
     <Stack.Screen name="Invoices" component={InvoicesScreen} />
     <Stack.Screen name="InvoiceDetail" component={InvoiceDetailScreen} />
     <Stack.Screen name="Security" component={SecurityScreen} />

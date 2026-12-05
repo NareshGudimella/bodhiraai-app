@@ -1,11 +1,9 @@
 import React, { useEffect, useRef } from 'react';
-import { StyleSheet, Text, View, Animated, Easing } from 'react-native';
+import { StyleSheet, Text, View, Animated, Easing, Image } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '../../theme';
-import { Icon } from '../../components/common/Icon';
 import { OrbitRing, GlowBlob } from '../../components/illustrations/OnboardingArt';
-import { untracked, useT } from '../../i18n';
 
 /**
  * Animated splash shown while the app restores the stored token. A rotating
@@ -13,7 +11,6 @@ import { untracked, useT } from '../../i18n';
  * indeterminate gold bar tracks the load.
  */
 export const BootScreen: React.FC = () => {
-  const { t } = useT('auth');
   const spin = useRef(new Animated.Value(0)).current;
   const pulse = useRef(new Animated.Value(0)).current;
   const intro = useRef(new Animated.Value(0)).current;
@@ -56,13 +53,14 @@ export const BootScreen: React.FC = () => {
               <OrbitRing size={172} opacity={0.45} />
             </Animated.View>
             <Animated.View style={[styles.logoBox, { transform: [{ scale }] }]}>
-              <Icon name="brain" size={46} color={Colors.primary} />
+              <Image source={require('../../assets/brand/mark.png')} style={styles.mark} resizeMode="contain" accessibilityLabel="Bodhira" />
             </Animated.View>
           </View>
 
           <Animated.View style={{ opacity: intro, transform: [{ translateY: introY }], alignItems: 'center' }}>
             <Text style={styles.brand}>Bodhira</Text>
-            <Text style={[styles.tagline, untracked(t('AI-POWERED LEARNING'))]}>{t('AI-POWERED LEARNING')}</Text>
+            {/* The logo's tagline: English in every language, like the logo. */}
+            <Text style={styles.tagline}>AI • LEARN • EVOLVE</Text>
           </Animated.View>
 
           <View style={styles.barTrack}>
@@ -91,6 +89,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  mark: { width: 72, height: 54 },
   brand: { fontSize: 38, fontWeight: '900', color: '#F5E8D0', letterSpacing: -1 },
   tagline: { fontSize: 11, letterSpacing: 4, fontWeight: '700', color: Colors.primary, marginTop: 2 },
   barTrack: {

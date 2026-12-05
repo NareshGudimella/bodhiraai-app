@@ -164,5 +164,8 @@
   "{n} days marked": "{n} రోజులు నమోదు",
   "{n} in progress": "{n} కొనసాగుతున్నాయి",
   "{n} missing": "{n} తప్పినవి",
-  "{n} tests taken": "{n} టెస్ట్‌లు రాశారు"
+  "{n} tests taken": "{n} టెస్ట్‌లు రాశారు",
+  "Notes|study notes from teachers": "నోట్స్",
+  "No notes yet|study notes": "ఇంకా నోట్స్ లేవు",
+  "Notes the teachers share with the class appear here.": "ఉపాధ్యాయులు తరగతితో పంచుకునే నోట్స్ ఇక్కడ కనిపిస్తాయి."
 }

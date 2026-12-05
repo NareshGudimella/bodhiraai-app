@@ -111,6 +111,10 @@ export interface ApiUser {
   email_verified: boolean;
   phone_verified: boolean;
   created_at: string;
+  /** not in legacy (2026-12-05): a student added by the school who hasn't finished onboarding. */
+  onboarding_required?: boolean;
+  /** not in legacy (2026-12-05): staff set a temporary password; the app shows the change-password screen until it is changed. */
+  must_change_password?: boolean;
 }
 
 export interface AuthPayload {
@@ -629,4 +633,24 @@ export interface ApiInvoice {
   billing_email: string | null;
   billing_address: string | null;
   billing_gstin: string | null;
+}
+
+/** not in legacy (2026-12-05): a published study note (`GET /student/notes`, `/parent/children/{id}/notes`). */
+export interface ApiStudyNote {
+  id: number;
+  public_id: string;
+  title: string;
+  description: string | null;
+  class: string;
+  subject: string | null;
+  chapter: string | null;
+  /** Lower-case extension: pdf, doc, docx, ppt, pptx, xls, xlsx, jpg, png, webp. */
+  file_type: string;
+  file_name: string;
+  /** Bytes. */
+  size: number;
+  /** Short-lived signed link to the private file. */
+  file_url: string;
+  created_by: string | null;
+  created_at: string | null;
 }

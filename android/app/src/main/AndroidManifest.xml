@@ -48,6 +48,19 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
+        <!-- not in legacy (2026-12-05): institution sign-in links (bodhira://login/<slug>, https://bodhiraai.com/login/<slug>). -->
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="bodhira" android:host="login" />
+        </intent-filter>
+        <intent-filter android:autoVerify="true">
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" android:host="bodhiraai.com" android:pathPrefix="/login/" />
+        </intent-filter>
       </activity>
     </application>
 </manifest>
