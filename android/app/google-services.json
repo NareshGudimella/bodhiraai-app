@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "2175264179",
+    "project_id": "bodhiraai",
+    "storage_bucket": "bodhiraai.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:2175264179:android:2707c4ae2eb5bbb50457c6",
+        "android_client_info": {
+          "package_name": "com.bodhiraai.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAIhNT87p1N0O_pai4vKwjvYY3gu6VR0MU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

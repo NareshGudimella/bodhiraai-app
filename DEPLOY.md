@@ -150,3 +150,7 @@ The referrer exists only for installs **from Google Play**, so sideloaded APKs a
 3. Re-test: uninstall, then install again from the link. A reopened app does not re-read the referrer.
 4. Without Play, simulate the referrer broadcast is not possible for this API; to check the website side, run `curl -sI -A "Mozilla/5.0 (Linux; Android 14)" "https://<site>/get-app/<slug>?ref=TEST123"` and read the `location` header.
 5. Logs: `adb logcat -s ReactNativeJS:V InstallReferrer:V` (the library logs under `InstallReferrerClient`: `adb logcat | grep -i installreferrer`). To see what is stored, use a debug build and `adb shell run-as com.bodhiraai.app ls databases` (AsyncStorage keys are in `RKStorage`). To retest first launch on a debug build: `adb shell pm clear com.bodhiraai.app`.
+
+## Push notifications (Firebase Cloud Messaging)
+
+not in legacy (2026-12-06). Both config files must be present for a build: `android/app/google-services.json` and `ios/bodhira/GoogleService-Info.plist` (not secret; the Xcode project already bundles the plist). iOS needs `pod install` with dynamic frameworks (the Podfile sets it; Firebase comes through Swift Package Manager). `aps-environment` in `ios/bodhira/bodhira.entitlements` is `development`; Xcode switches it to production when archiving with a distribution profile, and the APNs key must be uploaded in the Firebase console. Android shows notification messages in FCM's default channel (react-native-firebase leaves the channel id empty; set `messaging_android_notification_channel_id` in firebase.json to change it).

@@ -16,6 +16,7 @@ import { useApi } from '../../hooks/useApi';
 import { NotificationsApi, resolveMediaUrl, openWebPage, type ApiNotification, openExternalUrl } from '../../api';
 import type { NotificationCategory } from '../../api/endpoints/notifications';
 import { Env } from '../../config/env';
+import { targetOf } from '../../notifications/routing';
 import { useT } from '../../i18n';
 import { relativeUntil, dateTimeLabel, type TFn } from './studentFormat';
 
@@ -105,20 +106,7 @@ export const NotificationsScreen: React.FC<{ navigation: any }> = ({ navigation 
     );
   };
 
-  /** The in-app screen a notification's `meta` points at, if any. */
-  const target = (n: ApiNotification): { name: string; params: object } | null => {
-    const m = n.meta ?? {};
-    const num = (k: string) => (typeof m[k] === 'number' ? (m[k] as number) : null);
-    // Live classes left the app (2026-11-29): their notifications just open as text.
-    // Teachers reuse this screen: a submission notification opens their own assignment page.
-    if (num('assignment_id') != null) return { name: n.type === 'submission.received' ? 'TeacherAssignmentDetail' : 'AssignmentDetail', params: { assignmentId: num('assignment_id') } };
-    if (num('quiz_id') != null) return { name: 'QuizDetail', params: { quizId: num('quiz_id') } };
-    if (num('lesson_id') != null) return { name: 'LessonDetail', params: { lessonId: num('lesson_id') } };
-    // not in legacy (2026-12-06): "Payment received" opens the invoice, "New study note" the notes.
-    if (num('invoice_id') != null) return { name: 'InvoiceDetail', params: { invoiceId: num('invoice_id') } };
-    if (num('note_id') != null || n.type === 'note.published') return { name: 'Notes', params: {} };
-    return null;
-  };
+  const target = targetOf;
 
   const onTap = (n: ApiNotification) => {
     if (!n.read_at) {

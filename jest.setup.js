@@ -109,3 +109,29 @@ jest.mock('./modules/screen-shield/src/NativeScreenShield', () => {
     },
   };
 });
+
+// Firebase Cloud Messaging (push notifications): tests drive it through the mock's jest.fn()s.
+jest.mock('@react-native-firebase/messaging', () => {
+  const m = {
+    requestPermission: jest.fn(async () => 1),
+    getToken: jest.fn(async () => 'fcm-token'),
+    deleteToken: jest.fn(async () => {}),
+    onTokenRefresh: jest.fn(() => () => {}),
+    onMessage: jest.fn(() => () => {}),
+    onNotificationOpenedApp: jest.fn(() => () => {}),
+    getInitialNotification: jest.fn(async () => null),
+  };
+  return {
+    __esModule: true,
+    __mock: m,
+    AuthorizationStatus: { NOT_DETERMINED: -1, DENIED: 0, AUTHORIZED: 1, PROVISIONAL: 2 },
+    getMessaging: () => ({}),
+    requestPermission: (_, ...a) => m.requestPermission(...a),
+    getToken: (_, ...a) => m.getToken(...a),
+    deleteToken: (_, ...a) => m.deleteToken(...a),
+    onTokenRefresh: (_, ...a) => m.onTokenRefresh(...a),
+    onMessage: (_, ...a) => m.onMessage(...a),
+    onNotificationOpenedApp: (_, ...a) => m.onNotificationOpenedApp(...a),
+    getInitialNotification: (_, ...a) => m.getInitialNotification(...a),
+  };
+});

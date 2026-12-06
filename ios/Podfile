@@ -8,7 +8,8 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
-linkage = ENV['USE_FRAMEWORKS']
+# not in legacy (2026-12-06): react-native-firebase (Firebase via SPM) needs dynamic frameworks.
+linkage = ENV['USE_FRAMEWORKS'] || 'dynamic'
 if linkage != nil
   Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
   use_frameworks! :linkage => linkage.to_sym
@@ -22,6 +23,19 @@ target 'bodhira' do
     # An absolute path to your application root.
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
+
+  # not in legacy (2026-12-06): with dynamic frameworks, pods that don't declare their React
+  # frameworks fail to link on their own; build them as static libraries linked into the app.
+  STATIC_PODS = ['react-native-orientation-locker', 'BVLinearGradient']
+  pre_install do |installer|
+    installer.pod_targets.each do |pod|
+      if STATIC_PODS.include?(pod.name)
+        def pod.build_type
+          Pod::BuildType.static_library
+        end
+      end
+    end
+  end
 
   post_install do |installer|
     react_native_post_install(

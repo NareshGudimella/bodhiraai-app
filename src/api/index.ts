@@ -26,7 +26,7 @@ export type {
   LoginBranding,
   OtpVerifyInput,
 } from './endpoints/auth';
-export { NotificationsApi } from './endpoints/notifications';
+export { NotificationsApi, DevicesApi } from './endpoints/notifications';
 export type { NotificationPage } from './endpoints/notifications';
 export { StudentApi } from './endpoints/student';
 export type { PickedFile } from './endpoints/student';

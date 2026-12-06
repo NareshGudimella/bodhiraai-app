@@ -31,6 +31,7 @@ import { Env } from '../config/env';
 import { useLanguage } from './LanguageContext';
 import type { RegisterStudentInput } from '../api/endpoints/auth';
 import { translate } from '../i18n';
+import { unregisterDevice } from '../notifications/push';
 
 /**
  * `offline` (2026-11-29): signed in, but the account couldn't be loaded (no connection,
@@ -287,6 +288,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const logout = useCallback(async () => {
+    await unregisterDevice(); // before the token is revoked
     try {
       await AuthApi.logout();
     } catch {
@@ -296,6 +298,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [clearSession]);
 
   const logoutAll = useCallback(async () => {
+    await unregisterDevice();
     try {
       await AuthApi.logoutAll();
     } catch {

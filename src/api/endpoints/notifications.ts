@@ -45,3 +45,15 @@ export const NotificationsApi = {
     return res.data?.marked ?? 0;
   },
 };
+
+/** not in legacy (2026-12-06): push notifications. Registers this phone's FCM token for the signed-in session. */
+export const DevicesApi = {
+  async register(token: string, platform: 'android' | 'ios'): Promise<void> {
+    await api.post('/me/devices', { token, platform });
+  },
+
+  /** Must run while the session's auth token is still set. */
+  async remove(token: string): Promise<void> {
+    await api.del('/me/devices', { body: { token } });
+  },
+};

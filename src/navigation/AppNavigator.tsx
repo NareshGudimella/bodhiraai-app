@@ -1,6 +1,9 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { Alert } from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
-import { setSubscriptionInactiveHandler } from '../api';
+import { NotificationsApi, setSubscriptionInactiveHandler } from '../api';
+import { listenForPush, registerDevice, type PushData } from '../notifications/push';
+import { pushTarget } from '../notifications/routing';
 import { useAuth } from '../context/AuthContext';
 
 import { BootScreen } from '../screens/auth/BootScreen';
@@ -38,6 +41,38 @@ export const AppNavigator: React.FC = () => {
     return () => setSubscriptionInactiveHandler(null);
   }, [status, role]);
 
+  // not in legacy (2026-12-06): push notifications. A tap that arrives before the navigator is
+  // ready (cold start) waits in `pending` and opens from onReady.
+  const pending = useRef<PushData | null>(null);
+  const open = (data: PushData) => {
+    const dest = pushTarget(role, data);
+    const id = data?.notification_id;
+    if (typeof id === 'string') NotificationsApi.markRead(id).catch(() => {});
+    const names: string[] = navigationRef.getRootState()?.routeNames ?? [];
+    if (dest && names.includes(dest.name)) navigationRef.navigate(dest.name, dest.params);
+  };
+  const flush = () => {
+    if (pending.current && role) open(pending.current);
+    pending.current = null;
+  };
+  const signedIn = status === 'authenticated' && !!role;
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    const stopRefresh = registerDevice();
+    const stopListening = listenForPush(
+      data => {
+        pending.current = data;
+        if (navigationRef.isReady()) flush();
+      },
+      (title, body) => Alert.alert(title, body),
+    );
+    return () => {
+      stopListening();
+      stopRefresh.then(stop => stop());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn, role]);
+
   if (status === 'booting') {
     return <BootScreen />;
   }
@@ -58,7 +93,7 @@ export const AppNavigator: React.FC = () => {
   }
 
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer ref={navigationRef} onReady={flush}>
       {status === 'unauthenticated' || !role ? (
         <AuthNavigator />
       ) : role === 'student' ? (

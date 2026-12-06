@@ -393,7 +393,8 @@ export const api = {
     request<T>('PUT', path, { ...opts, body }),
   patch: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, 'body'>) =>
     request<T>('PATCH', path, { ...opts, body }),
-  del: <T>(path: string, opts?: Omit<RequestOptions, 'body'>) => request<T>('DELETE', path, opts),
+  // `body` is allowed on DELETE: `DELETE /me/devices` takes `{ token }`.
+  del: <T>(path: string, opts?: RequestOptions) => request<T>('DELETE', path, opts),
 
   /** Convenience: GET and return just `data`. */
   getData: async <T>(path: string, opts?: Omit<RequestOptions, 'body'>) =>
