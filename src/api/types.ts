@@ -124,7 +124,12 @@ export interface ApiUser {
   onboarding_required?: boolean;
   /** not in legacy (2026-12-05): staff set a temporary password; the app shows the change-password screen until it is changed. */
   must_change_password?: boolean;
+  /** not in legacy (2026-12-06): the sign-up step still to do; null = finished (or any other account). */
+  signup_step?: SignupStep | null;
 }
+
+/** not in legacy (2026-12-06): server-side steps of the stepped sign-up ('verify' never reaches a signed-in user). */
+export type SignupStep = 'contact' | 'password' | 'profile' | 'details' | 'plan';
 
 export interface AuthPayload {
   user: ApiUser;

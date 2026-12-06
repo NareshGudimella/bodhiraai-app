@@ -27,7 +27,7 @@ const pickerCode = (err: unknown) => (err as { code?: string } | null)?.code;
  * a round mask, then upload it through `POST /me/profile` (multipart `avatar`)
  * and update the signed-in user.
  */
-export function useAvatarPicker() {
+export function useAvatarPicker(name?: string) {
   const { user, setUser } = useAuth();
   const [uploading, setUploading] = useState(false);
 
@@ -36,7 +36,7 @@ export function useAvatarPicker() {
       if (!user) return;
       setUploading(true);
       try {
-        const updated = await AccountApi.uploadAvatar(user.name, {
+        const updated = await AccountApi.uploadAvatar(name?.trim() || user.name, { // sign-up (2026-12-06): the account has no name yet, so the typed one
           uri: image.path,
           type: image.mime || 'image/jpeg',
           name: image.filename || 'avatar.jpg',
@@ -51,7 +51,7 @@ export function useAvatarPicker() {
         ImagePicker.cleanSingle(image.path).catch(() => undefined);
       }
     },
-    [user, setUser],
+    [user, setUser, name],
   );
 
   const open = useCallback(

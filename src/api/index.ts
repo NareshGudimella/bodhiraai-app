@@ -16,7 +16,7 @@ export type { ApiResult, ApiErrorKind } from './client';
 export { Storage } from './storage';
 export { resolveMediaUrl, authedVideoSource, isSignedFileUrl } from './media';
 
-export { AuthApi } from './endpoints/auth';
+export { AuthApi, SignupApi } from './endpoints/auth';
 export type {
   RegisterInput,
   RegisterStudentInput,
@@ -25,6 +25,9 @@ export type {
   LoginInput,
   LoginBranding,
   OtpVerifyInput,
+  SignupInfo,
+  SignupSent,
+  SignupStepResult,
 } from './endpoints/auth';
 export { NotificationsApi, DevicesApi } from './endpoints/notifications';
 export type { NotificationPage } from './endpoints/notifications';

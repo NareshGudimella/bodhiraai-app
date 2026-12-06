@@ -15,6 +15,7 @@ import { TeacherNavigator } from './TeacherNavigator';
 import { ParentNavigator } from './ParentNavigator';
 import { AdminNavigator } from './AdminNavigator';
 import { ChangePasswordScreen } from '../screens/student/ChangePasswordScreen';
+import { SignUpScreen } from '../screens/auth/SignUpScreen';
 import { WebOnlyScreen } from '../screens/misc/WebOnlyScreen';
 
  
@@ -85,6 +86,11 @@ export const AppNavigator: React.FC = () => {
   // not in legacy (2026-12-05): a temporary password set by staff must be changed before anything else (every role).
   if (status === 'authenticated' && user?.must_change_password) {
     return <ChangePasswordScreen forced />;
+  }
+
+  // not in legacy (2026-12-06): a stepped sign-up that isn't finished resumes at its step (after login, app start, refresh).
+  if (status === 'authenticated' && user?.signup_step) {
+    return <SignUpScreen />;
   }
 
   // not in legacy (2026-12-05): a student added by their school finishes onboarding first.

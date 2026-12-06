@@ -64,6 +64,8 @@ interface AuthContextValue {
   registerStudent(input: RegisterStudentInput): Promise<void>;
   otpSend(phone: string): Promise<{ phone: string; otp?: string }>;
   otpVerify(input: OtpVerifyInput): Promise<void>;
+  /** not in legacy (2026-12-06): sign-up step 2, confirm the code and sign in like a login. */
+  signupVerify(input: ({ email: string } | { phone: string }) & { code: string }): Promise<void>;
   logout(): Promise<void>;
   logoutAll(): Promise<void>;
   /** Re-fetch `/auth/me` (e.g. after a 403 that suggests stale role state). */
@@ -287,6 +289,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [commitIfAllowed],
   );
 
+  const signupVerify = useCallback(
+    async (input: ({ email: string } | { phone: string }) & { code: string }) => {
+      const payload = await AuthApi.signupVerify({ device: Env.device, ...input });
+      await commitIfAllowed(payload);
+    },
+    [commitIfAllowed],
+  );
+
   const logout = useCallback(async () => {
     await unregisterDevice(); // before the token is revoked
     try {
@@ -329,13 +339,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       registerStudent,
       otpSend,
       otpVerify,
+      signupVerify,
       logout,
       logoutAll,
       refresh,
       setUser,
       retry: loadSession,
     }),
-    [status, user, token, login, register, registerStudent, otpSend, otpVerify, logout, logoutAll, refresh, setUser, loadSession],
+    [status, user, token, login, register, registerStudent, otpSend, otpVerify, signupVerify, logout, logoutAll, refresh, setUser, loadSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
