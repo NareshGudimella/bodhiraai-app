@@ -79,7 +79,7 @@ export const AuthScaffold: React.FC<Props> = ({
             <Text style={styles.backIcon}>‹</Text>
           </TouchableOpacity>
         ) : (
-          <View style={styles.backBtn} />
+          <View style={[styles.backBtn, styles.backSpacer]} />
         )}
       </SafeAreaView>
 
@@ -128,6 +128,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // No back action: keep the height but not the empty box (not in legacy 2026-12-06).
+  backSpacer: { backgroundColor: 'transparent', borderColor: 'transparent' },
   backIcon: { fontSize: 28, color: Colors.primary, fontWeight: '300', marginTop: -2 },
 
   scroll: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 18 },

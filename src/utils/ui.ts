@@ -30,10 +30,11 @@ export function subjectIconName(raw?: string | null): IconName {
   if (/chem|⚗|🧪|🧫/.test(v)) return 'flask';
   if (/phys|⚛|🧲|🔭/.test(v)) return 'microscope';
   if (/🔬/.test(v)) return 'microscope';
-  if (/math|algebra|geometr|trig|calc|📐|➗|🔢|📏/.test(v)) return 'calculator';
+  if (/math|algebra|geometr|trig|calc|📐|➗|🔢|📏|🧮/.test(v)) return 'calculator';
   if (/bio|🧬|🌱|🍃/.test(v)) return 'flask';
   if (/comp|coding|code|💻|🖥/.test(v)) return 'desktop';
-  if (/social|history|civic|geograph|🌍|🗺|🏛/.test(v)) return 'school';
+  if (/social|history|civic|geograph|🌍|🌏|🌎|🗺|🏛/.test(v)) return 'school';
+  if (/sci/.test(v)) return 'microscope';
   if (/eng|lang|hindi|literat|grammar|📖|✍|📝|📚/.test(v)) return 'book';
   return 'book';
 }

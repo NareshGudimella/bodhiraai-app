@@ -92,11 +92,11 @@ export const Env = {
   isLocal: IS_DEV,
   /**
    * Show "Sign in with Phone OTP". Production answers `/auth/otp/send` with
-   * 503 `otp_unavailable` (no SMS provider yet), so it's off in release builds
-   * and on in debug / mock builds. Turn it on for release once SMS works.
+   * 503 `otp_unavailable` when the server has no WhatsApp verification template.
+   * 2026-12-06: codes go out on WhatsApp, so it's on in every build.
    * (not in legacy)
    */
-  phoneOtpLogin: IS_DEV || USE_MOCK,
+  phoneOtpLogin: true,
   /** Sent as the `device` / `X-Device` value on auth + telemetry. */
   device: Platform.OS,
   /** Network timeout for a single request, in milliseconds. */

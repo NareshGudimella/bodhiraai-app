@@ -14,6 +14,16 @@ import { CharCount } from '../../components/common/CharCount';
 import { PremiumTag, UpgradeCard, usePlanFeatures } from './planGate';
 import { isPlanUpgrade } from './studentExtras';
 
+/** Assistant text as the web renders it: `**bold**` spans within a line (not in legacy 2026-12-06: the app showed the asterisks). */
+const boldSpans = (text: string) =>
+  text.split(/(\*\*[^\n]+?\*\*)/g).map((part, i) =>
+    /^\*\*[^\n]+\*\*$/.test(part) ? (
+      <Text key={i} style={styles.bold}>{part.slice(2, -2)}</Text>
+    ) : (
+      part
+    ),
+  );
+
 export const AITutorScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user } = useAuth();
   const { t, locale } = useT('student');
@@ -250,7 +260,7 @@ export const AITutorScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
               <View key={m.id} style={[styles.messageRow, m.role === 'user' ? styles.messageRowUser : styles.messageRowAI]}>
                 {m.role === 'assistant' && <AIMark size={28} style={styles.aiMsgAvatar} />}
                 <View style={[styles.messageBubble, m.role === 'user' ? styles.userBubble : styles.aiBubbleMsg]}>
-                  <Text style={[styles.messageText, { color: m.role === 'user' ? '#F5E8D0' : Colors.text }]}>{m.content}</Text>
+                  <Text style={[styles.messageText, { color: m.role === 'user' ? '#F5E8D0' : Colors.text }]}>{m.role === 'user' ? m.content : boldSpans(m.content)}</Text>
                 </View>
               </View>
             ))}
@@ -335,6 +345,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.bg },
   topbar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12 },
   aiInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bold: { fontWeight: '700' },
   aiName: { fontSize: 15, fontWeight: '800', color: '#F5E8D0' },
   aiStatus: { fontSize: 10, color: 'rgba(196,149,96,0.75)', marginTop: 1 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },

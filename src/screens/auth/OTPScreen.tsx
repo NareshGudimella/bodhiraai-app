@@ -65,7 +65,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
             setExpired(true);
             setError(t('This code has expired. Request a new one.'));
           } else if (err.code === 'otp_unavailable') {
-            // 503: no SMS provider configured on the server.
+            // 503: WhatsApp isn't configured on the server.
             setError(t('Phone sign-in isn’t available right now. Please sign in with your password.'));
           } else if (err.code === 'otp_invalid' || err.kind === 'validation') {
             setError(t('Wrong code. Please check and try again.'));
@@ -92,7 +92,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
       } catch (err) {
         if (err instanceof ApiError) {
           setError(
-            err.code === 'otp_unavailable' // 503: no SMS provider configured on the server
+            err.code === 'otp_unavailable' // 503: WhatsApp isn't configured on the server
               ? t('Phone sign-in isn’t available right now. Please sign in with your password.')
               : err.kind === 'rate_limited'
                 ? t('Please wait a minute before requesting again.')
@@ -117,7 +117,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
       title={t('Verify your number')}
       subtitle={
         <Text>
-          {t('Enter the {n}-digit code sent to:', { n: OTP_LENGTH })} <Text style={styles.phone}>{phone}</Text>
+          {t('Enter the {n}-digit code sent on WhatsApp to:', { n: OTP_LENGTH })} <Text style={styles.phone}>{phone}</Text>
         </Text>
       }
       badge="lock"

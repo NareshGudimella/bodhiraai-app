@@ -37,7 +37,7 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
       } catch (err) {
         if (err instanceof ApiError) {
           setError(
-            err.code === 'otp_unavailable' // 503: no SMS provider configured on the server
+            err.code === 'otp_unavailable' // 503: WhatsApp isn't configured on the server
               ? t('Phone sign-in isn’t available right now. Please sign in with your password.')
               : err.kind === 'rate_limited'
                 ? t('Too many requests — wait a minute and retry.')
@@ -59,7 +59,7 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <AuthScaffold
       title={t('Sign in with phone')}
-      subtitle={t('We’ll text you a 6-digit verification code.')}
+      subtitle={t('We’ll send a 6-digit verification code on WhatsApp.')}
       badge="phone"
       onBack={() => navigation.goBack()}
     >
@@ -108,7 +108,7 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
       <Entrance index={3} style={styles.hintCard}>
         <Icon name="lock" size={15} color={Colors.text3} />
         <Text style={styles.hint}>
-          {t('Use the number registered with your account. Standard messaging rates may apply.')}
+          {t('Use the WhatsApp number registered with your account.')}
         </Text>
       </Entrance>
     </AuthScaffold>

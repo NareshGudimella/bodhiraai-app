@@ -65,6 +65,8 @@ export const ParentProgressScreen: React.FC<{ navigation: any; route?: any }> = 
           <View style={kit.card}>
             <Text style={kit.sectionTitle}>{t('Last 30 days')}</Text>
             <Text style={kit.muted}>{t('Lessons completed and tests taken each day')}</Text>
+            {/* not in legacy (2026-12-06): say so instead of an empty chart */}
+            {p.activity.every(d => d.lessons + d.tests === 0) ? <Text style={kit.muted}>{t('No activity in the last 30 days.')}</Text> : null}
             <View style={styles.chart} accessible accessibilityLabel={t('Activity over the last 30 days')}>
               {p.activity.map(d => (
                 <View key={d.date} style={styles.col}>

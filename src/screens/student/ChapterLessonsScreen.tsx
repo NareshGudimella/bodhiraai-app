@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl, TouchableOpacity, Image } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -117,6 +117,8 @@ export const ChapterLessonsScreen: React.FC<Props> = ({ navigation, route }) => 
                           <Text style={styles.nodeNum}>{i + 1}</Text>
                         )}
                       </View>
+                      {/* not in legacy (2026-12-06): the lesson thumbnail, as on the web */}
+                      {lesson.thumbnail ? <Image source={{ uri: lesson.thumbnail }} style={styles.thumb} accessible={false} /> : null}
                       <View style={styles.info}>
                         <Text style={styles.title} numberOfLines={2}>{lesson.title}</Text>
                         <View style={styles.metaRow}>
@@ -213,6 +215,7 @@ const styles = StyleSheet.create({
   nodeCurrent: { backgroundColor: Colors.primary },
   nodeUpcoming: { backgroundColor: Colors.bg2, borderWidth: 1, borderColor: Colors.border },
   nodeNum: { fontSize: 15, fontWeight: '800', color: Colors.text3 },
+  thumb: { width: 53, height: 30, borderRadius: 6, backgroundColor: Colors.card },
   info: { flex: 1 },
   title: { fontSize: 13.5, fontWeight: '700', color: Colors.text },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 5, flexWrap: 'wrap' },

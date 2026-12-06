@@ -216,6 +216,8 @@ const Insights: React.FC<{ data: StudentInsights; school: boolean }> = ({ data, 
       <Text style={styles.sectionTitle}>{t('Learning activity')}</Text>
       <View style={styles.card}>
         <Text style={styles.subjectMeta}>{t('Last 30 days: lessons completed and tests submitted')}</Text>
+        {/* not in legacy (2026-12-06): say so instead of an empty chart */}
+        {data.activity30d.every(d => d.lessons + d.tests === 0) ? <Text style={styles.subjectMeta}>{t('No activity in the last 30 days.')}</Text> : null}
         <View style={styles.bars}>
           {data.activity30d.map(d => (
             <View key={d.date} style={styles.barCol}>

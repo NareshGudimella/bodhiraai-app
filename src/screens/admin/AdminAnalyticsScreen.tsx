@@ -33,7 +33,7 @@ export const AdminAnalyticsScreen: React.FC<{ navigation: any }> = () => {
 
   const kpis: { key: string; icon: IconName; value: string; label: string; color: string; tint: string }[] = [
     { key: 'qa', icon: 'attendance', value: (totals?.quiz_attempts ?? 0).toLocaleString(locale), label: t('Quiz attempts'), color: Colors.success, tint: '#EDFAF4' },
-    { key: 'ld', icon: 'card', value: (totals?.lessons_completed ?? 0).toLocaleString(locale), label: t('Lessons done'), color: Colors.primaryDark, tint: '#FDF4E8' },
+    { key: 'ld', icon: 'book', value: (totals?.lessons_completed ?? 0).toLocaleString(locale), label: t('Lessons done'), color: Colors.primaryDark, tint: '#FDF4E8' },
     { key: 'aq', icon: 'rocket', value: `${avg}%`, label: t('Avg quiz'), color: '#2F4DA0', tint: '#EAF2FF' },
   ];
 

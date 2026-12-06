@@ -6,7 +6,7 @@
  * AdminLessonScreen. Watching here saves no progress.
  */
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl, Image } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
@@ -16,6 +16,8 @@ import { Entrance, PressableScale, AnimatedCounter, Shimmer } from '../../compon
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { BoldIcon as Icon, type BoldIconName } from '../../components/common/BoldIcon';
 import { formatVideoTime } from '../../components/common/LessonPlayer';
+import { subjectIconName } from '../../utils/ui';
+import { lessonTypeLabel } from '../student/studentFormat';
 import { useApi } from '../../hooks/useApi';
 import { AdminApi, type ApiAdminContentLesson, type ApiAdminContentSubject } from '../../api/endpoints/admin';
 import { useT } from '../../i18n';
@@ -115,7 +117,7 @@ export const AdminContentScreen: React.FC<{ navigation: any }> = ({ navigation }
                         accessibilityRole="button"
                         accessibilityState={{ expanded }}
                       >
-                        <View style={styles.subjectIcon}><Icon name="book" size={18} color={Colors.primaryDark} /></View>
+                        <View style={styles.subjectIcon}><Icon name={subjectIconName(s.name)} size={18} color={Colors.primaryDark} /></View>
                         <View style={styles.flex1}>
                           <Text style={styles.subjectName}>{s.name}</Text>
                           <Text style={styles.subjectMeta}>
@@ -151,11 +153,18 @@ export const AdminContentScreen: React.FC<{ navigation: any }> = ({ navigation }
                                       accessibilityLabel={l.title}
                                       testID={`lesson-${l.id}`}
                                     >
-                                      <View style={styles.lessonIcon}><Icon name={lessonIcon(l.type)} size={15} color={playable ? Colors.primaryDark : Colors.text3} /></View>
+                                      {/* not in legacy (2026-12-06): the lesson thumbnail, as on the web */}
+                                      {l.thumbnail ? (
+                                        <Image source={{ uri: l.thumbnail }} style={styles.lessonThumb} accessible={false} />
+                                      ) : (
+                                        <View style={styles.lessonIcon}><Icon name={lessonIcon(l.type)} size={15} color={playable ? Colors.primaryDark : Colors.text3} /></View>
+                                      )}
                                       <View style={styles.flex1}>
                                         <Text style={styles.lessonTitle} numberOfLines={2}>{l.title}</Text>
                                         <Text style={styles.lessonMeta}>
-                                          {playable
+                                          {playable && l.type !== 'video'
+                                            ? lessonTypeLabel(l.type, t)
+                                            : playable
                                             ? l.duration_sec
                                               ? t('Video · {time}', { time: formatVideoTime(l.duration_sec) })
                                               : t('Video')
@@ -217,6 +226,7 @@ const styles = StyleSheet.create({
   lesson: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border2, backgroundColor: Colors.bg, padding: 10 },
   lessonOff: { opacity: 0.6 },
   lessonIcon: { width: 30, height: 30, borderRadius: 9, backgroundColor: Colors.card, alignItems: 'center', justifyContent: 'center' },
+  lessonThumb: { width: 53, height: 30, borderRadius: 6, backgroundColor: Colors.card },
   lessonTitle: { fontSize: 12.5, fontWeight: '700', color: Colors.text },
   lessonMeta: { fontSize: 10.5, color: Colors.text2, marginTop: 2 },
 });

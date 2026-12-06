@@ -119,6 +119,7 @@ export const LessonVideoScreen: React.FC<Props> = ({ navigation, route }) => {
         lessonId={lessonId}
         fetchPlayback={wantsPlayback}
         directUrl={lesson.data?.content_url}
+        poster={lesson.data?.thumbnail}
         loading={lesson.loading}
         loadError={lesson.errorObject}
         onRetryLoad={lesson.refetch}

@@ -23,6 +23,7 @@ import {
   TouchableWithoutFeedback,
   StatusBar,
   ActivityIndicator,
+  Image,
   PanResponder,
   AppState,
   BackHandler,
@@ -55,6 +56,8 @@ export interface LessonPlayerProps {
   fetchPlayback: boolean;
   /** A URL to play directly when `fetchPlayback` is false (e.g. the lesson's `content_url`). */
   directUrl?: string | null;
+  /** The lesson's signed `thumbnail` link, shown before play (the web's video poster). not in legacy (2026-12-06) */
+  poster?: string | null;
   /** The caller is still loading the lesson itself. */
   loading?: boolean;
   /** The caller's lesson request failed (402 / 403 / 404 get their own message). */
@@ -82,6 +85,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   lessonId,
   fetchPlayback,
   directUrl: directUrlProp,
+  poster,
   loading = false,
   loadError,
   onRetryLoad,
@@ -364,7 +368,10 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
     <>
       <StatusBar barStyle="light-content" backgroundColor="#000" hidden={fullscreen} />
 
-      <View style={[styles.playerBox, fullscreen ? styles.playerFull : { width: winW, height: playerH, marginTop: insets.top }]}>
+      {/* Black under the status bar: its light icons were unreadable on the cream screen background. */}
+      {fullscreen ? null : <View style={[styles.playerBox, { width: winW, height: insets.top }]} />}
+      <View style={[styles.playerBox, fullscreen ? styles.playerFull : { width: winW, height: playerH }]}>
+        {poster && !failure && (source || fetchPlayback || loading) ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} resizeMode="cover" accessible={false} /> : null}
         {source ? (
           <Video
             key={reloadKey}
@@ -372,6 +379,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
             source={source}
             style={StyleSheet.absoluteFill}
             resizeMode="contain"
+            poster={poster ? { source: { uri: poster }, resizeMode: 'cover' } : undefined}
             paused={paused || captured}
             enterPictureInPictureOnLeave={false}
             allowsExternalPlayback={false}
