@@ -13,6 +13,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { initials } from '../../utils/ui';
 import { Env } from '../../config/env';
 import { useT } from '../../i18n';
+import { shareApp } from '../../utils/shareApp';
 
 export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user, role, logout } = useAuth();
@@ -68,6 +69,9 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
         <Entrance index={2}>
           <Text style={styles.sectionTitle}>{t('Support & legal')}</Text>
           <View style={styles.group}>
+            {/* not in legacy (2026-12-06) */}
+            <Row icon="send" label={t('Share the app')} onPress={() => shareApp(user)} />
+            <Divider />
             <Row icon="help" label={t('Help & FAQ')} onPress={() => openExternalUrl(`${Env.webOrigin}/faq`)} />
             <Divider />
             <Row icon="chat" label={t('Contact us')} onPress={() => openExternalUrl(`${Env.webOrigin}/contact`)} />

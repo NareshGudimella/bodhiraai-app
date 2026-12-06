@@ -24,6 +24,8 @@ import { AdminSchoolScreen }      from '../screens/admin/AdminSchoolScreen';
 import { AdminBillingScreen }     from '../screens/admin/AdminBillingScreen';
 import { AdminBranchesScreen }    from '../screens/admin/AdminBranchesScreen';
 import { AdminImportScreen }      from '../screens/admin/AdminImportScreen';
+import { AdminReportsScreen }     from '../screens/admin/AdminReportsScreen';
+import { NotificationsScreen }    from '../screens/student/NotificationsScreen';
 import { LanguageScreen }         from '../screens/student/LanguageScreen';
 import { SecurityScreen } from '../screens/misc/SecurityScreen';
 import { ChangePasswordScreen } from '../screens/student/ChangePasswordScreen';
@@ -71,6 +73,9 @@ export type AdminStackParamList = {
   AdminBranches: undefined;
   /** (2026-11-29) Bulk student import (opens the website). */
   AdminImport: undefined;
+  /** not in legacy (2026-12-06): the shared notifications inbox and the reports catalogue (open on the web). */
+  Notifications: undefined;
+  AdminReports: undefined;
   /** 2026-11-29: password and signed-in devices (shared screens). */
   Security: undefined;
   ChangePassword: undefined;
@@ -93,6 +98,8 @@ export const AdminNavigator = () => (
     <Stack.Screen name="AdminBilling" component={AdminBillingScreen} />
     <Stack.Screen name="AdminBranches" component={AdminBranchesScreen} />
     <Stack.Screen name="AdminImport" component={AdminImportScreen} />
+    <Stack.Screen name="Notifications" component={NotificationsScreen} />
+    <Stack.Screen name="AdminReports" component={AdminReportsScreen} />
     <Stack.Screen name="Language" component={LanguageScreen} />
     <Stack.Screen name="Security" component={SecurityScreen} />
     <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />

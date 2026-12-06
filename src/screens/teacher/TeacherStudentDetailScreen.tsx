@@ -5,19 +5,22 @@
  * POST /chat/with-parent/{id} via ChatApi.startWithParent().
  * Route params: { studentId: number; name?: string }.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Alert } from 'react-native';
 import { Colors, Radius } from '../../theme';
 import { Avatar } from '../../components/common/Avatar';
 import { Button } from '../../components/common/Button';
 import { Chip } from '../../components/common/Chip';
 import { ProgressBar } from '../../components/common/ProgressBar';
+import { PasswordField } from '../../components/common/AuthField';
+import { PasswordChecklist } from '../../components/common/PasswordChecklist';
+import { checkNewPassword } from '../../utils/inputLimits';
 import { LoadingState, ErrorState, EmptyState } from '../../components/common/ScreenStates';
 import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { TeacherApi, ChatApi, openExternalUrl, telUrl, mailtoUrl } from '../../api';
 import { useT } from '../../i18n';
-import { TeacherScreen, kit, dateTimeLoc } from './teacherKit';
+import { TeacherScreen, kit, dateTimeLoc, fieldErr } from './teacherKit';
 
 /** Fallback for values the app has no wording for (API content). */
 const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1).replace(/_/g, ' ');
@@ -88,6 +91,7 @@ export const TeacherStudentDetailScreen: React.FC<{ navigation: any; route: any 
             </View>
             <Chip label={statusLabel(s.status)} variant={s.status === 'active' ? 'success' : s.status === 'on_hold' ? 'warning' : 'danger'} small />
           </View>
+          {s.status !== 'invited' ? <View style={kit.card}><ResetPassword userId={s.id} name={s.name} /></View> : null}
 
           {/* Stats */}
           <View style={styles.tiles}>
@@ -205,12 +209,65 @@ export const TeacherStudentDetailScreen: React.FC<{ navigation: any; route: any 
                   {p.email ? <Button label={t('Email')} size="sm" variant="outline" onPress={() => openExternalUrl(mailtoUrl(p.email), { allowMailto: true })} style={styles.actionBtn} /> : null}
                 </View>
                 {p.phone || p.email ? <Text style={[kit.muted, { marginTop: 8 }]}>{[p.phone, p.email].filter(Boolean).join(' · ')}</Text> : null}
+                {(p.status ?? 'active') === 'active' ? <View style={styles.resetWrap}><ResetPassword userId={p.id} name={p.name} /></View> : null}
               </View>
             ))
           )}
         </ScrollView>
       ) : null}
     </TeacherScreen>
+  );
+};
+
+/**
+ * not in legacy (2026-12-06): reset a student's or linked parent's password (POST /users/{id}/password-reset):
+ * email them a reset link, or set a temporary password they must change when they sign in.
+ */
+const ResetPassword: React.FC<{ userId: number; name: string }> = ({ userId, name }) => {
+  const { t } = useT('teacher');
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [local, setLocal] = useState<string | null>(null);
+  const reset = useAsyncAction();
+  if (!open) {
+    return <Button label={t('Reset password')} size="sm" variant="outline" onPress={() => setOpen(true)} />;
+  }
+  const sendLink = () =>
+    Alert.alert(t('Email a reset link?'), t('{name} gets an email to choose a new password and is signed out everywhere.', { name }), [
+      { text: t('Cancel'), style: 'cancel' },
+      {
+        text: t('Send link'),
+        onPress: async () => {
+          if (await reset.run(() => TeacherApi.resetPassword(userId, { method: 'link' }))) {
+            setOpen(false);
+            Alert.alert(t('Reset link sent.'));
+          }
+        },
+      },
+    ]);
+  const setTemporary = async () => {
+    const bad = checkNewPassword(password);
+    setLocal(bad);
+    if (bad) return;
+    if (await reset.run(() => TeacherApi.resetPassword(userId, { method: 'set', password }))) {
+      setOpen(false);
+      setPassword('');
+      Alert.alert(t('Password set'), t('{name} must change it when they sign in.', { name }));
+    }
+  };
+  const pwError = local ?? fieldErr(reset.errorObject, 'password');
+  return (
+    <View style={styles.resetForm}>
+      <Text style={kit.sectionTitle}>{t('Reset password for {name}', { name })}</Text>
+      <Button label={t('Email a reset link')} size="sm" variant="outline" loading={reset.submitting} onPress={sendLink} />
+      <PasswordField newPassword label={t('TEMPORARY PASSWORD')} value={password} onChangeText={setPassword} error={pwError} />
+      <PasswordChecklist value={password} />
+      {reset.error && !pwError ? <Text style={kit.errorText}>{reset.error}</Text> : null}
+      <View style={styles.actions}>
+        <Button label={t('Cancel')} size="sm" variant="outline" onPress={() => { setOpen(false); setLocal(null); }} style={styles.actionBtn} />
+        <Button label={t('Set temporary password')} size="sm" variant="primary" loading={reset.submitting} onPress={setTemporary} style={styles.actionBtn} />
+      </View>
+    </View>
   );
 };
 
@@ -250,4 +307,6 @@ const styles = StyleSheet.create({
   parentAvatar: { width: 42, height: 42, borderRadius: 14, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   actions: { flexDirection: 'row', gap: 8, marginTop: 12 },
   actionBtn: { flex: 1 },
+  resetWrap: { marginTop: 10 },
+  resetForm: { gap: 8 },
 });

@@ -84,6 +84,7 @@ let authToken: string | null = null;
 let refreshToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 let onSubscriptionInactive: (() => void) | null = null;
+let onPasswordChangeRequired: (() => void) | null = null;
 let onTokensRefreshed: ((access: string, refresh: string) => void) | null = null;
 /** The refresh in flight, shared by every request that hit an expired access token. */
 let refreshing: Promise<boolean> | null = null;
@@ -155,6 +156,11 @@ export function getAuthToken(): string | null {
 /** Register a callback invoked when a gated route answers 402 `subscription_inactive`. */
 export function setSubscriptionInactiveHandler(handler: (() => void) | null): void {
   onSubscriptionInactive = handler;
+}
+
+/** not in legacy (2026-12-06): register a callback invoked when the API answers 403 `password_change_required`. */
+export function setPasswordChangeRequiredHandler(handler: (() => void) | null): void {
+  onPasswordChangeRequired = handler;
 }
 
 /** Register a callback invoked once when a 401 is seen mid-session. */
@@ -326,6 +332,8 @@ async function request<T>(
         { status: 402, kind: 'subscription_inactive', code: failure.code },
       );
     }
+    // not in legacy (2026-12-06): staff set a temporary password: the app shows the change-password screen (AuthContext).
+    if (response.status === 403 && failure?.code === 'password_change_required') onPasswordChangeRequired?.();
     const retryAfterHeader = response.headers.get('Retry-After');
     throw new ApiError(failure?.message || defaultMessage(response.status), {
       status: response.status,

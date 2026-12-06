@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Shadow } from '../../theme';
+import { Colors, Radius, Shadow, schoolName as brandName } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { LoadingState, ErrorState, EmptyState } from '../../components/common/ScreenStates';
 import { Entrance, PressableScale } from '../../components/common/anim';
@@ -21,6 +21,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { Env } from '../../config/env';
 import { useT } from '../../i18n';
+import { shareApp } from '../../utils/shareApp';
 
 export const TeacherProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user, logout } = useAuth();
@@ -28,7 +29,7 @@ export const TeacherProfileScreen: React.FC<{ navigation: any }> = ({ navigation
   const { label: languageLabel } = useLanguage();
   const name = user?.name ?? t('Teacher');
   const roleLabel = user?.role_label ?? t('Teacher');
-  const schoolName = user?.school?.name ?? null;
+  const schoolName = user?.school ? brandName(user.school) : null;
 
   const classesReq = useApi(signal => TeacherApi.classes(signal), []);
   const classes = classesReq.data ?? [];
@@ -112,6 +113,8 @@ export const TeacherProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         {/* Support */}
         <Entrance index={4} style={styles.section}>
           <Text style={styles.sectionTitle}>{t('Support')}</Text>
+          {/* not in legacy (2026-12-06) */}
+          <SettingRow icon="send" label={t('Share the app')} onPress={() => shareApp(user)} />
           <SettingRow icon="help" label={t('Help & support')} onPress={() => openExternalUrl(`${Env.webOrigin}/faq`)} />
           <SettingRow icon="document" label={t('Terms & policies')} onPress={() => openExternalUrl(`${Env.webOrigin}/terms`)} />
         </Entrance>

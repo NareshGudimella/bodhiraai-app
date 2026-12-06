@@ -34,7 +34,10 @@ export const NotesList: React.FC<{
   rows: ApiStudyNote[];
   refreshing: boolean;
   onRefresh: () => void;
-}> = ({ rows, refreshing, onRefresh }) => {
+  /** not in legacy (2026-12-06): the teacher's own list adds a Delete button and a header (the upload form). */
+  onDelete?: (n: ApiStudyNote) => void;
+  header?: React.ReactNode;
+}> = ({ rows, refreshing, onRefresh, onDelete, header }) => {
   const { t, locale } = useT('student');
   const [q, setQ] = useState('');
   const groups = groupNotes(rows.filter(n => matchNote(n, q)), t('General', { ctx: 'notes without a subject' }));
@@ -45,6 +48,7 @@ export const NotesList: React.FC<{
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
     >
+      {header}
       <SearchBar placeholder={t('Search notes')} value={q} onChangeText={setQ} />
       {groups.length === 0 ? (
         <Text style={styles.none}>{t('No notes match your search.')}</Text>
@@ -71,6 +75,11 @@ export const NotesList: React.FC<{
                 >
                   <Text style={styles.openTxt}>{PREVIEW.includes(n.file_type) ? t('Open') : t('Download')}</Text>
                 </TouchableOpacity>
+                {onDelete ? (
+                  <TouchableOpacity style={styles.del} accessibilityRole="button" accessibilityLabel={`${t('Delete', { ctx: 'button: delete a note' })}: ${n.title}`} onPress={() => onDelete(n)}>
+                    <Icon name="close" size={16} color={Colors.danger} />
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ))}
           </View>
@@ -125,4 +134,5 @@ const styles = StyleSheet.create({
   meta: { fontSize: 11, color: Colors.text2 },
   open: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.full, backgroundColor: Colors.primary },
   openTxt: { fontSize: 12, fontWeight: '800', color: Colors.brand },
+  del: { padding: 6 },
 });

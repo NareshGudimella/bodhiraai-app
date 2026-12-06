@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Shadow, useTheme } from '../../theme';
+import { Colors, Radius, Shadow, useTheme, schoolName } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { CircularProgress } from '../../components/common/CircularProgress';
 import { planDaysLeft } from '../../utils/plan';
@@ -63,7 +63,7 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
       : days != null ? t('{plan} · {days} days left', { plan: name, days }) : name;
 
   const subtitle = user?.school?.name
-    ? `${user.role_label ?? role} · ${user.school.name}`
+    ? `${user.role_label ?? role} · ${schoolName(user.school)}`
     : user?.grade
     ? `${user.role_label ?? role} · ${t('Grade {grade}', { grade: user.grade, ctx: 'school year, e.g. Grade 10' })}`
     : user?.role_label ?? role ?? '';
@@ -225,7 +225,7 @@ export const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
                         ? planLine(subPlan ?? '', sub.in_trial, sub.days_remaining)
                         : t('No plan yet')
                       : user?.school?.name
-                        ? t('Included by {school}', { school: user.school.name })
+                        ? t('Included by {school}', { school: schoolName(user.school) })
                         : t('Included by your school')}
                     {monthlyDaysLeft != null ? ` · ${daysLeft(monthlyDaysLeft)}` : ''}
                   </Text>

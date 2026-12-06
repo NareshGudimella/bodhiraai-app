@@ -3,7 +3,7 @@ import { Text, StyleSheet, TouchableOpacity, Animated, ActivityIndicator, View }
 import LinearGradient from 'react-native-linear-gradient';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthStackParamList } from '../../types';
-import { Colors, Radius } from '../../theme';
+import { Colors, Radius, onColour } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { Icon } from '../../components/common/Icon';
 import { AuthScaffold } from '../../components/common/AuthScaffold';
@@ -28,14 +28,6 @@ const ACCENT_DARK = '#A87840';
 const ON_ACCENT = '#1A0A0C';
 
 const HEX = /^#[0-9a-f]{6}$/i;
-/** Near-black or white, whichever reads better on `hex` (WCAG relative luminance). */
-const onColour = (hex: string) => {
-  const [r, g, b] = [1, 3, 5].map(i => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? ON_ACCENT : '#FFFFFF';
-};
 
 export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const { login } = useAuth();

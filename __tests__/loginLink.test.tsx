@@ -208,3 +208,27 @@ describe('login screen with an institution link', () => {
     expect(LOGIN_SCHOOL_KEY).toBe('@bodhira/login_school');
   });
 });
+
+// not in legacy (2026-12-06): the install link to share.
+describe('appShareLink / shareApp', () => {
+  const { appShareLink } = require('../src/utils/loginLink');
+  const W = 'https://bodhiraai.com';
+  test('institute link when the school has its own sign-in page', () => {
+    expect(appShareLink('https://bodhiraai.com/login/sri-vidya', W)).toBe(`${W}/get-app/sri-vidya`);
+    expect(appShareLink('http://localhost:3000/login/demo-school/', W)).toBe(`${W}/get-app/demo-school`);
+  });
+  test('the plain link otherwise, or for anything odd', () => {
+    for (const v of [null, undefined, '', 'https://bodhiraai.com/pricing', 'https://x.test/login/Bad_Slug', 'https://x.test/login/a/b'])
+      expect(appShareLink(v, W)).toBe(`${W}/get-app`);
+  });
+  test('shareApp opens the share sheet with the institute link and name', async () => {
+    const { Share } = require('react-native');
+    const share: jest.SpyInstance = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+    const { shareApp } = require('../src/utils/shareApp');
+    await shareApp({ school: { branding: { name: 'Sri Vidya', login_url: 'https://bodhiraai.com/login/sri-vidya' } } });
+    expect(share.mock.calls[0][0].message).toMatch(/Sri Vidya.*\/get-app\/sri-vidya$/);
+    share.mockRejectedValueOnce(new Error('dismissed'));
+    await expect(shareApp(null)).resolves.toBeUndefined();
+    expect(share.mock.calls[1][0].message).toMatch(/Bodhira.*\/get-app$/);
+  });
+});

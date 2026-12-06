@@ -17,6 +17,7 @@ import {
   setAuthToken,
   setTokensRefreshedHandler,
   setUnauthorizedHandler,
+  setPasswordChangeRequiredHandler,
   Storage,
   tokenRole,
   type ApiUser,
@@ -156,6 +157,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     return () => setUnauthorizedHandler(null);
   }, [clearSession]);
+
+  // not in legacy (2026-12-06): the API refuses everything (403 password_change_required) until a
+  // temporary password is changed: flag the user, so AppNavigator shows the change-password screen.
+  useEffect(() => {
+    setPasswordChangeRequiredHandler(() => setUserState(u => (u && !u.must_change_password ? { ...u, must_change_password: true } : u)));
+    return () => setPasswordChangeRequiredHandler(null);
+  }, []);
 
   // 2026-11-29: the client renews the 15-minute access token itself; keep the new pair.
   useEffect(() => {

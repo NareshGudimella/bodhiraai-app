@@ -134,6 +134,8 @@ export const TeacherContentScreen: React.FC<{ navigation: any }> = ({ navigation
               ])
             }
           />
+          {/* not in legacy (2026-12-06): study notes for the teacher's classes. */}
+          <Button label={t('Study notes')} variant="outline" icon={<Icon name="book" size={16} color={Colors.brand} />} onPress={() => navigation.navigate('TeacherNotes')} style={styles.notesBtn} />
         </Entrance>
 
         <Entrance index={1}>
@@ -184,6 +186,7 @@ export const TeacherContentScreen: React.FC<{ navigation: any }> = ({ navigation
 };
 
 const styles = StyleSheet.create({
+  notesBtn: { marginTop: 8 },
   container: { flex: 1, backgroundColor: '#1A0A0C' },
   hero: { paddingHorizontal: 16, paddingBottom: 28, overflow: 'hidden' },
   heroGlow: { position: 'absolute', top: -60, right: -40, opacity: 0.8 },

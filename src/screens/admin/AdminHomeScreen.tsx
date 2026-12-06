@@ -4,8 +4,8 @@
  * content, curricula, subjects, analytics), recent quiz attempts and a summary.
  * Wired to GET /admin/home.
  */
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl, TouchableOpacity } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadow } from '../../theme';
@@ -18,6 +18,7 @@ import { Entrance, PressableScale, AnimatedCounter, Pulse, Shimmer } from '../..
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
 import { useApi } from '../../hooks/useApi';
 import { AdminApi } from '../../api/endpoints/admin';
+import { NotificationsApi } from '../../api';
 import { initials } from '../../utils/ui';
 import { untracked, useT } from '../../i18n';
 import { useAuth } from '../../context/AuthContext';
@@ -29,13 +30,19 @@ export const AdminHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) =
   const { t, locale } = useT('admin');
   const roleLabel = useRoleLabel();
   const branchName = useBranchName();
-  const isBranchManager = useAuth().user?.role === 'branch_manager';
+  const { user } = useAuth();
+  const isBranchManager = user?.role === 'branch_manager';
   const home = useApi(signal => AdminApi.home(signal), []);
+  // not in legacy (2026-12-06): the notifications inbox; the bell dot = unread, refreshed on focus.
+  const notifications = useApi(signal => NotificationsApi.list(1, signal), []);
+  const refetchNotifications = notifications.refetch;
+  useEffect(() => navigation.addListener('focus', () => refetchNotifications()), [navigation, refetchNotifications]);
+  const unread = notifications.data?.meta?.unread_count ?? 0;
   const hd = home.data;
 
   const stats = hd?.stats;
   const avg = stats?.attendance_percent ?? 0;
-  const schoolName = hd?.admin?.school ?? t('My school');
+  const schoolName = user?.school?.branding?.name || (hd?.admin?.school ?? t('My school'));
   const schoolCode = hd?.admin?.school_code ?? null;
   const signups = hd?.recent_signups ?? [];
   const attempts = hd?.recent_attempts ?? [];
@@ -75,6 +82,10 @@ export const AdminHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) =
                 <Text style={styles.helloName} numberOfLines={1}>{schoolName}</Text>
               </View>
             </View>
+            <TouchableOpacity style={styles.bellBtn} activeOpacity={0.8} onPress={() => navigation.navigate('Notifications')} accessibilityRole="button" accessibilityLabel={t('Notifications')}>
+              <Icon name="bell" size={18} color={Colors.primary} />
+              {unread > 0 && <View style={styles.bellDot} />}
+            </TouchableOpacity>
           </View>
 
           <Entrance index={0} style={styles.heroCard}>

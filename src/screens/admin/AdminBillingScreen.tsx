@@ -6,7 +6,7 @@
  * Institution admin only (the API answers 403 to a branch manager).
  */
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Alert } from 'react-native';
 import { Colors, Radius, Shadow } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { FormBanner } from '../../components/common/FormBanner';
@@ -16,7 +16,7 @@ import { Entrance, PressableScale } from '../../components/common/anim';
 import { BoldIcon as Icon } from '../../components/common/BoldIcon';
 import { useApi } from '../../hooks/useApi';
 import { AdminApi } from '../../api/endpoints/admin';
-import { openWebPage } from '../../api';
+import { openWebPage, downloadInvoice } from '../../api';
 import { AdminShell, StatGrid } from './AdminShell';
 import { useT } from '../../i18n';
 
@@ -29,6 +29,10 @@ export const AdminBillingScreen: React.FC<{ navigation: any }> = ({ navigation }
   const billing = useApi(signal => AdminApi.billing(signal), []);
   const seats = useApi(signal => AdminApi.seats(signal).catch(() => null), []);
   const branches = useApi(signal => AdminApi.branches(signal).catch(() => null), []);
+  // not in legacy (2026-12-06): the institution's invoices, each PDF downloaded in the app.
+  const invoices = useApi(signal => AdminApi.invoices(signal), []);
+  const download = (id: number, number: string) =>
+    downloadInvoice(id, number, '/admin/billing/invoices').catch((e: Error) => Alert.alert(t('Couldn’t download the invoice.'), e.message));
   const b = billing.data;
   const school = b?.school ?? null;
   const plan = school?.plan ?? 'free';
@@ -92,6 +96,25 @@ export const AdminBillingScreen: React.FC<{ navigation: any }> = ({ navigation }
               </View>
             ) : null}
           </View>
+
+          <Text style={styles.sectionTitle}>{t('Invoices')}</Text>
+          {invoices.error && !invoices.data ? (
+            <ErrorState message={invoices.error} onRetry={invoices.refetch} />
+          ) : (invoices.data ?? []).length === 0 ? (
+            <EmptyState icon="document" title={invoices.loading ? t('Loading…') : t('No invoices yet')} />
+          ) : (
+            (invoices.data ?? []).map(i => (
+              <View key={i.id} style={styles.row}>
+                <View style={styles.flex1}>
+                  <Text style={styles.rowName}>{i.number} · {rupees(i.total_paise, locale)}</Text>
+                  <Text style={styles.rowMeta}>{[i.issued_at ? date(i.issued_at) : null, i.plan_name, statusLabel(i.status)].filter(Boolean).join(' · ')}</Text>
+                </View>
+                <PressableScale style={styles.receiptBtn} onPress={() => download(i.id, i.number)} accessibilityRole="button" accessibilityLabel={`${t('Download')}: ${i.number}`}>
+                  <Text style={styles.receiptTxt}>{t('Download')}</Text>
+                </PressableScale>
+              </View>
+            ))
+          )}
 
           <Text style={styles.sectionTitle}>{t('Payment history')}</Text>
           {b.payments.length === 0 ? (

@@ -21,6 +21,7 @@ import { TeacherClassReportScreen }      from '../screens/teacher/TeacherClassRe
 import { TeacherWebOnlyScreen }          from '../screens/teacher/TeacherWebOnlyScreen';
 import { TeacherStudentFormScreen }     from '../screens/teacher/TeacherStudentFormScreen';
 import { TeacherStudentDetailScreen }   from '../screens/teacher/TeacherStudentDetailScreen';
+import { TeacherNotesScreen }           from '../screens/teacher/TeacherNotesScreen';
 import { NotificationsScreen }          from '../screens/student/NotificationsScreen';
 import { ChatListScreen }           from '../screens/student/ChatListScreen';
 import { ChatThreadScreen }         from '../screens/student/ChatThreadScreen';
@@ -69,6 +70,8 @@ export const TeacherNavigator = () => (
     <Stack.Screen name="TeacherWebOnly" component={TeacherWebOnlyScreen} />
     <Stack.Screen name="TeacherStudentDetail" component={TeacherStudentDetailScreen} />
     <Stack.Screen name="TeacherStudentForm" component={TeacherStudentFormScreen} />
+    {/* not in legacy (2026-12-06): study notes. */}
+    <Stack.Screen name="TeacherNotes" component={TeacherNotesScreen} />
     {/* The student NotificationsScreen, reused as is (GET /me/notifications is shared by every role). */}
     <Stack.Screen name="Notifications" component={NotificationsScreen} />
     <Stack.Screen name="Security" component={SecurityScreen} />

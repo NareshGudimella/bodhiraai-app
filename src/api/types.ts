@@ -70,6 +70,15 @@ export interface School {
   theme_color?: string | null;
   /** Branches the institution may have (> 1 means multi-branch). */
   max_branches?: number;
+  /** not in legacy (2026-12-05): set while the institute's white-label branding is on. */
+  branding?: {
+    name?: string;
+    /** Signed link to the school logo, or null. */
+    logo?: string | null;
+    /** not in legacy (2026-12-06): the institute's colours (bodhiraai-api src/common/branding.ts). */
+    theme?: Record<'primary' | 'primary_dark' | 'primary_light' | 'brand' | 'brand_mid' | 'brand_lift' | 'accent' | 'on_brand', string> | null;
+    login_url?: string | null;
+  } | null;
 }
 
 /** Billing plan attached to a user (B2C students). */

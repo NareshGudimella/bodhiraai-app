@@ -8,8 +8,8 @@ export interface NotificationPage {
   categories?: Record<string, { total: number; unread: number }> | null;
 }
 
-/** 2026-11-29: the web's notification groups (live classes left the app). */
-export type NotificationCategory = 'assignments' | 'grades' | 'other';
+/** 2026-11-29: the web's notification groups. not in legacy (2026-12-06): `live` too, as the API offers it. */
+export type NotificationCategory = 'assignments' | 'grades' | 'live' | 'other';
 
 export interface NotificationFilter {
   /** Only unread ones. */

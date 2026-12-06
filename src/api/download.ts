@@ -99,10 +99,10 @@ export const downloadStudentReport = () =>
     failureMessage: translate('student', 'Couldn’t download your report.'),
   });
 
-/** An invoice PDF (`GET /billing/invoices/:id/download`). */
-export const downloadInvoice = (invoiceId: number, number: string) =>
+/** An invoice PDF (`GET /billing/invoices/:id/download`; an institution admin's: `/admin/billing/invoices`). */
+export const downloadInvoice = (invoiceId: number, number: string, base = '/billing/invoices') =>
   downloadPdf({
-    path: `/billing/invoices/${invoiceId}/download`,
+    path: `${base}/${invoiceId}/download`,
     fileName: `${number.replace(/[^\w.-]/g, '_')}.pdf`,
     chooserTitle: translate('student', 'Open invoice'),
     failureMessage: translate('student', 'Couldn’t download the invoice.'),

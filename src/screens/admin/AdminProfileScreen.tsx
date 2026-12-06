@@ -8,7 +8,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Shadow } from '../../theme';
+import { Colors, Radius, Shadow, schoolName } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { Entrance, PressableScale } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
@@ -22,6 +22,7 @@ import { Env } from '../../config/env';
 import { useLanguage } from '../../context/LanguageContext';
 import { useT } from '../../i18n';
 import { useRoleLabel } from './AdminShell';
+import { shareApp } from '../../utils/shareApp';
 
 export const AdminProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user, logout } = useAuth();
@@ -34,7 +35,7 @@ export const AdminProfileScreen: React.FC<{ navigation: any }> = ({ navigation }
   const stats = home.data?.stats;
 
   const schoolInfo: { key: string; icon: IconName; label: string; value: string }[] = [
-    { key: 'school', icon: 'school', label: t('School'), value: user?.school?.name ?? home.data?.admin?.school ?? '—' },
+    { key: 'school', icon: 'school', label: t('School'), value: (user?.school ? schoolName(user.school) : null) ?? home.data?.admin?.school ?? '—' },
     { key: 'code', icon: 'flag', label: t('Code', { ctx: 'school code' }), value: user?.school?.code ?? home.data?.admin?.school_code ?? '—' },
     { key: 'email', icon: 'phone', label: t('Email'), value: user?.email ?? '—' },
   ];
@@ -98,6 +99,8 @@ export const AdminProfileScreen: React.FC<{ navigation: any }> = ({ navigation }
         <Entrance index={4} style={styles.section}>
           <Text style={styles.sectionTitle}>{t('School setup')}</Text>
           <SettingRow icon="book" label={t('Subjects')} sub={t('From your school’s curricula')} onPress={() => navigation.navigate('AdminSubjects')} />
+          {/* not in legacy (2026-12-06) */}
+          <SettingRow icon="chart" label={t('Reports')} sub={t('Attendance, results and more, on the website')} onPress={() => navigation.navigate('AdminReports')} />
           <SettingRow icon="upload" label={t('Import students')} sub={t('Add many students from a CSV file')} onPress={() => navigation.navigate('AdminImport')} />
           {/* (2026-11-29) Institution admin only (the API refuses a branch manager). */}
           {isAdmin ? (
@@ -113,6 +116,8 @@ export const AdminProfileScreen: React.FC<{ navigation: any }> = ({ navigation }
         {/* Support */}
         <Entrance index={5} style={styles.section}>
           <Text style={styles.sectionTitle}>{t('Support')}</Text>
+          {/* not in legacy (2026-12-06) */}
+          <SettingRow icon="send" label={t('Share the app')} onPress={() => shareApp(user)} />
           <SettingRow icon="help" label={t('Help & support')} onPress={() => openExternalUrl(`${Env.webOrigin}/faq`)} />
           <SettingRow icon="document" label={t('Terms & policies')} onPress={() => openExternalUrl(`${Env.webOrigin}/terms`)} />
         </Entrance>

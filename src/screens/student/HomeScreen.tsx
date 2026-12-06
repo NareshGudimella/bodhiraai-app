@@ -1,8 +1,8 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StatusBar, RefreshControl, TouchableOpacity, Image } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Shadow, useTheme } from '../../theme';
+import { Colors, Radius, Shadow, useTheme, schoolName } from '../../theme';
 import { AIBubble } from '../../components/common/AIBubble';
 import { SectionHeader } from '../../components/common/SectionHeader';
 import { LoadingState, ErrorState } from '../../components/common/ScreenStates';
@@ -81,7 +81,11 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                 textStyle={[styles.avatarText, { color: theme.onAccent }]}
               />
               <View>
-                <Text style={[styles.helloLabel, untracked(user?.school ? user.school.name.toUpperCase() : t('WELCOME BACK'))]}>{user?.school ? user.school.name.toUpperCase() : t('WELCOME BACK')}</Text>
+                <View style={styles.schoolRow}>
+                  {/* not in legacy (2026-12-06): the institute's logo while its branding is on. */}
+                  {user?.school?.branding?.logo ? <Image source={{ uri: user.school.branding.logo }} style={styles.schoolLogo} accessibilityIgnoresInvertColors /> : null}
+                  <Text style={[styles.helloLabel, untracked(user?.school ? schoolName(user.school).toUpperCase() : t('WELCOME BACK'))]}>{user?.school ? schoolName(user.school).toUpperCase() : t('WELCOME BACK')}</Text>
+                </View>
                 <Text style={styles.helloName} numberOfLines={1}>{user?.name ?? t('Learner', { ctx: 'fallback name for a student' })}</Text>
               </View>
             </View>
@@ -270,6 +274,8 @@ const styles = StyleSheet.create({
   userRow: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
   avatar: { width: 46, height: 46, borderRadius: 15, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontSize: 18, fontWeight: '900', color: Colors.brand },
+  schoolRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  schoolLogo: { width: 16, height: 16, borderRadius: 4 },
   helloLabel: { fontSize: 10, fontWeight: '700', color: 'rgba(196,149,96,0.8)', letterSpacing: 1 },
   helloName: { fontSize: 18, fontWeight: '900', color: '#F5E8D0', letterSpacing: -0.3, marginTop: 1 },
   bellBtn: { width: 42, height: 42, borderRadius: 13, backgroundColor: 'rgba(196,149,96,0.16)', borderWidth: 1, borderColor: 'rgba(196,149,96,0.25)', alignItems: 'center', justifyContent: 'center' },

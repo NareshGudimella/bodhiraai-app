@@ -6,7 +6,7 @@
  * students, their parent links. 422 field errors show inline under each field.
  */
 import React, { useState } from 'react';
-import { View, Alert, StyleSheet } from 'react-native';
+import { View, Alert, StyleSheet, Share } from 'react-native';
 import type { AdminStackParamList } from '../../navigation/AdminNavigator';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button } from '../../components/common/Button';
@@ -17,7 +17,7 @@ import { Entrance } from '../../components/common/anim';
 import { BoldIcon as Icon } from '../../components/common/BoldIcon';
 import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
-import { AdminApi, type ApiAdminSeats, type ApiAdminUserDetail, type ManagedUserRole } from '../../api/endpoints/admin';
+import { AdminApi, type ApiAdminInvite, type ApiAdminSeats, type ApiAdminUserDetail, type ManagedUserRole } from '../../api/endpoints/admin';
 import { AdminShell, ChipPicker, fieldError, useBranches, useRoleLabel } from './AdminShell';
 import { useAuth } from '../../context/AuthContext';
 import { Colors } from '../../theme';
@@ -95,6 +95,11 @@ const UserForm: React.FC<{
   const [dob, setDob] = useState(initial?.dob ?? '');
   const [password, setPassword] = useState('');
   const [status, setStatus] = useState(initial?.status ?? 'active');
+  // not in legacy (2026-12-06): students, teachers and parents can be invited to set their own password.
+  const invitable = role === 'student' || role === 'teacher' || role === 'parent';
+  const [access, setAccess] = useState<'password' | 'invite'>('password');
+  const inviting = !editing && invitable && access === 'invite';
+  const resend = useAsyncAction();
 
   const save = useAsyncAction();
   const toggle = useAsyncAction();
@@ -109,7 +114,30 @@ const UserForm: React.FC<{
   ];
   const addLabel =
     role === 'student' ? t('Add student') : role === 'teacher' ? t('Add teacher') : role === 'branch_manager' ? t('Add branch manager') : t('Add parent');
-  const statusLabel = status === 'active' ? t('Active', { ctx: 'user account status' }) : t('Inactive', { ctx: 'user account status' });
+  const statusLabel =
+    status === 'active' ? t('Active', { ctx: 'user account status' }) : status === 'invited' ? t('Invited', { ctx: 'user account status' }) : t('Inactive', { ctx: 'user account status' });
+
+  /** How the invite went out; the link can be shared from here when no message was sent. */
+  const announce = (i: ApiAdminInvite, after?: () => void) => {
+    const how =
+      i.sent.email && i.sent.whatsapp
+        ? t('Invite sent by email and WhatsApp.')
+        : i.sent.email
+          ? t('Invite sent by email.')
+          : i.sent.whatsapp
+            ? t('Invite sent by WhatsApp.')
+            : t('No message was sent (no email, or WhatsApp is not set up). Share the invite link yourself.');
+    Alert.alert(t('Invite ready'), how, [
+      { text: t('Share link'), onPress: () => { Share.share({ message: i.url }).catch(() => {}).finally(after); } },
+      { text: t('Done'), onPress: after },
+    ]);
+  };
+
+  const resendInvite = async () => {
+    if (!initial) return;
+    const i = await resend.run(() => AdminApi.resendInvite(initial.id));
+    if (i) announce(i);
+  };
 
   const submit = async () => {
     const found: Record<string, string> = {};
@@ -121,7 +149,7 @@ const UserForm: React.FC<{
       ['grade', maxLen(grade.trim(), LIMITS.grade)],
       ['dob', checkDob(dob)],
       ['branch_id', isBranchManager && showBranch && !branchId ? t('Choose a branch for the Branch Manager.') : null],
-      ['password', !editing || password ? checkNewPassword(password) : null],
+      ['password', (!editing && !inviting) || password ? checkNewPassword(password) : null],
     ];
     checks.forEach(([f, m]) => { if (m) found[f] = m; });
     setLocal(found);
@@ -139,9 +167,11 @@ const UserForm: React.FC<{
     const done = await save.run(() =>
       initial
         ? AdminApi.updateUser(initial.id, { ...common, ...(password ? { password } : {}) })
-        : AdminApi.createUser({ ...common, username: username.trim(), password }),
+        : AdminApi.createUser({ ...common, username: username.trim(), ...(inviting ? { invite: true } : { password }) }),
     );
-    if (done) onBack();
+    const invite = (done as { invite?: ApiAdminInvite | null } | undefined)?.invite;
+    if (invite) announce(invite, onBack);
+    else if (done) onBack();
     else if (!initial) seats.refetch();
   };
 
@@ -208,15 +238,29 @@ const UserForm: React.FC<{
           <AuthField label={t('GRADE', { ctx: 'school year, e.g. Grade 10' })} icon="school" value={grade} onChangeText={setGrade} placeholder={t('e.g. 8')} autoCapitalize="characters" maxLength={LIMITS.grade} error={err('grade')} />
         )}
         <AuthField label={t('DATE OF BIRTH (YYYY-MM-DD)')} icon="calendar" value={dob} onChangeText={setDob} placeholder="2012-04-30" keyboardType="numbers-and-punctuation" maxLength={LIMITS.date} error={err('dob')} />
-        <PasswordField
-          newPassword
-          label={editing ? t('NEW PASSWORD (LEAVE BLANK TO KEEP)') : t('PASSWORD')}
-          value={password}
-          onChangeText={setPassword}
-          placeholder={t('At least 6 characters')}
-          error={err('password')}
-        />
-        <PasswordChecklist value={password} />
+        {!editing && invitable ? (
+          <ChipPicker
+            label={t('HOW THEY SIGN IN')}
+            options={[{ value: 'password', label: t('Set a password') }, { value: 'invite', label: t('Send invite instead') }]}
+            value={access}
+            onChange={v => setAccess(v as 'password' | 'invite')}
+          />
+        ) : null}
+        {inviting ? (
+          <FormBanner tone="info" message={t('They get a link by email or WhatsApp to set their own password.')} />
+        ) : (
+          <>
+            <PasswordField
+              newPassword
+              label={editing ? t('NEW PASSWORD (LEAVE BLANK TO KEEP)') : t('PASSWORD')}
+              value={password}
+              onChangeText={setPassword}
+              placeholder={t('At least 6 characters')}
+              error={err('password')}
+            />
+            <PasswordChecklist value={password} />
+          </>
+        )}
       </Entrance>
 
       <Button label={editing ? t('Save changes') : addLabel} variant="primary" onPress={submit} loading={save.submitting} style={styles.mt12} />
@@ -227,6 +271,12 @@ const UserForm: React.FC<{
           icon={<Icon name="group" size={15} color={Colors.brand} />}
           onPress={() => onLinks(initial)}
         />
+      ) : null}
+      {editing && initial && invitable && status === 'invited' ? (
+        <>
+          <FormBanner message={resend.error} />
+          <Button label={t('Resend invite')} variant="outline" icon={<Icon name="send" size={15} color={Colors.brand} />} onPress={resendInvite} loading={resend.submitting} />
+        </>
       ) : null}
       {editing && (
         <View>

@@ -179,7 +179,10 @@ export interface CreateUserInput {
   gender?: string;
   grade?: string;
   dob?: string;
-  password: string;
+  /** Blank with `invite: true` (students, teachers, parents): the API emails / WhatsApps an invite instead. */
+  password?: string;
+  /** not in legacy (2026-12-06): invite the user to set their own password. */
+  invite?: boolean;
   /** Numeric branch id. Required for `branch_manager`; a branch manager's own users are placed in its branch by the API. */
   branch_id?: number | null;
 }
@@ -189,7 +192,7 @@ export interface CreateUserInput {
  * (the API validates the full set), the password is optional (blank keeps it),
  * and `username` is validated but never changed on update.
  */
-export type UpdateUserInput = Omit<CreateUserInput, 'password' | 'username'> & { password?: string };
+export type UpdateUserInput = Omit<CreateUserInput, 'password' | 'username' | 'invite'> & { password?: string };
 
 /** `GET /admin/users/:id` (one user for the edit form). */
 export interface ApiAdminUserDetail {
@@ -443,6 +446,42 @@ export interface ApiAdminSyllabi {
   opted_ids: number[];
 }
 
+/** not in legacy (2026-12-06): one institution invoice of `GET /admin/billing/invoices` (newest first, at most 100). */
+export interface ApiAdminInvoice {
+  id: number;
+  number: string;
+  plan_name: string | null;
+  cycle: string | null;
+  total_paise: number;
+  currency: string;
+  status: string;
+  issued_at: string | null;
+  paid_at: string | null;
+}
+
+/** not in legacy (2026-12-06): one report of `GET /admin/reports` (it opens on the website). */
+export interface ApiAdminReport {
+  key: string;
+  title: string;
+  description: string | null;
+}
+
+/** not in legacy (2026-12-06): `GET /admin/branding` (institution admin only); edited on the website. */
+export interface ApiAdminBranding {
+  enabled: boolean;
+  name: string;
+  logo: string | null;
+  colours: 'logo' | 'custom';
+  theme: Record<string, string>;
+}
+
+/** not in legacy (2026-12-06): what `POST /admin/users` (with an invite) and `POST /admin/users/:id/invite` return. */
+export interface ApiAdminInvite {
+  url: string;
+  expires_at: string;
+  sent: { email: boolean; whatsapp: boolean };
+}
+
 export interface ApiAdminAnalytics {
   classes: Array<{
     id: number;
@@ -477,7 +516,9 @@ export const AdminApi = {
   user: (id: number, signal?: AbortSignal) =>
     api.getData<ApiAdminUserDetail>(`/admin/users/${id}`, { signal }),
   createUser: (body: CreateUserInput) =>
-    api.post<{ id: number }>('/admin/users', body).then(r => r.data),
+    api.post<{ id: number; invite?: ApiAdminInvite | null }>('/admin/users', body).then(r => r.data),
+  /** not in legacy (2026-12-06): a new invite for a user still `invited` (the old link stops working); 422 `not_invited` otherwise. */
+  resendInvite: (id: number) => api.post<ApiAdminInvite>(`/admin/users/${id}/invite`).then(r => r.data),
   updateUser: (id: number, body: UpdateUserInput) =>
     api.patch<{ id: number }>(`/admin/users/${id}`, body).then(r => r.data),
   toggleUser: (id: number) =>
@@ -532,6 +573,12 @@ export const AdminApi = {
   school: (signal?: AbortSignal) => api.getData<ApiAdminSchool>('/admin/school', { signal }),
   updateSchool: (body: UpdateSchoolInput) => api.patch<null>('/admin/school', body),
   billing: (signal?: AbortSignal) => api.getData<ApiAdminBilling>('/admin/billing', { signal }),
+  /** not in legacy (2026-12-06): the institution's invoices (PDF: downloadInvoice with the admin path). */
+  invoices: (signal?: AbortSignal) => api.getData<ApiAdminInvoice[]>('/admin/billing/invoices', { signal }),
+  /** not in legacy (2026-12-06): the white-label branding, read only in the app. */
+  branding: (signal?: AbortSignal) => api.getData<ApiAdminBranding>('/admin/branding', { signal }),
+  /** not in legacy (2026-12-06): the reports catalogue (institution admin and branch manager). */
+  reports: (signal?: AbortSignal) => api.getData<ApiAdminReport[]>('/admin/reports', { signal }),
 
   // ── Analytics ────────────────────────────────────────────────────────────────
   analytics: (signal?: AbortSignal) =>

@@ -59,6 +59,7 @@ export const NotificationsScreen: React.FC<{ navigation: any }> = ({ navigation 
   const groups: { key: NotificationCategory; label: string }[] = [
     { key: 'assignments', label: t('Assignments') },
     { key: 'grades', label: t('Grades') },
+    { key: 'live', label: t('Live classes', { ctx: 'notification group' }) },
     { key: 'other', label: t('Other', { ctx: 'notification group' }) },
   ];
   const [markingAll, setMarkingAll] = useState(false);
@@ -113,6 +114,9 @@ export const NotificationsScreen: React.FC<{ navigation: any }> = ({ navigation 
     if (num('assignment_id') != null) return { name: n.type === 'submission.received' ? 'TeacherAssignmentDetail' : 'AssignmentDetail', params: { assignmentId: num('assignment_id') } };
     if (num('quiz_id') != null) return { name: 'QuizDetail', params: { quizId: num('quiz_id') } };
     if (num('lesson_id') != null) return { name: 'LessonDetail', params: { lessonId: num('lesson_id') } };
+    // not in legacy (2026-12-06): "Payment received" opens the invoice, "New study note" the notes.
+    if (num('invoice_id') != null) return { name: 'InvoiceDetail', params: { invoiceId: num('invoice_id') } };
+    if (num('note_id') != null || n.type === 'note.published') return { name: 'Notes', params: {} };
     return null;
   };
 

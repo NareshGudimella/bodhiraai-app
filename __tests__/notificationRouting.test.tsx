@@ -44,3 +44,14 @@ test('a screen the stack lacks is not navigated to', async () => {
   const nav = await tap(note({ type: 'quiz.published', meta: { quiz_id: 3 } }), ['TeacherTabs', 'Notifications']);
   expect(nav).not.toHaveBeenCalled();
 });
+
+// not in legacy (2026-12-06): payment and study-note notifications open their screens.
+test('a payment notification opens the invoice', async () => {
+  const nav = await tap(note({ type: 'payment.received', meta: { invoice_id: 12 } }), ['StudentTabs', 'InvoiceDetail']);
+  expect(nav).toHaveBeenCalledWith('InvoiceDetail', { invoiceId: 12 });
+});
+
+test('a study-note notification opens the notes', async () => {
+  const nav = await tap(note({ type: 'note.published', meta: { note_id: 5, class_id: 2, subject_id: null } }), ['StudentTabs', 'Notes']);
+  expect(nav).toHaveBeenCalledWith('Notes', {});
+});

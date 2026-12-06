@@ -153,5 +153,9 @@
   "Where you’re signed in": "आप कहाँ साइन इन हैं",
   "You stay signed in on this device.": "इस डिवाइस पर आप साइन इन रहेंगे।",
   "You’re not signed in anywhere else.": "आप कहीं और साइन इन नहीं हैं।",
-  "iPhone or iPad": "iPhone या iPad"
+  "iPhone or iPad": "iPhone या iPad",
+  "Share the app": "ऐप शेयर करें",
+  "Get the {name} app": "{name} ऐप डाउनलोड करें",
+  "Live classes|notification group": "लाइव क्लास",
+  "Delete|button: delete a note": "हटाएँ"
 }

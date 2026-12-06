@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, ActivityIndicator } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors } from '../../theme';
+import { Colors, schoolName } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { AuthField } from '../../components/common/AuthField';
 import { Entrance } from '../../components/common/anim';
@@ -81,7 +81,7 @@ export const AccountScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
               <Text style={styles.editAvatarTxt}>{uploading ? t('Uploading…') : user?.avatar ? t('Change photo') : t('Add photo')}</Text>
             </TouchableOpacity>
           </Entrance>
-          <Text style={styles.roleLine}>{user?.role_label ?? t('Student')}{user?.school?.name ? ` · ${user.school.name}` : ''}</Text>
+          <Text style={styles.roleLine}>{user?.role_label ?? t('Student')}{user?.school?.name ? ` · ${schoolName(user.school)}` : ''}</Text>
         </SafeAreaView>
       </LinearGradient>
 

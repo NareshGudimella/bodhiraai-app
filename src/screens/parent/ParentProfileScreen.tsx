@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Radius, Shadow } from '../../theme';
+import { Colors, Radius, Shadow, schoolName } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { Entrance, PressableScale } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
@@ -21,6 +21,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useParentChild } from './ParentChildContext';
 import { Env } from '../../config/env';
 import { useT } from '../../i18n';
+import { shareApp } from '../../utils/shareApp';
 
 export const ParentProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { user, logout } = useAuth();
@@ -61,7 +62,7 @@ export const ParentProfileScreen: React.FC<{ navigation: any }> = ({ navigation 
               <View style={styles.editDot}><Icon name="edit" size={11} color={Colors.brand} /></View>
             </TouchableOpacity>
             <Text style={styles.name}>{name}</Text>
-            <Text style={styles.subtitle}>{user?.school ? t('Parent · {school}', { school: user.school.name }) : t('Parent', { ctx: 'role label under the name' })}</Text>
+            <Text style={styles.subtitle}>{user?.school ? t('Parent · {school}', { school: schoolName(user.school) }) : t('Parent', { ctx: 'role label under the name' })}</Text>
 
             <View style={styles.chipRow}>
               <View style={styles.chip}><Icon name="child" size={11} color={Colors.primary} /><Text style={styles.chipTxt}>{children.length === 1 ? t('{n} child', { n: children.length }) : t('{n} children', { n: children.length })}</Text></View>
@@ -132,6 +133,8 @@ export const ParentProfileScreen: React.FC<{ navigation: any }> = ({ navigation 
         {/* Support */}
         <Entrance index={4} style={styles.section}>
           <Text style={styles.sectionTitle}>{t('Support')}</Text>
+          {/* not in legacy (2026-12-06) */}
+          <SettingRow icon="send" label={t('Share the app')} onPress={() => shareApp(user)} />
           <SettingRow icon="help" label={t('Help & support')} onPress={() => openExternalUrl(`${Env.webOrigin}/faq`)} />
           <SettingRow icon="document" label={t('Terms & policies')} onPress={() => openExternalUrl(`${Env.webOrigin}/terms`)} />
           {schoolPhone ? (

@@ -1,4 +1,6 @@
 import { api } from '../client';
+import type { ApiStudyNote } from '../types';
+import type { PickedFile } from './student';
 
 /**
  * Teacher endpoints (`role:teacher`).
@@ -148,7 +150,17 @@ export interface TeacherStudentProfile {
   recentQuizzes: { title: string | null; subject: string | null; score: number; total: number; percent: number; submittedAt: string | null }[];
   attendance: { monthLabel: string; present: number; absent: number; late: number; excused: number; percent: number };
   aiActivity: { id: number; title: string; mode: string; messagesCount: number; lastAt: string | null }[];
-  parents: { id: number; name: string; avatar: string | null; relation: string | null; phone: string | null; email: string | null }[];
+  /** `status` (not in legacy, 2026-12-06): 'active', 'invited', 'inactive'… */
+  parents: { id: number; name: string; avatar: string | null; relation: string | null; phone: string | null; email: string | null; status?: string }[];
+}
+
+/** not in legacy (2026-12-06): a study note as GET /notes returns it to its teacher. */
+export type TeacherNote = ApiStudyNote & { is_published: boolean };
+/** One class of GET /notes/options. */
+export interface TeacherNoteOption {
+  id: number;
+  label: string;
+  subjects: { id: number; name: string; chapters: { id: number; title: string }[] }[];
 }
 
 /** Statuses accepted by POST /teacher/classes/{id}/attendance (`in:present,absent,late,excused`). */
@@ -453,7 +465,8 @@ interface RawStudentProfile {
   overall_avg: number;
   attendance: { month_label: string; totals: { present: number; absent: number; late: number; excused: number; percent: number } };
   ai_activity: { id: number; title: string; mode: string; messages_count: number; last_at: string | null }[];
-  parents: { id: number; name: string; avatar: string | null; relation: string | null; phone: string | null; email: string | null }[];
+  /** `status` (not in legacy, 2026-12-06): 'active', 'invited', 'inactive'… */
+  parents: { id: number; name: string; avatar: string | null; relation: string | null; phone: string | null; email: string | null; status?: string }[];
 }
 interface RawAttendance {
   class: { id: number };
@@ -1085,6 +1098,45 @@ export const TeacherApi = {
   /** PATCH .../status: 'active' | 'on_hold' (sign-in paused) | 'blocked' (access denied). */
   setStudentStatus: async (classId: number, studentId: number, status: StudentAccountStatus): Promise<RosterStudentRow> =>
     (await api.patch<RosterStudentRow>(`/teacher/classes/${classId}/students/${studentId}/status`, { status })).data,
+
+  /**
+   * not in legacy (2026-12-06): POST /users/{user}/password-reset for a student of the teacher's class or
+   * their linked parent: `link` emails a reset link (422 when the account has no email); `set` gives a
+   * temporary password they must change at sign-in. Either way they are signed out everywhere.
+   */
+  resetPassword: async (userId: number, body: { method: 'link' } | { method: 'set'; password: string }) =>
+    (await api.post<{ method: 'link' | 'set'; must_change_password: boolean }>(`/users/${userId}/password-reset`, body)).data,
+
+  // ── Study notes (not in legacy, 2026-12-06: the teacher's side of /notes in the app) ──
+
+  /** GET /notes: the teacher's own notes, newest first (20 a page). */
+  notes: async (signal?: AbortSignal): Promise<TeacherNote[]> => {
+    const all: TeacherNote[] = [];
+    // shortcut: at most 5 pages (100 notes) in one list, add paging if a teacher has more.
+    for (let page = 1; page <= 5; page++) {
+      const r = await api.get<TeacherNote[]>('/notes', { query: { page }, signal });
+      all.push(...r.data);
+      if (page >= Number(r.meta?.last_page ?? 1)) break;
+    }
+    return all;
+  },
+  /** GET /notes/options: the classes the teacher teaches, with their subjects and chapters. */
+  noteOptions: (signal?: AbortSignal) => api.getData<TeacherNoteOption[]>('/notes/options', { signal }),
+  /** POST /notes (multipart): class_id, title (max 160), optional subject_id and description (max 5000), and `file`. */
+  createNote: (input: { class_id: number; subject_id?: number | null; title: string; description?: string }, file: PickedFile) => {
+    const form = new FormData();
+    form.append('class_id', String(input.class_id));
+    if (input.subject_id != null) form.append('subject_id', String(input.subject_id));
+    form.append('title', input.title);
+    if (input.description) form.append('description', input.description);
+    form.append('file', file as unknown as Blob);
+    return api.post<TeacherNote>('/notes', form).then(r => r.data);
+  },
+  /** DELETE /notes/{id}. */
+  deleteNote: async (id: number): Promise<true> => {
+    await api.del<null>(`/notes/${id}`);
+    return true;
+  },
 
   /** DELETE .../{student}: permanently deletes the student's whole account (as the web app does). */
   removeStudent: async (classId: number, studentId: number): Promise<void> => {

@@ -5,7 +5,7 @@
  * admin only; the API answers 403 to a branch manager.
  */
 import React, { useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Image } from 'react-native';
 import { Colors, Radius, Shadow } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { AuthField, EmailField, PhoneField } from '../../components/common/AuthField';
@@ -16,6 +16,8 @@ import { useApi } from '../../hooks/useApi';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { AdminApi, type ApiAdminSchool, type UpdateSchoolInput } from '../../api/endpoints/admin';
 import { AdminShell, fieldError } from './AdminShell';
+import { openWebPage } from '../../api';
+import { BoldIcon as Icon } from '../../components/common/BoldIcon';
 import { useT } from '../../i18n';
 import { LIMITS, checkEmail, checkPhone, maxLen } from '../../utils/inputLimits';
 
@@ -30,7 +32,10 @@ export const AdminSchoolScreen: React.FC<{ navigation: any }> = ({ navigation })
       ) : school.error && !school.data ? (
         <ErrorState message={school.error} onRetry={school.refetch} />
       ) : school.data ? (
-        <SchoolForm s={school.data} onSaved={school.refetch} />
+        <>
+          <SchoolForm s={school.data} onSaved={school.refetch} />
+          <BrandingCard />
+        </>
       ) : null}
     </AdminShell>
   );
@@ -104,7 +109,43 @@ const SchoolForm: React.FC<{ s: ApiAdminSchool; onSaved: () => void }> = ({ s, o
   );
 };
 
+/** not in legacy (2026-12-06): the white-label branding (GET /admin/branding), read only; it is edited on the website. */
+const BrandingCard: React.FC = () => {
+  const { t } = useT('admin');
+  const branding = useApi(signal => AdminApi.branding(signal), []);
+  const b = branding.data;
+  if (!b) return branding.error ? <FormBanner message={branding.error} /> : null;
+  const swatches = ['primary', 'brand', 'accent'].map(k => b.theme[k]).filter(Boolean);
+  return (
+    <>
+      <Text style={styles.sectionTitle}>{t('Branding')}</Text>
+      <View style={styles.card}>
+        <View style={[styles.row, styles.divider]}>
+          {b.logo ? <Image source={{ uri: b.logo }} style={styles.logo} accessibilityIgnoresInvertColors /> : null}
+          <Text style={styles.label}>{t('Shown as')}</Text>
+          <Text style={styles.value} numberOfLines={1}>{b.name}</Text>
+        </View>
+        <View style={[styles.row, styles.divider]}>
+          <Text style={styles.label}>{t('Branding for members')}</Text>
+          <Text style={styles.value}>{b.enabled ? t('On', { ctx: 'setting is enabled' }) : t('Off', { ctx: 'setting is disabled' })}</Text>
+        </View>
+        <View style={styles.row}>
+          <Text style={styles.label}>{b.colours === 'custom' ? t('Custom colours') : t('Colours from the logo')}</Text>
+          <View style={styles.swatches}>
+            {swatches.map(c => <View key={c} style={[styles.swatch, { backgroundColor: c }]} />)}
+          </View>
+        </View>
+      </View>
+      <Button label={t('Edit on the web')} variant="outline" icon={<Icon name="edit" size={15} color={Colors.brand} />} onPress={() => openWebPage('/app/settings#branding').catch(() => {})} />
+    </>
+  );
+};
+
 const styles = StyleSheet.create({
+  sectionTitle: { fontSize: 15, fontWeight: '800', color: Colors.text, marginTop: 8 },
+  logo: { width: 28, height: 28, borderRadius: 6 },
+  swatches: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: 6 },
+  swatch: { width: 20, height: 20, borderRadius: 10, borderWidth: 1, borderColor: Colors.border2 },
   card: { backgroundColor: Colors.card, borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.border2, paddingHorizontal: 14, ...Shadow.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   divider: { borderBottomWidth: 1, borderBottomColor: Colors.border2 },

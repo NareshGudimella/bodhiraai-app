@@ -153,5 +153,9 @@
   "Where you’re signed in": "మీరు ఎక్కడ సైన్ ఇన్ అయ్యారు",
   "You stay signed in on this device.": "ఈ పరికరంలో మీరు సైన్ ఇన్‌లోనే ఉంటారు.",
   "You’re not signed in anywhere else.": "మీరు ఇంకెక్కడా సైన్ ఇన్ అవ్వలేదు.",
-  "iPhone or iPad": "iPhone లేదా iPad"
+  "iPhone or iPad": "iPhone లేదా iPad",
+  "Share the app": "యాప్‌ను షేర్ చేయండి",
+  "Get the {name} app": "{name} యాప్‌ను పొందండి",
+  "Live classes|notification group": "లైవ్ క్లాస్‌లు",
+  "Delete|button: delete a note": "తొలగించండి"
 }

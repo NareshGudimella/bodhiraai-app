@@ -42,7 +42,7 @@ const metaOf = (n: ApiNotification): Record<string, unknown> =>
   n.meta && !Array.isArray(n.meta) && typeof n.meta === 'object' ? n.meta : {};
 const numOf = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-type Category = 'assignments' | 'grades' | 'other';
+type Category = 'assignments' | 'grades' | 'live' | 'other';
 type Counts = Partial<Record<string, { total: number; unread: number }>>;
 
 export const ParentNotificationsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
@@ -122,6 +122,8 @@ export const ParentNotificationsScreen: React.FC<{ navigation: any }> = ({ navig
     if (/^(chat|message)/.test(type)) { navigation.navigate('PMessages'); return true; }
     if (/^attendance/.test(type)) { navigation.navigate('PAttendance'); return true; }
     if (/^(performance|quiz|report)/.test(type)) { navigation.navigate('PReports'); return true; }
+    // not in legacy (2026-12-06): a study note opens the child's notes.
+    if (type === 'note.published' || numOf(m.note_id) != null) { navigation.navigate('ParentNotes'); return true; }
     if (/^(assignment|submission)/.test(type) || numOf(m.assignment_id) != null) {
       navigation.navigate('ParentAssignments');
       return true;
@@ -180,6 +182,7 @@ export const ParentNotificationsScreen: React.FC<{ navigation: any }> = ({ navig
             ...([
               ['assignments', t('Assignments')],
               ['grades', t('Grades')],
+              ['live', t('Live classes', { ctx: 'notification group' })],
               ['other', t('Other', { ctx: 'notification group' })],
             ] as const).map(([key, label]) => {
               const n = counts[key]?.unread ?? 0;

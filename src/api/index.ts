@@ -10,6 +10,7 @@ export {
   setTokensRefreshedHandler,
   setUnauthorizedHandler,
   setSubscriptionInactiveHandler,
+  setPasswordChangeRequiredHandler,
 } from './client';
 export type { ApiResult, ApiErrorKind } from './client';
 export { Storage } from './storage';

@@ -114,9 +114,49 @@ export const deriveTheme = (school: School): BrandTheme => {
   };
 };
 
+const HEX = /^#[0-9a-f]{6}$/i;
+/** Near-black or white, whichever reads better on `hex` (WCAG relative luminance). */
+export const onColour = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map(i => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#1A0A0C' : '#FFFFFF';
+};
+
+/**
+ * not in legacy (2026-12-06): the institute's white-label colours (`school.branding.theme` from
+ * /auth/me), mapped as the branded sign-in screen does: primary → accent, primary_dark → accentDark;
+ * the hero runs from a darker brand through brand, brand_mid and brand_lift. Null without branding.
+ */
+export const brandingTheme = (school: School): BrandTheme | null => {
+  const th = school.branding?.theme;
+  if (!th || !HEX.test(th.primary)) return null;
+  const pick = (v: string | undefined, fallback: string) => (v && HEX.test(v) ? v : fallback);
+  const brand = pick(th.brand, darken(th.primary, 0.8));
+  const deep = darken(brand, 0.38);
+  const [r, g, b] = hexToRgb(th.primary);
+  return {
+    key: `branding-${school.id}`,
+    name: schoolName(school),
+    accent: th.primary,
+    accentDark: pick(th.primary_dark, th.primary),
+    accentLight: pick(th.primary_light, tint(th.primary, 0.9)),
+    onAccent: onColour(th.primary),
+    hero: [deep, brand, pick(th.brand_mid, brand), pick(th.brand_lift, brand)],
+    heroSolid: deep,
+    glow: `rgba(${r},${g},${b},0.24)`,
+  };
+};
+
+/** not in legacy (2026-12-06): the name the institute shows its members (its branding name when branding is on). */
+export const schoolName = (school: School): string => school.branding?.name || school.name;
+
 /** Resolve the active brand theme for a (possibly null) school. */
 export const resolveTheme = (school: School | null): BrandTheme => {
   if (!school) return BODHIRA;
+  const branded = brandingTheme(school);
+  if (branded) return branded;
   if (school.code && SCHOOL_THEMES[school.code]) return SCHOOL_THEMES[school.code];
   if (school.theme_color) return deriveTheme(school);
   return BODHIRA;
