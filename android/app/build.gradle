@@ -61,10 +61,11 @@ react {
 def enableProguardInReleaseBuilds = true
 
 /**
- * Release signing. The upload key is NEVER in the repo: supply these as Gradle
- * properties in ~/.gradle/gradle.properties (or as CI environment variables
- * named ORG_GRADLE_PROJECT_<NAME>). See DEPLOY.md. A release build fails
- * if any is missing - there is deliberately no fallback to the debug keystore.
+ * Release signing. The upload key is NEVER in the repo: put these in android/local.properties
+ * (git-ignored, per machine; 2026-12-06) or, in CI, as environment variables named
+ * ORG_GRADLE_PROJECT_<NAME> (Gradle properties; ~/.gradle/gradle.properties also works).
+ * local.properties wins. See DEPLOY.md. A release build fails if any is missing - there is
+ * deliberately no fallback to the debug keystore.
  */
 def releaseSigningProps = [
     'BODHIRA_UPLOAD_STORE_FILE',
@@ -72,9 +73,14 @@ def releaseSigningProps = [
     'BODHIRA_UPLOAD_KEY_ALIAS',
     'BODHIRA_UPLOAD_KEY_PASSWORD',
 ]
-def releaseSigningMissing = releaseSigningProps.findAll {
-    !project.hasProperty(it) || project.property(it).toString().trim().isEmpty()
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) localPropsFile.withInputStream { localProps.load(it) }
+def releaseSigning = releaseSigningProps.collectEntries { name ->
+    def value = localProps.getProperty(name)?.trim() ?: project.findProperty(name)?.toString()?.trim()
+    [(name): value ?: null]
 }
+def releaseSigningMissing = releaseSigningProps.findAll { !releaseSigning[it] }
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -100,7 +106,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
-        versionName "1.0"
+        versionName "1.00.00"
     }
     signingConfigs {
         debug {
@@ -111,10 +117,10 @@ android {
         }
         release {
             if (releaseSigningMissing.isEmpty()) {
-                storeFile file(project.property('BODHIRA_UPLOAD_STORE_FILE'))
-                storePassword project.property('BODHIRA_UPLOAD_STORE_PASSWORD')
-                keyAlias project.property('BODHIRA_UPLOAD_KEY_ALIAS')
-                keyPassword project.property('BODHIRA_UPLOAD_KEY_PASSWORD')
+                storeFile file(releaseSigning['BODHIRA_UPLOAD_STORE_FILE'])
+                storePassword releaseSigning['BODHIRA_UPLOAD_STORE_PASSWORD']
+                keyAlias releaseSigning['BODHIRA_UPLOAD_KEY_ALIAS']
+                keyPassword releaseSigning['BODHIRA_UPLOAD_KEY_PASSWORD']
             }
         }
     }
@@ -150,9 +156,9 @@ tasks.register('verifyReleaseSigning') {
     doFirst {
         if (!missing.isEmpty()) {
             throw new GradleException(
-                "Release signing is not configured. Missing Gradle properties: ${missing.join(', ')}.\n" +
+                "Release signing is not configured. Missing: ${missing.join(', ')}.\n" +
                 "Set BODHIRA_UPLOAD_STORE_FILE, BODHIRA_UPLOAD_STORE_PASSWORD, BODHIRA_UPLOAD_KEY_ALIAS and " +
-                "BODHIRA_UPLOAD_KEY_PASSWORD in ~/.gradle/gradle.properties (or as ORG_GRADLE_PROJECT_* env vars in CI). " +
+                "BODHIRA_UPLOAD_KEY_PASSWORD in android/local.properties (or as ORG_GRADLE_PROJECT_* env vars in CI). " +
                 "Release builds never fall back to the debug keystore. See DEPLOY.md.")
         }
     }

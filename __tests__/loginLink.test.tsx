@@ -229,6 +229,6 @@ describe('appShareLink / shareApp', () => {
     expect(share.mock.calls[0][0].message).toMatch(/Sri Vidya.*\/get-app\/sri-vidya$/);
     share.mockRejectedValueOnce(new Error('dismissed'));
     await expect(shareApp(null)).resolves.toBeUndefined();
-    expect(share.mock.calls[1][0].message).toMatch(/Bodhira.*\/get-app$/);
+    expect(share.mock.calls[1][0].message).toMatch(/BODHIRA AI.*\/get-app$/);
   });
 });

@@ -18,7 +18,7 @@ export const AdminImportScreen: React.FC<{ navigation: any }> = ({ navigation })
   const { t } = useT('admin');
   const steps = [
     t('Download the template on the website and fill in one student per row.'),
-    t('Upload the file. Bodhira checks every row first and shows what will be created and any problems.'),
+    t('Upload the file. BODHIRA AI checks every row first and shows what will be created and any problems.'),
     t('Confirm to create the accounts, within your student seats.'),
   ];
   return (

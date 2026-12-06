@@ -179,7 +179,7 @@ export const AdminHomeScreen: React.FC<{ navigation: any }> = ({ navigation }) =
           {/* Summary */}
           <Entrance index={9}>
             <AIBubble
-              title={t('Bodhira · School summary')}
+              title={t('BODHIRA AI · School summary')}
               message={t('Attendance today: {pct}%. Students: {students} · Classes: {classes} · Active assignments: {assignments}.', {
                 pct: avg,
                 students: num(stats?.students),

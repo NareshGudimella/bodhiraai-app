@@ -147,7 +147,7 @@ export const TeacherScheduleLiveClassScreen: React.FC<{ navigation: any }> = ({ 
 
           <FieldLabel error={e('provider')}>{t('MEETING', { ctx: 'where the live class takes place: video call provider' })}</FieldLabel>
           <ChoiceRow<Provider>
-            choices={[{ value: 'jitsi', label: t('Bodhira (Jitsi)', { ctx: 'built-in video call option' }) }, { value: 'external', label: t('External link', { ctx: 'video call option: your own meeting link, e.g. Zoom' }) }]}
+            choices={[{ value: 'jitsi', label: t('BODHIRA AI (Jitsi)', { ctx: 'built-in video call option' }) }, { value: 'external', label: t('External link', { ctx: 'video call option: your own meeting link, e.g. Zoom' }) }]}
             value={provider}
             onChange={setProvider}
           />

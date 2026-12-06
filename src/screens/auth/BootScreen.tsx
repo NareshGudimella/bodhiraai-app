@@ -53,12 +53,12 @@ export const BootScreen: React.FC = () => {
               <OrbitRing size={172} opacity={0.45} />
             </Animated.View>
             <Animated.View style={[styles.logoBox, { transform: [{ scale }] }]}>
-              <Image source={require('../../assets/brand/mark.png')} style={styles.mark} resizeMode="contain" accessibilityLabel="Bodhira" />
+              <Image source={require('../../assets/brand/mark.png')} style={styles.mark} resizeMode="contain" accessibilityLabel="BODHIRA AI" />
             </Animated.View>
           </View>
 
           <Animated.View style={{ opacity: intro, transform: [{ translateY: introY }], alignItems: 'center' }}>
-            <Text style={styles.brand}>Bodhira</Text>
+            <Text style={styles.brand}>BODHIRA AI</Text>
             {/* The logo's tagline: English in every language, like the logo. */}
             <Text style={styles.tagline}>AI • LEARN • EVOLVE</Text>
           </Animated.View>

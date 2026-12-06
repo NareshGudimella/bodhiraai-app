@@ -178,7 +178,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
       <Entrance index={5} style={styles.security}>
         <Icon name="lock" size={14} color={Colors.text2} />
         <Text style={styles.securityTxt}>
-          {t('Secured by Bodhira LMS · code valid for 10 minutes')}
+          {t('Secured by BODHIRA AI · code valid for 10 minutes')}
         </Text>
       </Entrance>
     </AuthScaffold>

@@ -20,7 +20,7 @@ Outside components (hooks' `Alert`s, helpers): `translate('student', 'Couldn’t
 - Put the whole sentence in one key with `{placeholders}`; never glue translated fragments together (word order differs in Hindi and Telugu, e.g. verbs come last).
 - One `t()` call per plural form; never pass a computed key or a template literal.
 - Dates, times and numbers: format with `locale` (`en-IN`, `hi-IN`, `te-IN`).
-- Don't translate: user content from the API (names, subject and lesson titles, messages), API error messages, the brand "Bodhira", codes and IDs.
+- Don't translate: user content from the API (names, subject and lesson titles, messages), API error messages, the brand "BODHIRA AI", codes and IDs.
 
 ## Context (`ctx`)
 

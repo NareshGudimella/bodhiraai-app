@@ -47,7 +47,7 @@ export const ScreenShield: React.FC<{ children: React.ReactNode }> = ({ children
       </View>
       <Text style={styles.title}>{t('Screen recording is on')}</Text>
       <Text style={styles.body}>
-        {t('Bodhira is hidden while your screen is being recorded or shared. Stop the recording to continue.')}
+        {t('BODHIRA AI is hidden while your screen is being recorded or shared. Stop the recording to continue.')}
       </Text>
     </View>
   );

@@ -127,7 +127,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setAuthToken(null);
         }
         throw new ApiError(
-          translate('auth', 'Super Admin and Bodhira staff accounts can’t sign in to the app. Please use the website at {site}.', { site: 'bodhiraai.com' }),
+          translate('auth', 'Super Admin and BODHIRA AI staff accounts can’t sign in to the app. Please use the website at {site}.', { site: 'bodhiraai.com' }),
           { status: 403, kind: 'forbidden', code: 'web_only_role' },
         );
       }

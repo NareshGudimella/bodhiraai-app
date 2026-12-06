@@ -47,7 +47,7 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
           <PressableScale style={styles.profileCard} onPress={() => navigation.navigate('Account')}>
             <View style={styles.avatar}><Text style={styles.avatarTxt}>{initials(user?.name)}</Text></View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.profileName}>{user?.name ?? t('Bodhira user')}</Text>
+              <Text style={styles.profileName}>{user?.name ?? t('BODHIRA AI user')}</Text>
               <Text style={styles.profileSub}>{user?.email ?? user?.phone ?? (user?.role_label ?? role)}</Text>
             </View>
             <View style={styles.editPill}><Text style={styles.editTxt}>{t('Edit', { ctx: 'button: edit profile' })}</Text></View>
@@ -84,7 +84,7 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
 
         <Entrance index={3}>
           <Button label={t('Sign out')} variant="outline" onPress={confirmLogout} style={{ marginTop: 4 }} />
-          <Text style={styles.version}>Bodhira · {Env.isLocal ? t('Dev build') : 'v1.0.0'}</Text>
+          <Text style={styles.version}>BODHIRA AI · {Env.isLocal ? t('Dev build') : 'v1.0.0'}</Text>
         </Entrance>
       </ScrollView>
     </View>

@@ -60,10 +60,10 @@ const SeatNote: React.FC<{ role: ManagedUserRole; seats: ApiAdminSeats | null | 
   const message =
     role === 'student'
       ? full
-        ? t('Student limit reached ({used} of {max}). Contact Bodhira to raise it.', { used: n(used), max: n(max) })
+        ? t('Student limit reached ({used} of {max}). Contact BODHIRA AI to raise it.', { used: n(used), max: n(max) })
         : t('Student seats: {used} of {max} used.', { used: n(used), max: n(max) })
       : full
-      ? t('Teacher limit reached ({used} of {max}). Contact Bodhira to raise it.', { used: n(used), max: n(max) })
+      ? t('Teacher limit reached ({used} of {max}). Contact BODHIRA AI to raise it.', { used: n(used), max: n(max) })
       : t('Teacher seats: {used} of {max} used.', { used: n(used), max: n(max) });
   return <FormBanner tone={full ? 'danger' : 'info'} message={message} />;
 };

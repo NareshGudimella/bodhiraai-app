@@ -93,7 +93,7 @@ const SchoolForm: React.FC<{ s: ApiAdminSchool; onSaved: () => void }> = ({ s, o
           </View>
         ))}
       </Entrance>
-      <Text style={styles.hint}>{t('The name, code, plan and limits are managed by Bodhira. You can change the contact details shown on receipts.')}</Text>
+      <Text style={styles.hint}>{t('The name, code, plan and limits are managed by BODHIRA AI. You can change the contact details shown on receipts.')}</Text>
       <FormBanner message={save.error && !Object.keys(local).length && !['email', 'phone', 'address', 'city', 'state', 'country'].some(f => fieldError(save.errorObject, f)) ? save.error : null} />
       <FormBanner tone="success" message={saved ? t('Institution details saved.') : null} />
       <Entrance index={1} style={styles.fields}>

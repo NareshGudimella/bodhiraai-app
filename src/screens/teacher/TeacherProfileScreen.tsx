@@ -120,7 +120,7 @@ export const TeacherProfileScreen: React.FC<{ navigation: any }> = ({ navigation
         </Entrance>
 
         <Button label={t('Sign out')} variant="outline" onPress={() => setLogoutOpen(true)} style={{ marginTop: 4 }} />
-        <Text style={styles.version}>Bodhira · {Env.isLocal ? t('Dev build') : 'v1'}</Text>
+        <Text style={styles.version}>BODHIRA AI · {Env.isLocal ? t('Dev build') : 'v1'}</Text>
       </ScrollView>
 
       <ConfirmDialog

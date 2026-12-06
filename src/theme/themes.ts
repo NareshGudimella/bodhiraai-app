@@ -31,7 +31,7 @@ export interface BrandTheme {
 // ── Default: Bodhira (Antique Gold · Deep Maroon) ────────────────────────────
 export const BODHIRA: BrandTheme = {
   key: 'bodhira',
-  name: 'Bodhira',
+  name: 'BODHIRA AI',
   accent: '#C49560',
   accentDark: '#A87840',
   accentLight: '#FDF4E8',

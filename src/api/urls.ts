@@ -110,7 +110,7 @@ export async function openExternalUrl(
   if (!own) {
     const confirmed = await new Promise<boolean>(resolve => {
       Alert.alert(
-        translate('common', 'Leave Bodhira?'),
+        translate('common', 'Leave BODHIRA AI?'),
         translate('common', 'This link opens {host} in your browser.', { host: u.host }),
         [
           { text: translate('common', 'Cancel'), style: 'cancel', onPress: () => resolve(false) },

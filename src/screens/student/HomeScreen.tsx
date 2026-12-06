@@ -189,7 +189,7 @@ export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           {/* AI entry */}
           <Entrance index={1}>
             <AIBubble
-              title={gate.locked('aiTutor') ? t('Bodhira AI · Premium') : t('Bodhira AI')}
+              title={gate.locked('aiTutor') ? t('BODHIRA AI · Premium') : t('BODHIRA AI')}
               message={t('Stuck on a concept? Ask your AI tutor anything — it answers in seconds.')}
               actions={[{ label: t('Ask a doubt'), variant: 'primary', onPress: () => navigation.navigate('AITutor') }]}
             />

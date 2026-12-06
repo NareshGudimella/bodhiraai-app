@@ -184,7 +184,7 @@ export const AITutorScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
             <View style={styles.topbar}>
               <View style={styles.aiInfo}>
                 <AIMark size={40} glow />
-                <Text style={styles.aiName}>{t('Bodhira AI')}</Text>
+                <Text style={styles.aiName}>{t('BODHIRA AI')}</Text>
                 <PremiumTag />
               </View>
             </View>
@@ -207,7 +207,7 @@ export const AITutorScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
             <View style={styles.aiInfo}>
               <AIMark size={40} glow />
               <View>
-                <Text style={styles.aiName}>{t('Bodhira AI')}</Text>
+                <Text style={styles.aiName}>{t('BODHIRA AI')}</Text>
                 <Text style={styles.aiStatus}>{t('● Online · Doubt Solver')}</Text>
               </View>
             </View>

@@ -79,3 +79,6 @@ yarn-error.log
 # Stale/generated JS bundle (release builds generate their own via the Gradle react plugin)
 android/app/src/main/assets/index.android.bundle
 android/app/src/main/assets/*.bundle
+
+# Release upload keystore: never commit
+*.jks

@@ -1,4 +1,4 @@
-# Releasing the Bodhira mobile app
+# Releasing the BODHIRA AI mobile app
 
 ## Build environment (JDK 17)
 
@@ -19,7 +19,7 @@ org.gradle.java.installations.paths=/path/to/jdk-17
 
 ## Android release signing
 
-Release builds are signed with an **upload key** that is never stored in this repo. `android/app/build.gradle` reads four Gradle properties and **fails the build** (`verifyReleaseSigning`) if any is missing. There is no fallback to the debug keystore.
+Release builds are signed with an **upload key** that is never stored in this repo. `android/app/build.gradle` reads four settings (from `android/local.properties`, else Gradle properties) and **fails the build** (`verifyReleaseSigning`) if any is missing. There is no fallback to the debug keystore.
 
 | Property | Meaning |
 |---|---|
@@ -40,7 +40,7 @@ Back the file and both passwords up in a password manager. Never commit them.
 
 ### 2. Provide the properties
 
-Locally, in `~/.gradle/gradle.properties` (user level, not the repo):
+Locally, in `android/local.properties` (git-ignored, one per machine; it also holds `sdk.dir`). Values there win over Gradle properties:
 
 ```properties
 BODHIRA_UPLOAD_STORE_FILE=/Users/you/keys/bodhira-upload.jks
@@ -49,7 +49,7 @@ BODHIRA_UPLOAD_KEY_ALIAS=bodhira-upload
 BODHIRA_UPLOAD_KEY_PASSWORD=...
 ```
 
-In CI, set them as secret environment variables with the `ORG_GRADLE_PROJECT_` prefix (for example `ORG_GRADLE_PROJECT_BODHIRA_UPLOAD_STORE_PASSWORD`) and write the keystore file from a secret before the build.
+In CI (no local.properties), set them as secret environment variables with the `ORG_GRADLE_PROJECT_` prefix (for example `ORG_GRADLE_PROJECT_BODHIRA_UPLOAD_STORE_PASSWORD`) and write the keystore file from a secret before the build.
 
 ### 3. Build
 
@@ -72,7 +72,7 @@ Students, teachers, parents and School Admins (`admin`) sign in. Super Admin, co
 
 In a release build (`!__DEV__`), `src/config/env.ts` throws at startup unless every host is `https://bodhiraai.com`, and also if `USE_MOCK` (the in-memory mock backend) is on.
 
-Phone OTP sign-in is hidden in release builds (`Env.phoneOtpLogin`, on in debug and mock builds) because production answers `POST /auth/otp/send` with 503 `otp_unavailable`. Turn it on in `src/config/env.ts` once SMS delivery works. `NSAllowsLocalNetworking` (iOS) is added to the built Info.plist for Debug only, by the "Debug-only local networking (ATS)" build phase.
+Phone OTP sign-in is on in every build (`Env.phoneOtpLogin`, 2026-12-06): the code goes out on WhatsApp. Production answers `POST /auth/otp/send` with 503 `otp_unavailable` (the app shows a message) until the WhatsApp integration is enabled with a verification template in the admin panel. `NSAllowsLocalNetworking` (iOS) is added to the built Info.plist for Debug only, by the "Debug-only local networking (ATS)" build phase.
 
 ## Protected media (security: not in legacy)
 
@@ -109,7 +109,7 @@ The custom scheme works as soon as the app is installed. The https links open th
     }
   }]
   ```
-- **iOS**: `Info.plist` registers the `bodhira` scheme and `ios/bodhira/bodhira.entitlements` holds `applinks:bodhiraai.com`, but the file is **not wired** into the project yet (the project has no Apple team or signing set up yet; the bundle id is `com.bodhiraai.app`). In Xcode: target bodhira, Signing & Capabilities, add "Associated Domains" with `applinks:bodhiraai.com` (or set `CODE_SIGN_ENTITLEMENTS = bodhira/bodhira.entitlements` in both build configurations). Publish `https://bodhiraai.com/.well-known/apple-app-site-association` (no extension, `application/json`, no redirect):
+- **iOS**: `Info.plist` registers the `bodhira` scheme and `ios/bodhira/bodhira.entitlements` holds `applinks:bodhiraai.com`, and the project uses it (`CODE_SIGN_ENTITLEMENTS = bodhira/bodhira.entitlements`, both configurations, 2026-12-06), but no Apple team or signing is set up yet (bundle id `com.bodhiraai.app`). In Xcode: target bodhira, Signing & Capabilities, pick the team; "Associated Domains" then shows `applinks:bodhiraai.com`. Publish `https://bodhiraai.com/.well-known/apple-app-site-association` (no extension, `application/json`, no redirect):
   ```json
   {
     "applinks": {
@@ -138,7 +138,7 @@ Android https check once `assetlinks.json` is live: `adb shell pm verify-app-lin
 The website's `/get-app[/<school>]?ref=<code>` sends Android visitors to the Play listing with `&referrer=utm_source%3Dbodhira%26...%26school%3D<slug>%26ref%3D<code>`. On the **first launch only**, the app reads it with Google's Install Referrer library (`com.android.installreferrer:installreferrer:2.2`, `InstallReferrerModule.kt`, JS side `src/native/installReferrer.ts`):
 
 - `school` (`^[a-z0-9][a-z0-9-]{0,79}$`) is handled like an opened login link (branded login, only while signed out).
-- `ref` (`^[A-Za-z0-9_-]{3,32}$`) is kept in AsyncStorage (`@bodhira/referral_code`) and sent as `referral_code` with the student sign-up (`AuthApi.registerStudent`). The API ignores invalid values.
+- `ref` (`^[A-Za-z0-9_-]{3,32}$`) is kept in AsyncStorage (`@bodhira/referral_code`) and sent as `referral_code` with step 1 of the student sign-up (`POST /auth/signup/start`, 2026-12-06). The API ignores invalid values.
 - Everything else (`utm_*`) is ignored. Any error, no Play Store, not installed from Play, or an 8 s timeout means "no referrer": the app starts normally. iOS does nothing. The "checked" flag is `@bodhira/install_referrer_checked`.
 
 ### Testing

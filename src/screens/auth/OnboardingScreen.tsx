@@ -129,8 +129,8 @@ export const OnboardingScreen: React.FC<Props> = ({ navigation }) => {
         {/* Top bar: logo + skip */}
         <View style={styles.topbar}>
           <View style={styles.logoRow}>
-            <Image source={require('../../assets/brand/mark.png')} style={styles.logoMark} resizeMode="contain" accessibilityLabel="Bodhira" />
-            <Text style={styles.brand}>Bodhira</Text>
+            <Image source={require('../../assets/brand/mark.png')} style={styles.logoMark} resizeMode="contain" accessibilityLabel="BODHIRA AI" />
+            <Text style={styles.brand}>BODHIRA AI</Text>
           </View>
           {!isLast && (
             <TouchableOpacity onPress={() => navigation.navigate('Login')} hitSlop={10}>

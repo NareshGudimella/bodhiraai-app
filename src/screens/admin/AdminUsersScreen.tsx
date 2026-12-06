@@ -190,7 +190,7 @@ export const AdminUsersScreen: React.FC<{ navigation: any }> = ({ navigation }) 
           {addLabel[section] ? (
             <Button label={addLabel[section]!} variant="primary" icon={<Icon name="user" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminUserForm', { role: role as 'student' | 'teacher' | 'parent' | 'branch_manager' })} />
           ) : (
-            <Text style={styles.moreHint}>{t('Institution admins are added by the Bodhira team.')}</Text>
+            <Text style={styles.moreHint}>{t('Institution admins are added by the BODHIRA AI team.')}</Text>
           )}
           {isStudent ? (
             <Button label={t('Import students')} variant="outline" icon={<Icon name="upload" size={15} color={Colors.brand} />} onPress={() => navigation.navigate('AdminImport')} style={styles.mt8} />
