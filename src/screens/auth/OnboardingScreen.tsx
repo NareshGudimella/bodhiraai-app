@@ -8,6 +8,7 @@ import {
   Easing,
   Dimensions,
   TouchableOpacity,
+  Image,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -128,9 +129,7 @@ export const OnboardingScreen: React.FC<Props> = ({ navigation }) => {
         {/* Top bar: logo + skip */}
         <View style={styles.topbar}>
           <View style={styles.logoRow}>
-            <View style={styles.logoBox}>
-              <Icon name="brain" size={20} color={Colors.primary} />
-            </View>
+            <Image source={require('../../assets/brand/mark.png')} style={styles.logoMark} resizeMode="contain" accessibilityLabel="Bodhira" />
             <Text style={styles.brand}>Bodhira</Text>
           </View>
           {!isLast && (
@@ -231,11 +230,7 @@ const styles = StyleSheet.create({
   blob: { position: 'absolute', opacity: 0.8 },
   topbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logoBox: {
-    width: 38, height: 38, borderRadius: 12,
-    backgroundColor: 'rgba(196,149,96,0.18)', borderWidth: 1, borderColor: 'rgba(196,149,96,0.35)',
-    alignItems: 'center', justifyContent: 'center',
-  },
+  logoMark: { width: 40, height: 30 },
   brand: { fontSize: 18, fontWeight: '900', color: '#F5E8D0', letterSpacing: -0.3 },
   skip: { fontSize: 13, fontWeight: '700', color: 'rgba(245,232,208,0.75)' },
 
