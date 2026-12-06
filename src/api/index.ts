@@ -57,6 +57,6 @@ export type {
 export { AdminApi } from './endpoints/admin';
 export { ChatApi } from './endpoints/chat';
 export { AccountApi } from './endpoints/account';
-export type { ProfileInput, PickedImage, SignInSession } from './endpoints/account';
+export type { ProfileInput, PickedImage, SignInSession, VerifyChannel, VerifySent } from './endpoints/account';
 
 export * from './types';

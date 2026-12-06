@@ -35,6 +35,15 @@ interface RawSession {
   created_at: string | null;
 }
 
+/** not in legacy (2026-12-06): email and phone (WhatsApp) are verified separately. */
+export type VerifyChannel = 'email' | 'phone';
+
+export interface VerifySent {
+  /** Masked address or number the code went to. */
+  sent_to: string;
+  expires_in: number;
+}
+
 export const AccountApi = {
   /** Saves the signed-in user's profile; resolves to the updated user. */
   async updateProfile(input: ProfileInput): Promise<ApiUser> {
@@ -90,5 +99,17 @@ export const AccountApi = {
   /** Signs out everywhere except this device (POST /auth/logout-others). */
   async logoutOthers(): Promise<void> {
     await api.post('/auth/logout-others');
+  },
+
+  /** Sends a 6-digit code to the account's email or, on WhatsApp, its phone. */
+  async sendVerifyCode(channel: VerifyChannel): Promise<VerifySent> {
+    const res = await api.post<VerifySent>(`/me/verify/${channel}/send`);
+    return res.data;
+  },
+
+  /** Confirms the code; resolves to the updated user (the verified flag is set). */
+  async confirmVerifyCode(channel: VerifyChannel, code: string): Promise<ApiUser> {
+    const res = await api.post<{ user: ApiUser }>(`/me/verify/${channel}`, { code });
+    return res.data.user;
   },
 };

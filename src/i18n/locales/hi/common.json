@@ -157,5 +157,15 @@
   "Share the app": "ऐप शेयर करें",
   "Get the {name} app": "{name} ऐप डाउनलोड करें",
   "Live classes|notification group": "लाइव क्लास",
-  "Delete|button: delete a note": "हटाएँ"
+  "Delete|button: delete a note": "हटाएँ",
+  "Verified|contact verification status": "सत्यापित",
+  "Not verified": "सत्यापित नहीं",
+  "Add one in your profile first.": "पहले अपनी प्रोफ़ाइल में जोड़ें।",
+  "We’ll send a code on WhatsApp.": "हम WhatsApp पर एक कोड भेजेंगे।",
+  "Send code": "कोड भेजें",
+  "Resend": "दोबारा भेजें",
+  "Resend in {n}s": "{n} सेकंड में दोबारा भेजें",
+  "Code sent to {to}.": "कोड {to} पर भेजा गया।",
+  "Verification code": "सत्यापन कोड",
+  "Verify|button: confirm the code": "सत्यापित करें"
 }

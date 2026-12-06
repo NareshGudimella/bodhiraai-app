@@ -8,6 +8,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '../../theme';
 import { Button } from '../../components/common/Button';
+import { VerifyContactRow } from '../../components/common/VerifyContactRow';
 import { NameField, EmailField, PhoneField } from '../../components/common/AuthField';
 import { Entrance } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
@@ -60,6 +61,8 @@ export const ParentEditProfileScreen: React.FC<{ navigation: any }> = ({ navigat
         <NameField label={t('FULL NAME')} value={name} onChangeText={setName} placeholder={t('Your name')} maxLength={LIMITS.nameProfile} error={fieldError('name')} />
         <EmailField label={t('EMAIL ADDRESS')} value={user?.email ?? ''} editable={false} placeholder="you@email.com" />
         <PhoneField label={t('MOBILE NUMBER')} value={phone} onChangeText={setPhone} placeholder="98765 43210" error={fieldError('phone')} />
+        <VerifyContactRow channel="email" />
+        <VerifyContactRow channel="phone" />
 
 
         <Button label={saving ? t('Saving…') : t('Save changes')} variant="primary" onPress={save} loading={saving} style={{ marginTop: 20 }} />

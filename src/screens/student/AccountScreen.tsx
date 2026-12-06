@@ -4,6 +4,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, schoolName } from '../../theme';
 import { Button } from '../../components/common/Button';
+import { VerifyContactRow } from '../../components/common/VerifyContactRow';
 import { AuthField } from '../../components/common/AuthField';
 import { Entrance } from '../../components/common/anim';
 import { GlowBlob } from '../../components/illustrations/OnboardingArt';
@@ -102,6 +103,10 @@ export const AccountScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
         </Entrance>
         <Entrance index={3}>
           <AuthField label={t('MOBILE NUMBER')} icon="phone" value={phone} onChangeText={v => setPhone(phoneDigits(v))} placeholder="98765 43210" hint={t('10-digit mobile number')} keyboardType="number-pad" inputMode="numeric" autoComplete="tel" textContentType="telephoneNumber" maxLength={LIMITS.phone} error={fieldError('phone')} />
+        </Entrance>
+        <Entrance index={4}>
+          <VerifyContactRow channel="email" />
+          <VerifyContactRow channel="phone" />
         </Entrance>
         <Entrance index={4}>
           <AuthField label={t('CLASS / GRADE')} icon="school" value={user?.grade ?? ''} editable={false} placeholder={t('e.g. 11')} />

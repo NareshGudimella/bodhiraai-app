@@ -157,5 +157,15 @@
   "Share the app": "యాప్‌ను షేర్ చేయండి",
   "Get the {name} app": "{name} యాప్‌ను పొందండి",
   "Live classes|notification group": "లైవ్ క్లాస్‌లు",
-  "Delete|button: delete a note": "తొలగించండి"
+  "Delete|button: delete a note": "తొలగించండి",
+  "Verified|contact verification status": "ధృవీకరించబడింది",
+  "Not verified": "ధృవీకరించబడలేదు",
+  "Add one in your profile first.": "ముందుగా మీ ప్రొఫైల్‌లో జోడించండి.",
+  "We’ll send a code on WhatsApp.": "మేము WhatsApp లో కోడ్ పంపుతాము.",
+  "Send code": "కోడ్ పంపండి",
+  "Resend": "మళ్లీ పంపండి",
+  "Resend in {n}s": "{n} సెకన్లలో మళ్లీ పంపండి",
+  "Code sent to {to}.": "కోడ్ {to} కు పంపబడింది.",
+  "Verification code": "ధృవీకరణ కోడ్",
+  "Verify|button: confirm the code": "ధృవీకరించండి"
 }
