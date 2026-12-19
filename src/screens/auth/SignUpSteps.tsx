@@ -332,7 +332,9 @@ export const PlanStep: React.FC<StepProps> = ({ info, reload }) => {
   const { t, locale } = useT('auth');
   const { setUser } = useAuth();
   const req = useStepRequest(reload);
-  const [planKey, setPlanKey] = useState<string | null>(null);
+  // Direct payment: no free trial on offer, so a plan is always picked.
+  const direct = info.signup_mode === 'direct' && info.plans.length > 0;
+  const [planKey, setPlanKey] = useState<string | null>(direct ? info.plans[0].key : null);
   const [cycle, setCycle] = useState<'monthly' | 'yearly'>('monthly');
 
   const submit = async () => {
@@ -345,7 +347,9 @@ export const PlanStep: React.FC<StepProps> = ({ info, reload }) => {
   const price = (p: PublicPlan) => (cycle === 'yearly' ? p.yearly_price : p.monthly_price);
   return (
     <View>
-      <PlanCard on={planKey === null} onPress={() => setPlanKey(null)} name={t('Free trial')} tag={t('Try everything first. No payment now.')} />
+      {direct ? null : (
+        <PlanCard on={planKey === null} onPress={() => setPlanKey(null)} name={t('Free trial')} tag={t('Try everything first. No payment now.')} />
+      )}
       {info.plans.length > 0 ? (
         <View style={styles.chips}>
           {(['monthly', 'yearly'] as const).map(c => (

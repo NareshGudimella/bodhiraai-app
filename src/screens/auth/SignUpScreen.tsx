@@ -44,6 +44,13 @@ const StartSteps: React.FC<Pick<Props, 'navigation'>> = ({ navigation }) => {
   const [sent, setSent] = useState<{ contact: Contact; info: SignupSent } | null>(null);
   const [cooldown, setCooldown] = useCooldown();
   const [registered, setRegistered] = useState(false);
+  // No trial is promised until the API says there is one.
+  const [trial, setTrial] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    AuthApi.signupMode().then(m => { if (alive) setTrial(m === 'trial'); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
 
   const start = async () => {
     const bad = mode === 'email' ? validateEmail(value) : validatePhone(value);
@@ -80,7 +87,7 @@ const StartSteps: React.FC<Pick<Props, 'navigation'>> = ({ navigation }) => {
   }
 
   return (
-    <AuthScaffold title={t('Create account')} subtitle={t('Start your free trial — learn smarter with AI.')} badge="rocket" onBack={navigation ? () => navigation.goBack() : undefined}>
+    <AuthScaffold title={t('Create account')} subtitle={trial ? t('Start your free trial — learn smarter with AI.') : t('Learn smarter with AI.')} badge="rocket" onBack={navigation ? () => navigation.goBack() : undefined}>
       <StepProgress n={1} />
       <View style={s.chips}>
         {(['email', 'phone'] as const).map(m => (

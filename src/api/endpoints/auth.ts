@@ -50,6 +50,8 @@ export interface SignupInfo {
   syllabus_id: number | null;
   syllabi: Array<{ board: string; board_name: string; syllabi: Array<{ id: number; board: string; grade: string; name: string }> }>;
   plans: PublicPlan[];
+  /** The Super Admin's sign-up switch: `direct` offers no free trial. Absent from an older API = trial. */
+  signup_mode?: 'trial' | 'direct';
 }
 
 export interface SignupSent {
@@ -122,6 +124,12 @@ export const AuthApi = {
   async individualPlans(): Promise<PublicPlan[]> {
     const res = await api.get<{ individual: PublicPlan[] }>('/pricing', { auth: false });
     return res.data.individual;
+  },
+
+  /** Whether a new student starts with a free trial or pays first (for the sign-up wording). */
+  async signupMode(): Promise<'trial' | 'direct'> {
+    const res = await api.get<{ signup_mode?: string }>('/pricing', { auth: false });
+    return res.data.signup_mode === 'direct' ? 'direct' : 'trial';
   },
 
   /** Real B2C sign-up. Returns the session like login (plus `checkout` for a paid plan). */
