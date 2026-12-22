@@ -19,10 +19,11 @@ const gradeOrder = (a: string, b: string) => (Number(a) || 99) - (Number(b) || 9
  */
 export function gradeView(subjects: GradeSubject[], picked?: string | null) {
   const grades = [...new Set(subjects.map(gradeKey))].sort(gradeOrder);
-  const ownGrade = subjects.find(s => s.ownGrade && s.grade)?.grade ?? grades[0] ?? '';
-  const grade = picked && grades.includes(picked) ? picked : ownGrade;
+  // Own grade only when some subject is the student's (2026-12-22 fix: no longer the first grade shown).
+  const ownGrade = subjects.find(s => s.ownGrade && s.grade)?.grade ?? (subjects.some(s => s.ownGrade) ? ALL_GRADES : '');
+  const grade = picked && grades.includes(picked) ? picked : ownGrade || grades[0] || '';
   const shown = subjects.filter(s => gradeKey(s) === grade);
-  const locked = grade !== ownGrade && shown.every(s => !s.ownGrade);
+  const locked = shown.length > 0 && shown.every(s => !s.ownGrade);
   const years = [...new Set(shown.map(s => s.academicYear).filter((y): y is string => !!y))].sort().reverse();
   return { grades, ownGrade, grade, shown, locked, years };
 }

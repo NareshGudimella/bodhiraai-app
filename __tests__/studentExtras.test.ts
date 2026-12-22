@@ -91,6 +91,15 @@ test('gradeView picks the own grade and locks the others', () => {
   expect(gradeView(all, 'All').locked).toBe(false);
 });
 
+// 2026-12-22: a student with no subject of their own grade (e.g. Class 9, school offers only Class 10).
+test('gradeView locks everything when no subject is the student\'s', () => {
+  const v = gradeView([subj(1, '10', false), subj(2, '10', false)]);
+  expect(v.ownGrade).toBe('');
+  expect(v.grade).toBe('10');
+  expect(v.locked).toBe(true);
+  expect(gradeView([]).locked).toBe(false);
+});
+
 test('without the grades flag every subject is the own grade', () => {
   expect(mapGradeSubject({ id: 1, grade: '8' }).ownGrade).toBe(true);
 });
