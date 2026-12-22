@@ -11,7 +11,7 @@
  * segments, the token rides in the URL because native players can't add
  * headers). Strict mode: one active stream per account, so a playback/key 403
  * (or `expires_at` passing) requests a new playback and resumes in place, giving
- * up after 2 tries; 3 moving watermark copies; on iOS the video is paused and
+ * up after 2 tries; one gliding watermark; on iOS the video is paused and
  * covered while the screen is captured. No offline download.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -28,6 +28,8 @@ import {
   AppState,
   BackHandler,
   useWindowDimensions,
+  Animated,
+  Easing,
 } from 'react-native';
 import Video, { type VideoRef, type OnLoadData, type OnProgressData } from 'react-native-video';
 import LinearGradient from 'react-native-linear-gradient';
@@ -516,23 +518,34 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({
   );
 };
 
-const WATERMARK_COPIES = 3;
-const WATERMARK_MS = 3000;
-const spots = () =>
-  Array.from({ length: WATERMARK_COPIES }, () => ({ top: `${5 + Math.random() * 85}%` as const, left: `${3 + Math.random() * 30}%` as const }));
+const WATERMARK_MS = 4000;
+const spot = () => ({ top: 5 + Math.random() * 80, left: 3 + Math.random() * 35 });
 
-/** The viewer's identity: 3 copies, each jumping to a new random spot every 3 s (security: not in legacy). */
+/**
+ * The viewer's identity (security: not in legacy). 2026-12-22: one copy that keeps gliding
+ * to a new spot (the glide almost as long as the pause), not three that jumped.
+ */
 export const Watermark: React.FC<{ text: string }> = ({ text }) => {
-  const [pos, setPos] = useState(spots);
+  const start = useRef(spot()).current;
+  const top = useRef(new Animated.Value(start.top)).current;
+  const left = useRef(new Animated.Value(start.left)).current;
   useEffect(() => {
-    const id = setInterval(() => setPos(spots()), WATERMARK_MS);
+    const move = () => {
+      const next = spot();
+      Animated.parallel([
+        Animated.timing(top, { toValue: next.top, duration: WATERMARK_MS - 300, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
+        Animated.timing(left, { toValue: next.left, duration: WATERMARK_MS - 300, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
+      ]).start();
+    };
+    const id = setInterval(move, WATERMARK_MS);
     return () => clearInterval(id);
-  }, []);
+  }, [top, left]);
+  const pct = (v: Animated.Value) => v.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] });
   return (
     <View pointerEvents="none" style={styles.watermarkBox}>
-      {pos.map((p, i) => (
-        <Text key={i} style={[styles.watermark, p]}>{text}</Text>
-      ))}
+      <Animated.Text style={[styles.watermark, { top: pct(top), left: pct(left) }]} numberOfLines={1}>
+        © Bodhira.ai · {text}
+      </Animated.Text>
     </View>
   );
 };

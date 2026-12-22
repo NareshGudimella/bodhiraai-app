@@ -212,7 +212,7 @@ describe('content library', () => {
     expect(playback).toHaveBeenCalledWith(5);
     const player = r.root.find(n => (n.type as unknown) === 'Video');
     expect(player.props.source).toEqual({ uri: 'https://x.test/api/v1/lessons/5/hls/master.m3u8?t=tk', type: 'm3u8' });
-    expect(r.root.findAllByType(Text).map(t => [t.props.children].flat().join(''))).toContain('a@b.test');
+    expect(r.root.findAllByType(Text).map(t => [t.props.children].flat().join(''))).toContain('© Bodhira.ai · a@b.test');
     await ReactTestRenderer.act(async () => {
       player.props.onLoad({ duration: 600 });
       player.props.onProgress({ currentTime: 590 });

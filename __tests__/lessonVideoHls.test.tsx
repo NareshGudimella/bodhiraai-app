@@ -79,7 +79,8 @@ test('plays the HLS url with a watermark and reports progress and completion', a
   const player = video(r);
   expect(player.props.source).toEqual({ uri: 'https://x.test/m.m3u8?t=1', type: 'm3u8' });
   expect(player.props.allowsExternalPlayback).toBe(false);
-  expect(texts(r).filter(x => x === 'me@x.test')).toHaveLength(3);
+  // 2026-12-22: one gliding watermark naming the viewer.
+  expect(r.root.findAllByType(Text).map(t => [t.props.children].flat().join('')).filter(x => x === '© Bodhira.ai · me@x.test')).toHaveLength(1);
 
   await ReactTestRenderer.act(async () => {
     player.props.onLoad({ duration: 600 });
