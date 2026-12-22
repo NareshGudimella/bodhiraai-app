@@ -4,17 +4,12 @@ import { Colors } from '../../theme';
 import { useT } from '../../i18n';
 import { passwordRules } from '../../utils/inputLimits';
 
-/** Live checklist for a new password (not used on sign-in). Hidden until something is typed. */
+/** Live length check for a new password (not used on sign-in). Hidden until something is typed. */
 export const PasswordChecklist: React.FC<{ value: string }> = ({ value }) => {
   const { t } = useT('common');
   if (!value) return null;
-  const label: Record<string, string> = {
-    len: t('6 to 128 characters'),
-    upper: t('An uppercase letter'),
-    lower: t('A lowercase letter'),
-    digit: t('A digit'),
-    symbol: t('A symbol, e.g. @ # !'),
-  };
+  // 2026-12-22: simple passwords, so only the length is shown.
+  const label: Record<string, string> = { len: t('6 to 128 characters') };
   return (
     <View style={styles.box} accessibilityLabel={t('Password requirements')}>
       {passwordRules(value).map(r => (

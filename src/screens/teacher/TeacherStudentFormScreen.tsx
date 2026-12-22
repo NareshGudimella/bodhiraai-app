@@ -10,7 +10,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, Alert } from 'react-native';
 import { Button } from '../../components/common/Button';
-import { AuthField, NameField, EmailField, PhoneField } from '../../components/common/AuthField';
+import { AuthField, NameField, EmailField, PhoneField, PasswordField } from '../../components/common/AuthField';
 import { FormBanner } from '../../components/common/FormBanner';
 import { LoadingState, ErrorState } from '../../components/common/ScreenStates';
 import { useApi } from '../../hooks/useApi';
@@ -211,16 +211,12 @@ export const TeacherStudentFormScreen: React.FC<{ navigation: any; route: any }>
             maxLength={10}
             error={e('dob')}
           />
-          <AuthField
+          {/* 2026-12-22: with the Show / Hide button, like every password box. */}
+          <PasswordField
+            newPassword
             label={editing ? t('NEW PASSWORD (OPTIONAL)') : t('PASSWORD (OPTIONAL)')}
-            icon="lock"
             value={password}
             onChangeText={setPassword}
-            secureTextEntry
-            autoCapitalize="none"
-            autoComplete="off"
-            textContentType="newPassword"
-            maxLength={LIMITS.passwordNew}
             error={e('password')}
           />
           <PasswordChecklist value={password} />

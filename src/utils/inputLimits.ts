@@ -42,8 +42,8 @@ export const LIMITS = {
 } as const;
 
 export const PHONE_RE = /^[0-9]{10}$/;
-/** New passwords: 6 to 128 characters with a lowercase, an uppercase, a digit and a symbol. */
-export const PASSWORD_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{6,128}$/;
+/** New passwords (owner, 2026-12-22: simple passwords): 6 to 128 characters, any kind. */
+export const PASSWORD_RE = /^[\s\S]{6,128}$/;
 
 /** Keep digits only, at most 10 (phone fields while typing). */
 export const phoneDigits = (v: string) => v.replace(/\D/g, '').slice(0, LIMITS.phone);
@@ -118,13 +118,9 @@ export const checkDateRange = (v: string): string | null => {
   return checkDate(t) ?? (t <= '2000-01-01' || t >= '2100-01-01' ? tr('Enter a date between 2000 and 2100.') : null);
 };
 
-/** The five new-password rules, in the order the checklist shows them. */
+/** The new-password rule the checklist shows: only the length since 2026-12-22. */
 export const passwordRules = (v: string) => [
   { key: 'len', ok: v.length >= LIMITS.passwordMinRegister && v.length <= LIMITS.passwordNew },
-  { key: 'upper', ok: /[A-Z]/.test(v) },
-  { key: 'lower', ok: /[a-z]/.test(v) },
-  { key: 'digit', ok: /\d/.test(v) },
-  { key: 'symbol', ok: /[^A-Za-z0-9]/.test(v) },
 ];
 
 /** New-password rule (register, change, reset, and a teacher or admin setting one). Not for sign-in. */

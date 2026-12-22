@@ -27,18 +27,16 @@ describe('validators', () => {
     expect(validateName('   ')).not.toBeNull();
     expect(validateName(' A1 ')).toBeNull(); // non-empty only, no letters-only rule
   });
-  it('new passwords need 6+, upper, lower, digit and symbol', () => {
+  // 2026-12-22 (owner): simple passwords, only 6 to 128 characters.
+  it('new passwords need 6 to 128 characters, nothing else', () => {
     expect(checkNewPassword('')).not.toBeNull();
-    expect(checkNewPassword('Ab1!')).not.toBeNull(); // too short
-    expect(checkNewPassword('abcdef1!')).not.toBeNull(); // no uppercase
-    expect(checkNewPassword('ABCDEF1!')).not.toBeNull(); // no lowercase
-    expect(checkNewPassword('Abcdef!!')).not.toBeNull(); // no digit
-    expect(checkNewPassword('Abcdef12')).not.toBeNull(); // no symbol
-    expect(checkNewPassword('Abc12!')).toBeNull();
-    expect(checkNewPassword(`Aa1!${'a'.repeat(124)}`)).toBeNull(); // 128
-    expect(checkNewPassword(`Aa1!${'a'.repeat(125)}`)).not.toBeNull(); // 129
-    expect(passwordRules('Abc12!').every(r => r.ok)).toBe(true);
-    expect(passwordRules('abc').filter(r => !r.ok).map(r => r.key)).toEqual(['len', 'upper', 'digit', 'symbol']);
+    expect(checkNewPassword('abc12')).not.toBeNull(); // too short
+    expect(checkNewPassword('simple')).toBeNull();
+    expect(checkNewPassword('123456')).toBeNull();
+    expect(checkNewPassword('a'.repeat(128))).toBeNull();
+    expect(checkNewPassword('a'.repeat(129))).not.toBeNull();
+    expect(passwordRules('simple').every(r => r.ok)).toBe(true);
+    expect(passwordRules('abc').filter(r => !r.ok).map(r => r.key)).toEqual(['len']);
   });
   it('otp, numbers, dates, urls', () => {
     expect(checkOtp('123456', 6)).toBeNull();
